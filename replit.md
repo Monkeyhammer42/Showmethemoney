@@ -46,7 +46,9 @@ Three-layer transparency model:
 
 Entity tables: `people`, `organisations`, `appgs`
 
-Key enums: `review_status`, `record_type`, `entity_type`, `directness`, `confidence_band`, `relation_type`, `source_type`
+Key enums: `review_status`, `record_type`, `entity_type`, `directness`, `confidence_band`, `relation_type`, `source_type`, `ingestion_status`, `watchlist_check_frequency`
+
+Ingestion tables: `source_watchlist`, `ingestion_runs`, `ingestion_run_items`
 
 ## API Routes
 
@@ -59,6 +61,10 @@ All served under `/api`:
 - `GET /api/records/:id` — Record detail
 - `GET /api/sources/:id` — Source detail
 - `GET /api/people/:slug` — Person profile
+- `GET /api/admin/ingest/watchlist` — List source watchlist entries
+- `GET /api/admin/ingest/runs` — Paginated ingestion runs
+- `GET /api/admin/ingest/runs/:id` — Ingestion run detail with items
+- `POST /api/admin/ingest/trigger` — Trigger an ingestion run
 
 ## Frontend Routes
 
@@ -79,6 +85,20 @@ All DB queries in `lib/db/src/queries/`:
 - `getSourcePageData` — source with linked records and entities
 - `getRecordPageData` — record with details, source, linked entities
 - `getRecordsIndex` — paginated, filterable records list
+- `getWatchlistEntries` / `getWatchlistEntry` — source watchlist CRUD
+- `getIngestionRuns` / `getIngestionRunDetail` — ingestion run tracking
+- `createIngestionRun` / `updateIngestionRunStatus` / `createIngestionRunItem` — run lifecycle
+- `updateWatchlistLastChecked` — watchlist status updates
+
+## Pipeline Module
+
+`scripts/src/pipeline.ts` — shared ingestion helpers:
+- `fetchAndStoreRaw` — store raw source rows
+- `upsertCanonicalRecord` — create canonical records
+- `insertDonationDetail` / `insertInterestDetail` / `insertTravelDetail` / `insertAppgOfficerDetail` / `insertAppgSupportDetail` — detail tables
+- `findOrCreatePerson` / `findOrCreateOrganisation` / `findOrCreateAppg` — entity upserts
+- `getOrCreateSource` — source upserts (dedup by URL)
+- `linkEntity` — attach entities to records
 
 ## Key Commands
 
@@ -86,6 +106,10 @@ All DB queries in `lib/db/src/queries/`:
 - `pnpm --filter @workspace/api-spec run codegen` — Regenerate API client from OpenAPI
 - `pnpm --filter @workspace/db run push` — Push DB schema changes
 - `pnpm --filter @workspace/scripts run seed` — Seed database with sample data
+- `pnpm --filter @workspace/scripts run import:ec` — Import Electoral Commission data
+- `pnpm --filter @workspace/scripts run import:rmfi` — Import Register of Members' Financial Interests
+- `pnpm --filter @workspace/scripts run import:appg` — Import APPG Register
+- `pnpm --filter @workspace/scripts run scout` — Online scout for new sources
 - `pnpm --filter @workspace/api-server run dev` — Run API server
 - `pnpm --filter @workspace/web run dev` — Run frontend
 

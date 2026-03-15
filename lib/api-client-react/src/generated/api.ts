@@ -5,10 +5,13 @@
  * UK Political Influence Tracker API
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
@@ -16,18 +19,24 @@ import type {
 import type {
   AutocompleteResponse,
   GetAutocompleteParams,
+  GetIngestionRunsParams,
   GetRecordsParams,
   GlobalSearchParams,
   HealthStatus,
+  IngestionRunDetailResponse,
+  IngestionRunsResponse,
   PersonProfileResponse,
   RecordDetailResponse,
   RecordsIndexResponse,
   SearchResponse,
   SourceDetailResponse,
+  TriggerIngestionRequest,
+  TriggerIngestionResponse,
+  WatchlistResponse,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
-import type { ErrorType } from "../custom-fetch";
+import type { ErrorType, BodyType } from "../custom-fetch";
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -649,3 +658,352 @@ export function useGetPersonBySlug<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List all source watchlist entries
+ */
+export const getGetWatchlistUrl = () => {
+  return `/api/admin/ingest/watchlist`;
+};
+
+export const getWatchlist = async (
+  options?: RequestInit,
+): Promise<WatchlistResponse> => {
+  return customFetch<WatchlistResponse>(getGetWatchlistUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetWatchlistQueryKey = () => {
+  return [`/api/admin/ingest/watchlist`] as const;
+};
+
+export const getGetWatchlistQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWatchlist>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getWatchlist>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetWatchlistQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getWatchlist>>> = ({
+    signal,
+  }) => getWatchlist({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWatchlist>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetWatchlistQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWatchlist>>
+>;
+export type GetWatchlistQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all source watchlist entries
+ */
+
+export function useGetWatchlist<
+  TData = Awaited<ReturnType<typeof getWatchlist>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getWatchlist>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetWatchlistQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List ingestion runs with pagination
+ */
+export const getGetIngestionRunsUrl = (params?: GetIngestionRunsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/ingest/runs?${stringifiedParams}`
+    : `/api/admin/ingest/runs`;
+};
+
+export const getIngestionRuns = async (
+  params?: GetIngestionRunsParams,
+  options?: RequestInit,
+): Promise<IngestionRunsResponse> => {
+  return customFetch<IngestionRunsResponse>(getGetIngestionRunsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetIngestionRunsQueryKey = (
+  params?: GetIngestionRunsParams,
+) => {
+  return [`/api/admin/ingest/runs`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetIngestionRunsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIngestionRuns>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetIngestionRunsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getIngestionRuns>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetIngestionRunsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getIngestionRuns>>
+  > = ({ signal }) => getIngestionRuns(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getIngestionRuns>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetIngestionRunsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getIngestionRuns>>
+>;
+export type GetIngestionRunsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List ingestion runs with pagination
+ */
+
+export function useGetIngestionRuns<
+  TData = Awaited<ReturnType<typeof getIngestionRuns>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetIngestionRunsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getIngestionRuns>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetIngestionRunsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get detail of a single ingestion run
+ */
+export const getGetIngestionRunDetailUrl = (id: number) => {
+  return `/api/admin/ingest/runs/${id}`;
+};
+
+export const getIngestionRunDetail = async (
+  id: number,
+  options?: RequestInit,
+): Promise<IngestionRunDetailResponse> => {
+  return customFetch<IngestionRunDetailResponse>(
+    getGetIngestionRunDetailUrl(id),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetIngestionRunDetailQueryKey = (id: number) => {
+  return [`/api/admin/ingest/runs/${id}`] as const;
+};
+
+export const getGetIngestionRunDetailQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIngestionRunDetail>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getIngestionRunDetail>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetIngestionRunDetailQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getIngestionRunDetail>>
+  > = ({ signal }) => getIngestionRunDetail(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getIngestionRunDetail>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetIngestionRunDetailQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getIngestionRunDetail>>
+>;
+export type GetIngestionRunDetailQueryError = ErrorType<void>;
+
+/**
+ * @summary Get detail of a single ingestion run
+ */
+
+export function useGetIngestionRunDetail<
+  TData = Awaited<ReturnType<typeof getIngestionRunDetail>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getIngestionRunDetail>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetIngestionRunDetailQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Trigger an ingestion run for a watchlist entry
+ */
+export const getTriggerIngestionUrl = () => {
+  return `/api/admin/ingest/trigger`;
+};
+
+export const triggerIngestion = async (
+  triggerIngestionRequest: TriggerIngestionRequest,
+  options?: RequestInit,
+): Promise<TriggerIngestionResponse> => {
+  return customFetch<TriggerIngestionResponse>(getTriggerIngestionUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(triggerIngestionRequest),
+  });
+};
+
+export const getTriggerIngestionMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof triggerIngestion>>,
+    TError,
+    { data: BodyType<TriggerIngestionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof triggerIngestion>>,
+  TError,
+  { data: BodyType<TriggerIngestionRequest> },
+  TContext
+> => {
+  const mutationKey = ["triggerIngestion"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof triggerIngestion>>,
+    { data: BodyType<TriggerIngestionRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return triggerIngestion(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TriggerIngestionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof triggerIngestion>>
+>;
+export type TriggerIngestionMutationBody = BodyType<TriggerIngestionRequest>;
+export type TriggerIngestionMutationError = ErrorType<void>;
+
+/**
+ * @summary Trigger an ingestion run for a watchlist entry
+ */
+export const useTriggerIngestion = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof triggerIngestion>>,
+    TError,
+    { data: BodyType<TriggerIngestionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof triggerIngestion>>,
+  TError,
+  { data: BodyType<TriggerIngestionRequest> },
+  TContext
+> => {
+  return useMutation(getTriggerIngestionMutationOptions(options));
+};

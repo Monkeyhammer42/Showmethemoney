@@ -151,6 +151,69 @@ export interface PersonProfileResponse {
   records: PersonRecord[];
 }
 
+export interface WatchlistEntry {
+  id: number;
+  name: string;
+  url: string;
+  sourceType: string;
+  checkFrequency: string;
+  isActive: boolean;
+  lastCheckedAt?: string | null;
+  lastContentHash?: string | null;
+  createdAt: string;
+}
+
+export interface WatchlistResponse {
+  entries: WatchlistEntry[];
+}
+
+export interface IngestionRunSummary {
+  id: number;
+  watchlistId?: number | null;
+  watchlistName?: string | null;
+  sourceId?: number | null;
+  sourceName?: string | null;
+  status: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  recordsCreated: number;
+  recordsUpdated: number;
+  recordsErrored: number;
+  errorMessage?: string | null;
+  createdAt: string;
+}
+
+export interface IngestionRunsResponse {
+  runs: IngestionRunSummary[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface IngestionRunItem {
+  id: number;
+  rowIndex?: number | null;
+  recordId?: number | null;
+  status: string;
+  errorMessage?: string | null;
+  createdAt: string;
+}
+
+export type IngestionRunDetailResponse = IngestionRunSummary & {
+  items: IngestionRunItem[];
+};
+
+export interface TriggerIngestionRequest {
+  watchlistId: number;
+}
+
+export interface TriggerIngestionResponse {
+  runId: number;
+  watchlistId: number;
+  status: string;
+  message: string;
+}
+
 export type GetAutocompleteParams = {
   q: string;
 };
@@ -163,6 +226,11 @@ export type GetRecordsParams = {
   recordType?: string;
   reviewStatus?: string;
   directness?: string;
+  page?: number;
+  limit?: number;
+};
+
+export type GetIngestionRunsParams = {
   page?: number;
   limit?: number;
 };

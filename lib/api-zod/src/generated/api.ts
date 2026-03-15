@@ -223,3 +223,101 @@ export const GetPersonBySlugResponse = zod.object({
     }),
   ),
 });
+
+/**
+ * @summary List all source watchlist entries
+ */
+export const GetWatchlistResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      url: zod.string(),
+      sourceType: zod.string(),
+      checkFrequency: zod.string(),
+      isActive: zod.boolean(),
+      lastCheckedAt: zod.string().nullish(),
+      lastContentHash: zod.string().nullish(),
+      createdAt: zod.string(),
+    }),
+  ),
+});
+
+/**
+ * @summary List ingestion runs with pagination
+ */
+export const getIngestionRunsQueryPageDefault = 1;
+export const getIngestionRunsQueryLimitDefault = 20;
+
+export const GetIngestionRunsQueryParams = zod.object({
+  page: zod.coerce.number().default(getIngestionRunsQueryPageDefault),
+  limit: zod.coerce.number().default(getIngestionRunsQueryLimitDefault),
+});
+
+export const GetIngestionRunsResponse = zod.object({
+  runs: zod.array(
+    zod.object({
+      id: zod.number(),
+      watchlistId: zod.number().nullish(),
+      watchlistName: zod.string().nullish(),
+      sourceId: zod.number().nullish(),
+      sourceName: zod.string().nullish(),
+      status: zod.string(),
+      startedAt: zod.string().nullish(),
+      completedAt: zod.string().nullish(),
+      recordsCreated: zod.number(),
+      recordsUpdated: zod.number(),
+      recordsErrored: zod.number(),
+      errorMessage: zod.string().nullish(),
+      createdAt: zod.string(),
+    }),
+  ),
+  total: zod.number(),
+  page: zod.number(),
+  limit: zod.number(),
+});
+
+/**
+ * @summary Get detail of a single ingestion run
+ */
+export const GetIngestionRunDetailParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetIngestionRunDetailResponse = zod
+  .object({
+    id: zod.number(),
+    watchlistId: zod.number().nullish(),
+    watchlistName: zod.string().nullish(),
+    sourceId: zod.number().nullish(),
+    sourceName: zod.string().nullish(),
+    status: zod.string(),
+    startedAt: zod.string().nullish(),
+    completedAt: zod.string().nullish(),
+    recordsCreated: zod.number(),
+    recordsUpdated: zod.number(),
+    recordsErrored: zod.number(),
+    errorMessage: zod.string().nullish(),
+    createdAt: zod.string(),
+  })
+  .and(
+    zod.object({
+      items: zod.array(
+        zod.object({
+          id: zod.number(),
+          rowIndex: zod.number().nullish(),
+          recordId: zod.number().nullish(),
+          status: zod.string(),
+          errorMessage: zod.string().nullish(),
+          createdAt: zod.string(),
+        }),
+      ),
+    }),
+  );
+
+/**
+ * @summary Trigger an ingestion run for a watchlist entry
+ */
+export const TriggerIngestionBody = zod.object({
+  watchlistId: zod.number(),
+});

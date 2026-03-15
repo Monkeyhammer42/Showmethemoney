@@ -41,6 +41,21 @@ export const confidenceBandEnum = pgEnum("confidence_band", [
   "high",
 ]);
 
+export const ingestionStatusEnum = pgEnum("ingestion_status", [
+  "pending",
+  "running",
+  "completed",
+  "failed",
+]);
+
+export const watchlistCheckFrequencyEnum = pgEnum("watchlist_check_frequency", [
+  "hourly",
+  "daily",
+  "weekly",
+  "monthly",
+  "manual",
+]);
+
 export const relationTypeEnum = pgEnum("relation_type", [
   "donated_to",
   "received_donation_from",
