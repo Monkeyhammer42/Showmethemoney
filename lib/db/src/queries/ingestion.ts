@@ -228,6 +228,7 @@ export async function updateIngestionRunStatus(
 
 export async function createIngestionRunItem(data: {
   runId: number;
+  rawRowId?: number;
   rowIndex?: number;
   rawData?: string;
   recordId?: number;
@@ -238,6 +239,7 @@ export async function createIngestionRunItem(data: {
     .insert(ingestionRunItems)
     .values({
       runId: data.runId,
+      rawRowId: data.rawRowId ?? null,
       rowIndex: data.rowIndex ?? null,
       rawData: data.rawData ?? null,
       recordId: data.recordId ?? null,

@@ -8,7 +8,7 @@
 
 export interface TriggerIngestionResponse {
   runId: number;
-  watchlistId: number;
+  sourceWatchlistId: number;
   status: string;
   message: string;
 }

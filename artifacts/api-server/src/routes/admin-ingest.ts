@@ -53,23 +53,23 @@ router.get("/admin/ingest/runs/:id", async (req, res) => {
 
 router.post("/admin/ingest/trigger", async (req, res) => {
   try {
-    const { watchlistId } = req.body as { watchlistId?: number };
-    if (!watchlistId || typeof watchlistId !== "number" || watchlistId <= 0) {
-      res.status(400).json({ error: "watchlistId is required and must be a positive number" });
+    const { sourceWatchlistId } = req.body as { sourceWatchlistId?: number };
+    if (!sourceWatchlistId || typeof sourceWatchlistId !== "number" || sourceWatchlistId <= 0) {
+      res.status(400).json({ error: "sourceWatchlistId is required and must be a positive number" });
       return;
     }
 
-    const entry = await getWatchlistEntry(watchlistId);
+    const entry = await getWatchlistEntry(sourceWatchlistId);
     if (!entry) {
       res.status(404).json({ error: "Watchlist entry not found" });
       return;
     }
 
-    const run = await createIngestionRun({ watchlistId });
+    const run = await createIngestionRun({ watchlistId: sourceWatchlistId });
 
     res.status(201).json({
       runId: run.id,
-      watchlistId,
+      sourceWatchlistId,
       status: "pending",
       message: "Ingestion run created. Importer should be triggered separately.",
     });

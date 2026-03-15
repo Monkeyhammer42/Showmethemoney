@@ -7,5 +7,5 @@
  */
 
 export interface TriggerIngestionRequest {
-  watchlistId: number;
+  sourceWatchlistId: number;
 }

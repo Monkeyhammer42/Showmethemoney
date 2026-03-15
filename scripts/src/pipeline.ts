@@ -215,50 +215,61 @@ export async function insertAppgSupportDetail(payload: AppgSupportDetailPayload)
 
 export async function linkEntity(
   recordId: number,
+  entityRef: EntityRef
+): Promise<void> {
+  const updateData: Record<string, number> = {};
+
+  if (entityRef.type === "person") {
+    updateData.personId = entityRef.id;
+  } else if (entityRef.type === "organisation") {
+    updateData.organisationId = entityRef.id;
+  } else {
+    updateData.appgId = entityRef.id;
+  }
+
+  await db.update(records).set(updateData).where(eq(records.id, recordId));
+}
+
+export async function linkEntityWithRelationship(
+  recordId: number,
   sourceId: number,
   entityRef: EntityRef,
-  opts?: {
-    relationType?: string;
+  opts: {
+    relationType: "donated_to" | "received_donation_from" | "has_interest_in" | "officer_of" | "supports_appg" | "sponsored_travel_for" | "lobbied_by" | "associated_with";
     label?: string;
     directness?: "direct" | "inferred";
     confidenceBand?: "low" | "medium" | "high";
   }
 ): Promise<void> {
-  const updateData: Record<string, number> = {};
+  await linkEntity(recordId, entityRef);
+
   let sourceEntityType: "person" | "organisation" | "appg";
   let sourceEntityId: number;
 
   if (entityRef.type === "person") {
-    updateData.personId = entityRef.id;
     sourceEntityType = "person";
     sourceEntityId = entityRef.id;
   } else if (entityRef.type === "organisation") {
-    updateData.organisationId = entityRef.id;
     sourceEntityType = "organisation";
     sourceEntityId = entityRef.id;
   } else {
-    updateData.appgId = entityRef.id;
     sourceEntityType = "appg";
     sourceEntityId = entityRef.id;
   }
 
-  await db.update(records).set(updateData).where(eq(records.id, recordId));
-
-  if (opts?.relationType) {
-    await db.insert(relationships).values({
-      relationType: opts.relationType as "donated_to" | "received_donation_from" | "has_interest_in" | "officer_of" | "supports_appg" | "sponsored_travel_for" | "lobbied_by" | "associated_with",
-      sourceEntityId,
-      sourceEntityType,
-      targetEntityId: recordId,
-      targetEntityType: "person",
-      recordId,
-      sourceId,
-      directness: opts.directness ?? "direct",
-      confidenceBand: opts.confidenceBand ?? "medium",
-      reviewStatus: "auto_ingested",
-      label: opts.label ?? null,
-    });
-  }
+  await db.insert(relationships).values({
+    relationType: opts.relationType,
+    sourceEntityId,
+    sourceEntityType,
+    targetEntityId: recordId,
+    targetEntityType: "person",
+    recordId,
+    sourceId,
+    directness: opts.directness ?? "direct",
+    confidenceBand: opts.confidenceBand ?? "medium",
+    reviewStatus: "auto_ingested",
+    label: opts.label ?? null,
+  });
 }
 
 export async function findOrCreatePerson(data: {

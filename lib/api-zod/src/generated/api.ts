@@ -319,5 +319,5 @@ export const GetIngestionRunDetailResponse = zod
  * @summary Trigger an ingestion run for a watchlist entry
  */
 export const TriggerIngestionBody = zod.object({
-  watchlistId: zod.number(),
+  sourceWatchlistId: zod.number(),
 });

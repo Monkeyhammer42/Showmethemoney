@@ -2,7 +2,7 @@ import { pgTable, serial, text, timestamp, integer, boolean } from "drizzle-orm/
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { sourceTypeEnum, ingestionStatusEnum, watchlistCheckFrequencyEnum } from "./enums";
-import { sources } from "./sources";
+import { sources, sourceRecordsRaw } from "./sources";
 
 export const sourceWatchlist = pgTable("source_watchlist", {
   id: serial("id").primaryKey(),
@@ -42,6 +42,7 @@ export type IngestionRun = typeof ingestionRuns.$inferSelect;
 export const ingestionRunItems = pgTable("ingestion_run_items", {
   id: serial("id").primaryKey(),
   runId: integer("run_id").references(() => ingestionRuns.id).notNull(),
+  rawRowId: integer("raw_row_id").references(() => sourceRecordsRaw.id),
   rowIndex: integer("row_index"),
   rawData: text("raw_data"),
   recordId: integer("record_id"),

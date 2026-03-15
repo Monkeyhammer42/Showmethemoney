@@ -764,17 +764,17 @@ components:
     TriggerIngestionRequest:
       type: object
       properties:
-        watchlistId:
+        sourceWatchlistId:
           type: integer
       required:
-        - watchlistId
+        - sourceWatchlistId
 
     TriggerIngestionResponse:
       type: object
       properties:
         runId:
           type: integer
-        watchlistId:
+        sourceWatchlistId:
           type: integer
         status:
           type: string
@@ -782,6 +782,6 @@ components:
           type: string
       required:
         - runId
-        - watchlistId
+        - sourceWatchlistId
         - status
         - message

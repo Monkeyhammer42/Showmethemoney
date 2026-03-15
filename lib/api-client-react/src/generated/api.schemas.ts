@@ -204,12 +204,12 @@ export type IngestionRunDetailResponse = IngestionRunSummary & {
 };
 
 export interface TriggerIngestionRequest {
-  watchlistId: number;
+  sourceWatchlistId: number;
 }
 
 export interface TriggerIngestionResponse {
   runId: number;
-  watchlistId: number;
+  sourceWatchlistId: number;
   status: string;
   message: string;
 }
