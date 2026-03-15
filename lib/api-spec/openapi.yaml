@@ -3,13 +3,21 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: UK Political Influence Tracker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: search
+    description: Search and autocomplete
+  - name: records
+    description: Canonical records
+  - name: sources
+    description: Source documents
+  - name: people
+    description: People profiles
 paths:
   /healthz:
     get:
@@ -24,6 +32,144 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /autocomplete:
+    get:
+      operationId: getAutocomplete
+      tags: [search]
+      summary: Autocomplete suggestions
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Autocomplete results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutocompleteResponse"
+
+  /search:
+    get:
+      operationId: globalSearch
+      tags: [search]
+      summary: Global search across people, organisations, and APPGs
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+
+  /records:
+    get:
+      operationId: getRecords
+      tags: [records]
+      summary: List canonical records with optional filters
+      parameters:
+        - name: recordType
+          in: query
+          schema:
+            type: string
+        - name: reviewStatus
+          in: query
+          schema:
+            type: string
+        - name: directness
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Paginated records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordsIndexResponse"
+
+  /records/{id}:
+    get:
+      operationId: getRecord
+      tags: [records]
+      summary: Get a single canonical record by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Record detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordDetailResponse"
+        "404":
+          description: Not found
+
+  /sources/{id}:
+    get:
+      operationId: getSource
+      tags: [sources]
+      summary: Get a source by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Source detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceDetailResponse"
+        "404":
+          description: Not found
+
+  /people/{slug}:
+    get:
+      operationId: getPersonBySlug
+      tags: [people]
+      summary: Get a person profile by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Person profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonProfileResponse"
+        "404":
+          description: Not found
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +180,359 @@ components:
       required:
         - status
 
+    AutocompleteSuggestion:
+      type: object
+      properties:
+        label:
+          type: string
+        slug:
+          type: string
+        entityType:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+      required:
+        - label
+        - slug
+        - entityType
+
+    AutocompleteResponse:
+      type: object
+      properties:
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AutocompleteSuggestion"
+      required:
+        - suggestions
+
+    SearchResultItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        label:
+          type: string
+        slug:
+          type: string
+        entityType:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+      required:
+        - id
+        - label
+        - slug
+        - entityType
+
+    SearchResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultItem"
+        query:
+          type: string
+      required:
+        - results
+        - query
+
+    RecordSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        recordType:
+          type: string
+        date:
+          type: string
+          nullable: true
+        reviewStatus:
+          type: string
+        directness:
+          type: string
+        entityName:
+          type: string
+          nullable: true
+        entitySlug:
+          type: string
+          nullable: true
+        entityType:
+          type: string
+          nullable: true
+        amount:
+          type: string
+          nullable: true
+        sourceName:
+          type: string
+          nullable: true
+        sourceId:
+          type: integer
+          nullable: true
+      required:
+        - id
+        - title
+        - recordType
+        - reviewStatus
+        - directness
+
+    RecordsIndexResponse:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordSummary"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - records
+        - total
+        - page
+        - limit
+
+    LinkedEntity:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        entityType:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+        - entityType
+
+    SourceInfo:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        sourceType:
+          type: string
+        url:
+          type: string
+          nullable: true
+        retrievedAt:
+          type: string
+          nullable: true
+      required:
+        - id
+        - name
+        - sourceType
+
+    RecordDetailResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        summary:
+          type: string
+          nullable: true
+        recordType:
+          type: string
+        date:
+          type: string
+          nullable: true
+        amount:
+          type: string
+          nullable: true
+        reviewStatus:
+          type: string
+        directness:
+          type: string
+        confidenceBand:
+          type: string
+        source:
+          $ref: "#/components/schemas/SourceInfo"
+        linkedEntities:
+          type: array
+          items:
+            $ref: "#/components/schemas/LinkedEntity"
+        donationDetail:
+          type: object
+          nullable: true
+          properties:
+            donorName:
+              type: string
+            donorType:
+              type: string
+              nullable: true
+            amount:
+              type: string
+            receivedDate:
+              type: string
+              nullable: true
+            acceptedDate:
+              type: string
+              nullable: true
+        interestDetail:
+          type: object
+          nullable: true
+          properties:
+            interestType:
+              type: string
+            description:
+              type: string
+              nullable: true
+            registeredDate:
+              type: string
+              nullable: true
+        travelDetail:
+          type: object
+          nullable: true
+          properties:
+            destination:
+              type: string
+            purpose:
+              type: string
+              nullable: true
+            cost:
+              type: string
+              nullable: true
+            sponsor:
+              type: string
+              nullable: true
+            travelDates:
+              type: string
+              nullable: true
+      required:
+        - id
+        - title
+        - recordType
+        - reviewStatus
+        - directness
+        - confidenceBand
+        - source
+        - linkedEntities
+
+    SourceDetailResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        sourceType:
+          type: string
+        url:
+          type: string
+          nullable: true
+        retrievedAt:
+          type: string
+          nullable: true
+        excerpt:
+          type: string
+          nullable: true
+        reviewStatus:
+          type: string
+        linkedRecords:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordSummary"
+        linkedEntities:
+          type: array
+          items:
+            $ref: "#/components/schemas/LinkedEntity"
+      required:
+        - id
+        - name
+        - sourceType
+        - reviewStatus
+        - linkedRecords
+        - linkedEntities
+
+    PersonRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        recordType:
+          type: string
+        date:
+          type: string
+          nullable: true
+        amount:
+          type: string
+          nullable: true
+        reviewStatus:
+          type: string
+        directness:
+          type: string
+        sourceId:
+          type: integer
+        sourceName:
+          type: string
+      required:
+        - id
+        - title
+        - recordType
+        - reviewStatus
+        - directness
+        - sourceId
+        - sourceName
+
+    PersonProfileResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        party:
+          type: string
+          nullable: true
+        chamber:
+          type: string
+          nullable: true
+        constituency:
+          type: string
+          nullable: true
+        summaryStats:
+          type: object
+          properties:
+            totalRecords:
+              type: integer
+            totalDonations:
+              type: integer
+            totalInterests:
+              type: integer
+            totalTravel:
+              type: integer
+          required:
+            - totalRecords
+            - totalDonations
+            - totalInterests
+            - totalTravel
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonRecord"
+      required:
+        - id
+        - name
+        - slug
+        - summaryStats
+        - records

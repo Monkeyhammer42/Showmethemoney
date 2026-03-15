@@ -1,8 +1,8 @@
-# Workspace
+# UK Political Influence Tracker
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+A public-interest civic transparency web app for exploring UK political influence using verifiable public records. Built as a pnpm workspace monorepo.
 
 ## Stack
 
@@ -10,87 +10,90 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Node.js version**: 24
 - **Package manager**: pnpm
 - **TypeScript version**: 5.9
+- **Frontend**: React + Vite + Tailwind CSS + wouter (routing)
 - **API framework**: Express 5
 - **Database**: PostgreSQL + Drizzle ORM
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild (CJS bundle)
+- **Build**: esbuild (CJS bundle for API server), Vite (frontend)
 
 ## Structure
 
 ```text
-artifacts-monorepo/
-├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
-├── lib/                    # Shared libraries
-│   ├── api-spec/           # OpenAPI spec + Orval codegen config
-│   ├── api-client-react/   # Generated React Query hooks
-│   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
-├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
-├── tsconfig.json           # Root TS project references
-└── package.json            # Root package with hoisted devDeps
+├── artifacts/
+│   ├── api-server/        # Express API server (serves /api)
+│   └── web/               # React + Vite frontend (serves /)
+├── lib/
+│   ├── api-spec/          # OpenAPI 3.1 spec + Orval codegen config
+│   ├── api-client-react/  # Generated React Query hooks
+│   ├── api-zod/           # Generated Zod schemas from OpenAPI
+│   └── db/                # Drizzle ORM schema, queries, DB connection
+├── scripts/               # Utility scripts (seed, etc.)
+├── docs/                  # Project documentation
+├── pnpm-workspace.yaml
+├── tsconfig.base.json
+├── tsconfig.json
+└── package.json
 ```
 
-## TypeScript & Composite Projects
+## Database Architecture
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
+Three-layer transparency model:
 
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+1. **Raw Source Layer**: `sources`, `source_documents`, `source_records_raw`
+2. **Canonical Record Layer**: `records`, `donation_details`, `interest_details`, `travel_details`, `appg_officer_details`, `appg_support_details`
+3. **Derived Relationship Layer**: `relationships`
 
-## Root Scripts
+Entity tables: `people`, `organisations`, `appgs`
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
-- `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
+Key enums: `review_status`, `record_type`, `entity_type`, `directness`, `confidence_band`, `relation_type`, `source_type`
 
-## Packages
+## API Routes
 
-### `artifacts/api-server` (`@workspace/api-server`)
+All served under `/api`:
 
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
+- `GET /api/healthz` — Health check
+- `GET /api/autocomplete?q=` — Autocomplete suggestions
+- `GET /api/search?q=` — Global search
+- `GET /api/records` — Paginated records index (filters: recordType, reviewStatus, directness)
+- `GET /api/records/:id` — Record detail
+- `GET /api/sources/:id` — Source detail
+- `GET /api/people/:slug` — Person profile
 
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
+## Frontend Routes
 
-### `lib/db` (`@workspace/db`)
+- `/` — Homepage
+- `/search` — Search page
+- `/person/:slug` — Person profile
+- `/records` — Records index
+- `/records/:id` — Record detail
+- `/sources/:id` — Source detail
+- `/methodology` — Methodology explanation
+- `/corrections` — Corrections process
 
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
+## Query Layer
 
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
+All DB queries in `lib/db/src/queries/`:
+- `globalSearch` / `getAutocompleteSuggestions` — search across people, organisations, APPGs
+- `getPersonProfilePageData` — person with records timeline
+- `getSourcePageData` — source with linked records and entities
+- `getRecordPageData` — record with details, source, linked entities
+- `getRecordsIndex` — paginated, filterable records list
 
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
+## Key Commands
 
-### `lib/api-spec` (`@workspace/api-spec`)
+- `pnpm run typecheck` — Full typecheck
+- `pnpm --filter @workspace/api-spec run codegen` — Regenerate API client from OpenAPI
+- `pnpm --filter @workspace/db run push` — Push DB schema changes
+- `pnpm --filter @workspace/scripts run seed` — Seed database with sample data
+- `pnpm --filter @workspace/api-server run dev` — Run API server
+- `pnpm --filter @workspace/web run dev` — Run frontend
 
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
+## Design Principles
 
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
-
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+1. Evidence first — every claim links to a source
+2. Neutral language — no implication of wrongdoing
+3. Source traceability — full chain from display to source document
+4. Direct vs inferred links always visually distinct
+5. Auditability over cleverness
+6. Small, typed components — no business logic in React

@@ -1,0 +1,22 @@
+import { Router, type IRouter } from "express";
+import { GetPersonBySlugParams, GetPersonBySlugResponse } from "@workspace/api-zod";
+import { getPersonProfilePageData } from "@workspace/db/queries";
+
+const router: IRouter = Router();
+
+router.get("/people/:slug", async (req, res) => {
+  try {
+    const params = GetPersonBySlugParams.parse(req.params);
+    const person = await getPersonProfilePageData(params.slug);
+    if (!person) {
+      res.status(404).json({ error: "Person not found" });
+      return;
+    }
+    const data = GetPersonBySlugResponse.parse(person);
+    res.json(data);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+export default router;

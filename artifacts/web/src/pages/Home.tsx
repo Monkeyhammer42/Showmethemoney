@@ -1,0 +1,171 @@
+import React from "react";
+import { Link, useLocation } from "wouter";
+import { Search, Shield, Database, Link as LinkIcon, ArrowRight } from "lucide-react";
+import { Container, Card } from "@/components/shared";
+
+export default function Home() {
+  const [, setLocation] = useLocation();
+
+  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const query = formData.get("q") as string;
+    if (query.trim()) {
+      setLocation(`/search?q=${encodeURIComponent(query.trim())}`);
+    }
+  };
+
+  return (
+    <div className="flex flex-col w-full">
+      {/* Hero Section */}
+      <section className="relative overflow-hidden bg-slate-900 text-white py-24 lg:py-32">
+        <div className="absolute inset-0 z-0 opacity-20">
+          <img 
+            src={`${import.meta.env.BASE_URL}images/hero-bg.png`} 
+            alt="Institutional background" 
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent" />
+        </div>
+        
+        <Container className="relative z-10 flex flex-col items-center text-center">
+          <Badge className="mb-6 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-colors">
+            Public Interest Transparency
+          </Badge>
+          <h1 className="text-4xl md:text-6xl lg:text-7xl font-serif font-bold tracking-tight max-w-4xl leading-tight">
+            Mapping <span className="text-blue-400">influence</span> in UK politics.
+          </h1>
+          <p className="mt-6 text-lg md:text-xl text-slate-300 max-w-2xl leading-relaxed">
+            Explore politicians, organisations, APPGs, donations, interests, and sponsored travel — all sourced directly from verifiable public records.
+          </p>
+          
+          <div className="w-full max-w-2xl mt-10">
+            <form onSubmit={handleSearch} className="relative flex items-center">
+              <Search className="absolute left-4 w-6 h-6 text-slate-400" />
+              <input 
+                name="q"
+                type="text" 
+                placeholder="Search for an MP, company, or APPG..." 
+                className="w-full pl-14 pr-32 py-4 md:py-5 rounded-2xl bg-white text-slate-900 text-lg border-2 border-transparent focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all shadow-xl"
+              />
+              <button 
+                type="submit"
+                className="absolute right-2 top-2 bottom-2 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors"
+              >
+                Search
+              </button>
+            </form>
+          </div>
+        </Container>
+      </section>
+
+      {/* Principles Section */}
+      <section className="py-20 bg-white">
+        <Container>
+          <div className="text-center mb-16">
+            <h2 className="text-3xl font-serif font-bold text-slate-900">How the Tracker Works</h2>
+            <p className="mt-4 text-slate-600 max-w-2xl mx-auto">
+              Our methodology ensures absolute transparency. We do not imply wrongdoing — we simply map the verifiable public record.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-8">
+            <Card className="p-8 border-none shadow-md bg-slate-50">
+              <div className="w-12 h-12 bg-blue-100 text-blue-700 rounded-xl flex items-center justify-center mb-6">
+                <Database className="w-6 h-6" />
+              </div>
+              <h3 className="text-xl font-bold mb-3 text-slate-900">1. Raw Source Layer</h3>
+              <p className="text-slate-600 leading-relaxed">
+                We begin by ingesting original source documents, such as the Register of Members' Financial Interests or Electoral Commission data.
+              </p>
+            </Card>
+
+            <Card className="p-8 border-none shadow-md bg-slate-50">
+              <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-xl flex items-center justify-center mb-6">
+                <Shield className="w-6 h-6" />
+              </div>
+              <h3 className="text-xl font-bold mb-3 text-slate-900">2. Canonical Records</h3>
+              <p className="text-slate-600 leading-relaxed">
+                Raw data is parsed into structured, canonical records (like a specific donation or registered interest). Every record links back to its exact source.
+              </p>
+            </Card>
+
+            <Card className="p-8 border-none shadow-md bg-slate-50">
+              <div className="w-12 h-12 bg-purple-100 text-purple-700 rounded-xl flex items-center justify-center mb-6">
+                <LinkIcon className="w-6 h-6" />
+              </div>
+              <h3 className="text-xl font-bold mb-3 text-slate-900">3. Derived Relationships</h3>
+              <p className="text-slate-600 leading-relaxed">
+                We establish connections between entities. We explicitly separate direct, declared links from inferred relationships.
+              </p>
+            </Card>
+          </div>
+          
+          <div className="mt-12 text-center">
+            <Link href="/methodology" className="inline-flex items-center text-blue-600 font-medium hover:text-blue-800 hover:underline">
+              Read our full methodology <ArrowRight className="w-4 h-4 ml-1" />
+            </Link>
+          </div>
+        </Container>
+      </section>
+
+      {/* Quick Links Section */}
+      <section className="py-20 bg-slate-50 border-t border-slate-200">
+        <Container>
+          <div className="grid md:grid-cols-2 gap-12 items-center">
+            <div>
+              <h2 className="text-3xl font-serif font-bold text-slate-900 mb-6">Explore the Database</h2>
+              <p className="text-slate-600 text-lg mb-8 leading-relaxed">
+                Dive directly into our categorized public records. Filter by donation sizes, review status, and directness of relationships.
+              </p>
+              <Link 
+                href="/records" 
+                className="inline-flex items-center px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-medium transition-colors shadow-lg hover:shadow-xl"
+              >
+                Browse All Records <ArrowRight className="w-4 h-4 ml-2" />
+              </Link>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=donation')}>
+                <div className="text-3xl mb-2">💰</div>
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Donations</h4>
+                <p className="text-sm text-slate-500 mt-1">Financial contributions</p>
+              </Card>
+              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=travel')}>
+                <div className="text-3xl mb-2">✈️</div>
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Travel</h4>
+                <p className="text-sm text-slate-500 mt-1">Sponsored trips</p>
+              </Card>
+              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=interest')}>
+                <div className="text-3xl mb-2">🏢</div>
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Interests</h4>
+                <p className="text-sm text-slate-500 mt-1">Declared directorships</p>
+              </Card>
+              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=appg_officer')}>
+                <div className="text-3xl mb-2">🏛️</div>
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">APPGs</h4>
+                <p className="text-sm text-slate-500 mt-1">Parliamentary groups</p>
+              </Card>
+            </div>
+          </div>
+        </Container>
+      </section>
+      
+      {/* Disclaimer block */}
+      <div className="bg-yellow-50 border-y border-yellow-100 py-4 text-center">
+        <Container>
+          <p className="text-sm text-yellow-800 flex items-center justify-center gap-2">
+            <Shield className="w-4 h-4" />
+            If you believe any information is inaccurate or requires correction, please <Link href="/corrections" className="font-medium underline hover:text-yellow-900">visit our Corrections page</Link>.
+          </p>
+        </Container>
+      </div>
+    </div>
+  );
+}
+
+// Simple Badge fallback for Home scope
+function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider ${className}`}>{children}</span>;
+}

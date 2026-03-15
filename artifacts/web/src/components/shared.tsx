@@ -1,0 +1,258 @@
+import React, { ReactNode } from "react";
+import { Link } from "wouter";
+import { cn } from "@/lib/utils";
+import {
+  formatReviewStatusLabel,
+  formatRecordTypeLabel,
+  formatDate,
+  formatDirectnessLabel,
+} from "@/lib/format";
+import { getEntityRouteFromParts, getSourceRoute, getRecordRoute } from "@/lib/routes";
+import { ExternalLink, ShieldCheck, ShieldAlert, FileText, ChevronRight } from "lucide-react";
+
+// Layout components
+export function Container({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("max-w-6xl mx-auto px-4 sm:px-6 lg:px-8", className)}>
+      {children}
+    </div>
+  );
+}
+
+// UI Blocks
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("bg-card border border-border/50 rounded-xl shadow-sm overflow-hidden", className)}>
+      {children}
+    </div>
+  );
+}
+
+export function SectionHeading({ children, className }: { children: ReactNode; className?: string }) {
+  return <h2 className={cn("text-2xl font-serif font-bold text-foreground mb-4", className)}>{children}</h2>;
+}
+
+export function PageIntro({ title, description }: { title: ReactNode; description?: ReactNode }) {
+  return (
+    <div className="mb-8">
+      <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground tracking-tight">{title}</h1>
+      {description && <p className="mt-4 text-lg text-muted-foreground max-w-3xl leading-relaxed">{description}</p>}
+    </div>
+  );
+}
+
+// Data Display
+export function Badge({ 
+  children, 
+  variant = "default",
+  className 
+}: { 
+  children: ReactNode; 
+  variant?: "default" | "outline" | "success" | "warning" | "danger" | "neutral";
+  className?: string;
+}) {
+  const variants = {
+    default: "bg-primary text-primary-foreground",
+    outline: "border border-border text-foreground",
+    success: "bg-emerald-100 text-emerald-800 border border-emerald-200",
+    warning: "bg-amber-100 text-amber-800 border border-amber-200",
+    danger: "bg-red-100 text-red-800 border border-red-200",
+    neutral: "bg-slate-100 text-slate-700 border border-slate-200",
+  };
+  
+  return (
+    <span className={cn("inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium", variants[variant], className)}>
+      {children}
+    </span>
+  );
+}
+
+export function ReviewStatusBadge({ status, className }: { status: string; className?: string }) {
+  let variant: "neutral" | "success" | "warning" | "danger" = "neutral";
+  let Icon = ShieldAlert;
+  
+  switch (status.toLowerCase()) {
+    case "human_checked":
+    case "corrected":
+      variant = "success";
+      Icon = ShieldCheck;
+      break;
+    case "disputed":
+      variant = "warning";
+      break;
+    case "unreviewed":
+    case "auto_ingested":
+    default:
+      variant = "neutral";
+      Icon = FileText;
+      break;
+  }
+  
+  return (
+    <Badge variant={variant} className={cn("gap-1", className)}>
+      <Icon className="w-3 h-3" />
+      {formatReviewStatusLabel(status)}
+    </Badge>
+  );
+}
+
+export function KeyValueList({ items }: { items: { label: string; value: ReactNode; fullWidth?: boolean }[] }) {
+  return (
+    <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+      {items.map((item, i) => (
+        <div key={i} className={cn(item.fullWidth && "md:col-span-2")}>
+          <dt className="text-sm font-medium text-muted-foreground">{item.label}</dt>
+          <dd className="mt-1 text-base text-foreground break-words">{item.value || "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function EntityCard({ 
+  name, 
+  subtitle, 
+  entityType, 
+  slug, 
+  className 
+}: { 
+  name: string; 
+  subtitle?: string | null; 
+  entityType: string; 
+  slug: string;
+  className?: string;
+}) {
+  return (
+    <Link href={getEntityRouteFromParts(entityType, slug)} className={cn("block card-hover", className)}>
+      <Card className="p-5 h-full flex flex-col justify-between">
+        <div>
+          <Badge variant="outline" className="mb-3 uppercase tracking-wider text-[10px]">{entityType}</Badge>
+          <h3 className="text-lg font-bold text-foreground leading-tight">{name}</h3>
+          {subtitle && <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>}
+        </div>
+        <div className="mt-4 flex items-center text-sm font-medium text-primary">
+          View Profile <ChevronRight className="w-4 h-4 ml-1" />
+        </div>
+      </Card>
+    </Link>
+  );
+}
+
+export function SourceLink({ id, name, externalUrl }: { id: number; name: string; externalUrl?: string | null }) {
+  return (
+    <div className="inline-flex items-center gap-2">
+      <Link href={getSourceRoute(id)} className="text-primary hover:underline font-medium inline-flex items-center">
+        <FileText className="w-4 h-4 mr-1.5" />
+        {name}
+      </Link>
+      {externalUrl && (
+        <a href={externalUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground" title="View original source">
+          <ExternalLink className="w-4 h-4" />
+        </a>
+      )}
+    </div>
+  );
+}
+
+export function TagStrip({ tags }: { tags: string[] }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {tags.filter(Boolean).map((tag, i) => (
+        <Badge key={i} variant="outline" className="bg-white">{tag}</Badge>
+      ))}
+    </div>
+  );
+}
+
+export function EmptyState({ title, description, icon: Icon }: { title: string; description?: string; icon?: React.ElementType }) {
+  return (
+    <div className="text-center py-12 px-4 rounded-xl border border-dashed border-border bg-slate-50/50">
+      {Icon && <Icon className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />}
+      <h3 className="text-lg font-medium text-foreground">{title}</h3>
+      {description && <p className="mt-2 text-sm text-muted-foreground max-w-md mx-auto">{description}</p>}
+    </div>
+  );
+}
+
+export function TimelineList({ records }: { records: any[] }) {
+  if (!records || records.length === 0) {
+    return <EmptyState title="No records found" description="There are no public records associated with this profile yet." />;
+  }
+  
+  return (
+    <div className="space-y-4">
+      {records.map((record) => (
+        <Card key={record.id} className="p-5 flex flex-col sm:flex-row sm:items-start gap-4 hover:border-border transition-colors">
+          <div className="sm:w-32 shrink-0 pt-1">
+            <div className="text-sm font-medium text-foreground">{formatDate(record.date)}</div>
+            <div className="text-xs text-muted-foreground mt-1">{formatRecordTypeLabel(record.recordType)}</div>
+          </div>
+          
+          <div className="flex-grow">
+            <h4 className="text-base font-medium text-foreground">
+              <Link href={getRecordRoute(record.id)} className="hover:text-primary hover:underline">
+                {record.title}
+              </Link>
+            </h4>
+            
+            {record.amount && (
+              <div className="mt-2 text-lg font-semibold text-emerald-700">{record.amount}</div>
+            )}
+            
+            <div className="mt-3 flex flex-wrap gap-2 items-center">
+              <ReviewStatusBadge status={record.reviewStatus} />
+              {record.directness === 'inferred' && (
+                <Badge variant="warning">Inferred Link</Badge>
+              )}
+            </div>
+          </div>
+          
+          <div className="sm:text-right shrink-0 pt-1">
+            <SourceLink id={record.sourceId} name={record.sourceName} />
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export function ProfileHeader({ 
+  title, 
+  subtitle, 
+  tags, 
+  stats 
+}: { 
+  title: string; 
+  subtitle?: string | null; 
+  tags?: string[];
+  stats?: { label: string; value: string | number }[];
+}) {
+  return (
+    <div className="bg-white border-b border-border py-10 mb-8">
+      <Container>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div>
+            <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground">{title}</h1>
+            {subtitle && <p className="mt-3 text-xl text-muted-foreground">{subtitle}</p>}
+            {tags && tags.length > 0 && (
+              <div className="mt-5">
+                <TagStrip tags={tags} />
+              </div>
+            )}
+          </div>
+          
+          {stats && stats.length > 0 && (
+            <div className="flex gap-6 shrink-0 bg-slate-50 p-4 rounded-xl border border-border/50">
+              {stats.map((stat, i) => (
+                <div key={i} className="text-center px-2">
+                  <div className="text-3xl font-bold text-primary">{stat.value}</div>
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground mt-1 font-medium">{stat.label}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Container>
+    </div>
+  );
+}

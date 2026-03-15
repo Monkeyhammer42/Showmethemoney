@@ -1,0 +1,15 @@
+packages:
+  "date-fns": "Date parsing and formatting for public records"
+  "clsx": "Utility for constructing className strings conditionally"
+  "tailwind-merge": "Utility to merge tailwind classes without style conflicts"
+  "framer-motion": "For subtle page transitions and polished entry animations"
+  "use-debounce": "For debouncing autocomplete search inputs"
+
+images:
+  - path: "artifacts/web/public/images/hero-bg.png"
+    description: "Abstract minimal architectural background with soft shadows, deep blue and slate colors, institutional and professional, very subtle"
+    aspect_ratio: "16:9"
+
+notes:
+  - "Import React Query hooks from @workspace/api-client-react directly"
+  - "All data is read-only, so no mutations are required for this slice"
