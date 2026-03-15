@@ -61,6 +61,7 @@ async function main() {
       if (response.status === 304) {
         console.log(`  [UNCHANGED] 304 Not Modified`);
         unchanged++;
+        await updateWatchlistLastChecked(entry.id, entry.lastContentHash!);
         continue;
       }
 
@@ -69,6 +70,7 @@ async function main() {
           `  [ERROR] HTTP ${response.status}: ${response.statusText}`,
         );
         errors++;
+        await updateWatchlistLastChecked(entry.id, entry.lastContentHash || "error");
         continue;
       }
 
@@ -86,6 +88,7 @@ async function main() {
       if (entry.lastContentHash === effectiveHash) {
         console.log(`  [UNCHANGED] No new data detected.`);
         unchanged++;
+        await updateWatchlistLastChecked(entry.id, effectiveHash);
       } else {
         console.log(
           `  [CHANGED] New data detected! Previous hash: ${entry.lastContentHash?.substring(0, 16) || "(none)"}...`,
@@ -93,6 +96,13 @@ async function main() {
         changesDetected++;
 
         await updateWatchlistLastChecked(entry.id, effectiveHash);
+
+        const run = await createIngestionRun({ watchlistId: entry.id });
+        await updateIngestionRunStatus(run.id, {
+          status: "running",
+          startedAt: new Date(),
+        });
+        console.log(`  Created ingestion run #${run.id}`);
 
         const importerScript = IMPORTER_MAP[entry.sourceType];
         if (importerScript) {
@@ -108,14 +118,35 @@ async function main() {
                 env: { ...process.env },
               },
             );
+
+            let recordsCreated = 0;
+            const doneMatch = output.match(/Created:\s*(\d+)/);
+            if (doneMatch) recordsCreated = parseInt(doneMatch[1], 10);
+
+            await updateIngestionRunStatus(run.id, {
+              status: "completed",
+              completedAt: new Date(),
+              recordsCreated,
+            });
+
             console.log(`  Importer completed successfully.`);
             const lines = output.split("\n").filter((l) => l.includes("Done!"));
             if (lines.length > 0) console.log(`  ${lines[0].trim()}`);
           } catch (importErr) {
             const msg = importErr instanceof Error ? importErr.message : String(importErr);
+            await updateIngestionRunStatus(run.id, {
+              status: "failed",
+              completedAt: new Date(),
+              errorMessage: msg.substring(0, 500),
+            });
             console.error(`  Importer failed: ${msg.substring(0, 200)}`);
           }
         } else {
+          await updateIngestionRunStatus(run.id, {
+            status: "failed",
+            completedAt: new Date(),
+            errorMessage: `No importer configured for source type: ${entry.sourceType}`,
+          });
           console.log(
             `  No importer configured for source type: ${entry.sourceType}`,
           );
