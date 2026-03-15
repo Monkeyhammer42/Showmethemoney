@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { Search, Loader2 } from "lucide-react";
 import { useDebounce } from "use-debounce";
-import { useGetAutocomplete } from "@workspace/api-client-react";
+import { useGetAutocomplete, getGetAutocompleteQueryKey } from "@workspace/api-client-react";
 import { getEntityRouteFromParts } from "@/lib/routes";
 import { formatEntityTypeLabel } from "@/lib/format";
 
@@ -15,7 +15,7 @@ export function HeaderSearch() {
 
   const { data, isLoading } = useGetAutocomplete(
     { q: debouncedQuery },
-    { query: { enabled: debouncedQuery.length > 1 } }
+    { query: { queryKey: getGetAutocompleteQueryKey({ q: debouncedQuery }), enabled: debouncedQuery.length > 1 } }
   );
 
   useEffect(() => {

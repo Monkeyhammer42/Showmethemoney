@@ -1,6 +1,6 @@
 import React from "react";
 import { useParams } from "wouter";
-import { useGetPersonBySlug } from "@workspace/api-client-react";
+import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState } from "@/components/shared";
 import { formatPersonSubtitle, formatMoney } from "@/lib/format";
 import { Loader2, AlertCircle, CalendarClock } from "lucide-react";
@@ -10,7 +10,7 @@ export default function PersonProfile() {
   const slug = params.slug || "";
   
   const { data: person, isLoading, isError } = useGetPersonBySlug(slug, {
-    query: { enabled: slug.length > 0 }
+    query: { queryKey: getGetPersonBySlugQueryKey(slug), enabled: slug.length > 0 }
   });
 
   if (isLoading) {

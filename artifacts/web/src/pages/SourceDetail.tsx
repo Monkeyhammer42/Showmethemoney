@@ -1,6 +1,6 @@
 import React from "react";
 import { useParams, Link } from "wouter";
-import { useGetSource } from "@workspace/api-client-react";
+import { useGetSource, getGetSourceQueryKey } from "@workspace/api-client-react";
 import { Container, SectionHeading, Card, ReviewStatusBadge, KeyValueList, EmptyState, Badge } from "@/components/shared";
 import { formatSourceTypeLabel, formatDate, formatRecordTypeLabel, formatDirectnessLabel } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
@@ -11,7 +11,7 @@ export default function SourceDetail() {
   const id = parseInt(params.id || "0", 10);
   
   const { data: source, isLoading, isError } = useGetSource(id, {
-    query: { enabled: id > 0 }
+    query: { queryKey: getGetSourceQueryKey(id), enabled: id > 0 }
   });
 
   if (isLoading) {

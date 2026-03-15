@@ -16,8 +16,9 @@ router.get("/records", async (req, res) => {
     });
     const data = GetRecordsResponse.parse(result);
     res.json(data);
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
   }
 });
 
@@ -31,8 +32,9 @@ router.get("/records/:id", async (req, res) => {
     }
     const data = GetRecordResponse.parse(record);
     res.json(data);
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
   }
 });
 

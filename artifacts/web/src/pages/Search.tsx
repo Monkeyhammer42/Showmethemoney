@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { useSearch } from "wouter";
 import { Container, PageIntro, EntityCard, EmptyState } from "@/components/shared";
-import { useGlobalSearch } from "@workspace/api-client-react";
+import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
 import { Search as SearchIcon, Loader2, AlertCircle } from "lucide-react";
 
 export default function Search() {
@@ -11,7 +11,7 @@ export default function Search() {
 
   const { data, isLoading, isError } = useGlobalSearch(
     { q: query },
-    { query: { enabled: query.length > 0 } }
+    { query: { queryKey: getGlobalSearchQueryKey({ q: query }), enabled: query.length > 0 } }
   );
 
   return (

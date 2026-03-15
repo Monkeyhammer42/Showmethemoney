@@ -10,8 +10,9 @@ router.get("/autocomplete", async (req, res) => {
     const suggestions = await getAutocompleteSuggestions(params.q);
     const data = GetAutocompleteResponse.parse({ suggestions });
     res.json(data);
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
   }
 });
 

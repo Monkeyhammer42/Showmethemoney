@@ -10,6 +10,10 @@ import { travelDetails } from "../schema/record-details";
 import { relationships } from "../schema/relationships";
 import { eq, sql, and, count } from "drizzle-orm";
 
+type RecordType = typeof records.recordType.enumValues[number];
+type ReviewStatus = typeof records.reviewStatus.enumValues[number];
+type Directness = typeof records.directness.enumValues[number];
+
 export type RecordSummary = {
   id: number;
   title: string;
@@ -44,9 +48,9 @@ export async function getRecordsIndex(opts: {
   const offset = (page - 1) * limit;
 
   const conditions = [];
-  if (opts.recordType) conditions.push(eq(records.recordType, opts.recordType as any));
-  if (opts.reviewStatus) conditions.push(eq(records.reviewStatus, opts.reviewStatus as any));
-  if (opts.directness) conditions.push(eq(records.directness, opts.directness as any));
+  if (opts.recordType) conditions.push(eq(records.recordType, opts.recordType as RecordType));
+  if (opts.reviewStatus) conditions.push(eq(records.reviewStatus, opts.reviewStatus as ReviewStatus));
+  if (opts.directness) conditions.push(eq(records.directness, opts.directness as Directness));
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 

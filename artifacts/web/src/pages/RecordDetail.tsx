@@ -1,6 +1,6 @@
 import React from "react";
 import { useParams, Link } from "wouter";
-import { useGetRecord } from "@workspace/api-client-react";
+import { useGetRecord, getGetRecordQueryKey } from "@workspace/api-client-react";
 import { Container, SectionHeading, Card, ReviewStatusBadge, KeyValueList, SourceLink, Badge, EmptyState } from "@/components/shared";
 import { 
   formatRecordTypeLabel, 
@@ -10,14 +10,16 @@ import {
   formatEntityTypeLabel
 } from "@/lib/format";
 import { getEntityRouteFromParts } from "@/lib/routes";
-import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon } from "lucide-react";
+import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText } from "lucide-react";
+
+type DetailItem = { label: string; value: React.ReactNode; fullWidth?: boolean };
 
 export default function RecordDetail() {
   const params = useParams();
   const id = parseInt(params.id || "0", 10);
   
   const { data: record, isLoading, isError } = useGetRecord(id, {
-    query: { enabled: id > 0 }
+    query: { queryKey: getGetRecordQueryKey(id), enabled: id > 0 }
   });
 
   if (isLoading) {
@@ -46,8 +48,7 @@ export default function RecordDetail() {
     );
   }
 
-  // Determine specific details based on record type
-  let detailItems: any[] = [];
+  let detailItems: DetailItem[] = [];
   if (record.donationDetail) {
     detailItems = [
       { label: "Donor Name", value: record.donationDetail.donorName },
@@ -72,7 +73,7 @@ export default function RecordDetail() {
     ];
   }
 
-  const metaItems = [
+  const metaItems: DetailItem[] = [
     { label: "Date Recorded", value: formatDate(record.date) },
     { label: "Directness", value: formatDirectnessLabel(record.directness) },
     { label: "Confidence Band", value: formatConfidenceBandLabel(record.confidenceBand) },
@@ -164,6 +165,3 @@ export default function RecordDetail() {
     </Container>
   );
 }
-
-// Inline fallback for the icon
-import { FileText } from "lucide-react";

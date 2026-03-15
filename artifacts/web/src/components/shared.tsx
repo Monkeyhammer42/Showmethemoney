@@ -174,7 +174,19 @@ export function EmptyState({ title, description, icon: Icon }: { title: string; 
   );
 }
 
-export function TimelineList({ records }: { records: any[] }) {
+type TimelineRecord = {
+  id: number;
+  title: string;
+  recordType: string;
+  date?: string | null;
+  reviewStatus: string;
+  directness: string;
+  amount?: string | null;
+  sourceId: number;
+  sourceName: string;
+};
+
+export function TimelineList({ records }: { records: TimelineRecord[] }) {
   if (!records || records.length === 0) {
     return <EmptyState title="No records found" description="There are no public records associated with this profile yet." />;
   }

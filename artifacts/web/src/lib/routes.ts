@@ -15,11 +15,11 @@ export function getEntityRoute(entityType: string, slug: string): string {
     case "person":
       return getPersonRoute(slug);
     case "organisation":
-      return getOrganisationRoute(slug);
+      return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
     case "appg":
-      return getAppgRoute(slug);
+      return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
     default:
-      return `/search?q=${slug}`;
+      return `/search?q=${encodeURIComponent(slug)}`;
   }
 }
 

@@ -14,8 +14,9 @@ router.get("/people/:slug", async (req, res) => {
     }
     const data = GetPersonBySlugResponse.parse(person);
     res.json(data);
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
   }
 });
 

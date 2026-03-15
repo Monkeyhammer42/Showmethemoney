@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { sourceTypeEnum, reviewStatusEnum } from "./enums";
@@ -21,7 +21,7 @@ export type Source = typeof sources.$inferSelect;
 
 export const sourceDocuments = pgTable("source_documents", {
   id: serial("id").primaryKey(),
-  sourceId: serial("source_id").references(() => sources.id).notNull(),
+  sourceId: integer("source_id").references(() => sources.id).notNull(),
   filename: text("filename"),
   mimeType: text("mime_type"),
   storageUrl: text("storage_url"),
@@ -34,9 +34,9 @@ export type SourceDocument = typeof sourceDocuments.$inferSelect;
 
 export const sourceRecordsRaw = pgTable("source_records_raw", {
   id: serial("id").primaryKey(),
-  sourceId: serial("source_id").references(() => sources.id).notNull(),
+  sourceId: integer("source_id").references(() => sources.id).notNull(),
   rawData: text("raw_data"),
-  rowIndex: serial("row_index"),
+  rowIndex: integer("row_index"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

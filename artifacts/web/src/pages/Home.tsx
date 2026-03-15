@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { Search, Shield, Database, Link as LinkIcon, ArrowRight } from "lucide-react";
-import { Container, Card } from "@/components/shared";
+import { Container, Card, Badge } from "@/components/shared";
 
 export default function Home() {
   const [, setLocation] = useLocation();
@@ -17,7 +17,6 @@ export default function Home() {
 
   return (
     <div className="flex flex-col w-full">
-      {/* Hero Section */}
       <section className="relative overflow-hidden bg-slate-900 text-white py-24 lg:py-32">
         <div className="absolute inset-0 z-0 opacity-20">
           <img 
@@ -59,7 +58,6 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* Principles Section */}
       <section className="py-20 bg-white">
         <Container>
           <div className="text-center mb-16">
@@ -109,7 +107,6 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* Quick Links Section */}
       <section className="py-20 bg-slate-50 border-t border-slate-200">
         <Container>
           <div className="grid md:grid-cols-2 gap-12 items-center">
@@ -127,32 +124,39 @@ export default function Home() {
             </div>
             
             <div className="grid grid-cols-2 gap-4">
-              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=donation')}>
-                <div className="text-3xl mb-2">💰</div>
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Donations</h4>
-                <p className="text-sm text-slate-500 mt-1">Financial contributions</p>
-              </Card>
-              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=travel')}>
-                <div className="text-3xl mb-2">✈️</div>
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Travel</h4>
-                <p className="text-sm text-slate-500 mt-1">Sponsored trips</p>
-              </Card>
-              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=interest')}>
-                <div className="text-3xl mb-2">🏢</div>
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Interests</h4>
-                <p className="text-sm text-slate-500 mt-1">Declared directorships</p>
-              </Card>
-              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group" onClick={() => setLocation('/records?recordType=appg_officer')}>
-                <div className="text-3xl mb-2">🏛️</div>
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">APPGs</h4>
-                <p className="text-sm text-slate-500 mt-1">Parliamentary groups</p>
-              </Card>
+              <Link href="/records?recordType=donation">
+                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                  <div className="text-3xl mb-2">💰</div>
+                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Donations</h4>
+                  <p className="text-sm text-slate-500 mt-1">Financial contributions</p>
+                </Card>
+              </Link>
+              <Link href="/records?recordType=travel">
+                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                  <div className="text-3xl mb-2">✈️</div>
+                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Travel</h4>
+                  <p className="text-sm text-slate-500 mt-1">Sponsored trips</p>
+                </Card>
+              </Link>
+              <Link href="/records?recordType=interest">
+                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                  <div className="text-3xl mb-2">🏢</div>
+                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Interests</h4>
+                  <p className="text-sm text-slate-500 mt-1">Declared directorships</p>
+                </Card>
+              </Link>
+              <Link href="/records?recordType=appg_officer">
+                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                  <div className="text-3xl mb-2">🏛️</div>
+                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">APPGs</h4>
+                  <p className="text-sm text-slate-500 mt-1">Parliamentary groups</p>
+                </Card>
+              </Link>
             </div>
           </div>
         </Container>
       </section>
       
-      {/* Disclaimer block */}
       <div className="bg-yellow-50 border-y border-yellow-100 py-4 text-center">
         <Container>
           <p className="text-sm text-yellow-800 flex items-center justify-center gap-2">
@@ -163,9 +167,4 @@ export default function Home() {
       </div>
     </div>
   );
-}
-
-// Simple Badge fallback for Home scope
-function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider ${className}`}>{children}</span>;
 }

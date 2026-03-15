@@ -14,8 +14,9 @@ router.get("/sources/:id", async (req, res) => {
     }
     const data = GetSourceResponse.parse(source);
     res.json(data);
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
   }
 });
 
