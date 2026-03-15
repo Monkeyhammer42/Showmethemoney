@@ -7,9 +7,9 @@
     "hello": "tsx ./src/hello.ts",
     "seed": "tsx ./src/seed.ts",
     "import:ec": "tsx ./src/importers/electoral-commission.ts",
-    "import:rmfi": "tsx ./src/importers/register-of-interests.ts",
+    "import:rmfi": "tsx ./src/importers/rmfi.ts",
     "import:appg": "tsx ./src/importers/appg-register.ts",
-    "scout": "tsx ./src/importers/scout.ts",
+    "scout": "tsx ./src/scout.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

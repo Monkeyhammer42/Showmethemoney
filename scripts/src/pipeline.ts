@@ -348,6 +348,12 @@ export async function findOrCreateAppg(data: {
     .limit(1);
 
   if (existing.length > 0) {
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.purpose) updates.purpose = data.purpose;
+    if (data.category) updates.category = data.category;
+
+    await db.update(appgs).set(updates).where(eq(appgs.id, existing[0].id));
+
     return { id: existing[0].id, slug: existing[0].slug, isNew: false };
   }
 

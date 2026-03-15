@@ -1,11 +1,18 @@
 import { createHash } from "crypto";
-import { pool } from "../pipeline.js";
+import { execSync } from "child_process";
+import { pool } from "./pipeline.js";
 import {
   getWatchlistEntries,
   updateWatchlistLastChecked,
   createIngestionRun,
   updateIngestionRunStatus,
 } from "@workspace/db/queries";
+
+const IMPORTER_MAP: Record<string, string> = {
+  electoral_commission: "import:ec",
+  register_of_interests: "import:rmfi",
+  appg_register: "import:appg",
+};
 
 async function main() {
   console.log("Source Watchlist Scout");
@@ -37,10 +44,25 @@ async function main() {
     try {
       const headers: Record<string, string> = {
         "User-Agent":
-          "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
+          "Mozilla/5.0 (compatible; UK-Political-Influence-Tracker/1.0; civic transparency research)",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       };
 
+      if (entry.lastContentHash) {
+        headers["If-None-Match"] = entry.lastContentHash;
+      }
+      if (entry.lastCheckedAt) {
+        headers["If-Modified-Since"] = new Date(entry.lastCheckedAt).toUTCString();
+      }
+
       const response = await fetch(entry.url, { headers });
+
+      if (response.status === 304) {
+        console.log(`  [UNCHANGED] 304 Not Modified`);
+        unchanged++;
+        continue;
+      }
 
       if (!response.ok) {
         console.log(
@@ -70,33 +92,34 @@ async function main() {
         );
         changesDetected++;
 
-        const run = await createIngestionRun({ watchlistId: entry.id });
-        await updateIngestionRunStatus(run.id, {
-          status: "pending",
-          startedAt: new Date(),
-        });
-
-        console.log(
-          `  Created ingestion run #${run.id} — run the appropriate importer to process.`,
-        );
-
-        let importerCmd = "";
-        switch (entry.sourceType) {
-          case "electoral_commission":
-            importerCmd = "pnpm --filter @workspace/scripts run import:ec";
-            break;
-          case "register_of_interests":
-            importerCmd = "pnpm --filter @workspace/scripts run import:rmfi";
-            break;
-          case "appg_register":
-            importerCmd = "pnpm --filter @workspace/scripts run import:appg";
-            break;
-          default:
-            importerCmd = `(no importer for source type: ${entry.sourceType})`;
-        }
-        console.log(`  Suggested command: ${importerCmd}`);
-
         await updateWatchlistLastChecked(entry.id, effectiveHash);
+
+        const importerScript = IMPORTER_MAP[entry.sourceType];
+        if (importerScript) {
+          console.log(`  Running importer: pnpm --filter @workspace/scripts run ${importerScript}`);
+          try {
+            const output = execSync(
+              `pnpm --filter @workspace/scripts run ${importerScript}`,
+              {
+                cwd: process.cwd(),
+                timeout: 120_000,
+                encoding: "utf-8",
+                stdio: ["pipe", "pipe", "pipe"],
+                env: { ...process.env },
+              },
+            );
+            console.log(`  Importer completed successfully.`);
+            const lines = output.split("\n").filter((l) => l.includes("Done!"));
+            if (lines.length > 0) console.log(`  ${lines[0].trim()}`);
+          } catch (importErr) {
+            const msg = importErr instanceof Error ? importErr.message : String(importErr);
+            console.error(`  Importer failed: ${msg.substring(0, 200)}`);
+          }
+        } else {
+          console.log(
+            `  No importer configured for source type: ${entry.sourceType}`,
+          );
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
