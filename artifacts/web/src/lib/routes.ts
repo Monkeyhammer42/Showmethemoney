@@ -3,11 +3,11 @@ export function getPersonRoute(slug: string): string {
 }
 
 export function getOrganisationRoute(slug: string): string {
-  return `/organisation/${slug}`;
+  return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
 }
 
 export function getAppgRoute(slug: string): string {
-  return `/appg/${slug}`;
+  return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
 }
 
 export function getEntityRoute(entityType: string, slug: string): string {

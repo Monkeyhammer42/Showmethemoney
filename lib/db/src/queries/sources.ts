@@ -86,6 +86,12 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
     if (r.personId) {
       const e = entitySet.get(`person-${r.personId}`);
       if (e) { entityName = e.name; entitySlug = e.slug; entityType = "person"; }
+    } else if (r.organisationId) {
+      const e = entitySet.get(`organisation-${r.organisationId}`);
+      if (e) { entityName = e.name; entitySlug = e.slug; entityType = "organisation"; }
+    } else if (r.appgId) {
+      const e = entitySet.get(`appg-${r.appgId}`);
+      if (e) { entityName = e.name; entitySlug = e.slug; entityType = "appg"; }
     }
 
     formattedRecords.push({
