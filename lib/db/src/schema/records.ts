@@ -1,7 +1,19 @@
-import { pgTable, serial, text, timestamp, integer, numeric } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  integer,
+  numeric,
+} from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
-import { recordTypeEnum, reviewStatusEnum, directnessEnum, confidenceBandEnum } from "./enums";
+import {
+  recordTypeEnum,
+  reviewStatusEnum,
+  directnessEnum,
+  confidenceBandEnum,
+} from "./enums";
 import { sources } from "./sources";
 
 export const records = pgTable("records", {
@@ -11,10 +23,17 @@ export const records = pgTable("records", {
   recordType: recordTypeEnum("record_type").notNull(),
   date: timestamp("date"),
   amount: numeric("amount", { precision: 14, scale: 2 }),
-  reviewStatus: reviewStatusEnum("review_status").default("unreviewed").notNull(),
+  reviewStatus: reviewStatusEnum("review_status")
+    .default("unreviewed")
+    .notNull(),
+  reviewNote: text("review_note"),
   directness: directnessEnum("directness").default("direct").notNull(),
-  confidenceBand: confidenceBandEnum("confidence_band").default("medium").notNull(),
-  sourceId: integer("source_id").references(() => sources.id).notNull(),
+  confidenceBand: confidenceBandEnum("confidence_band")
+    .default("medium")
+    .notNull(),
+  sourceId: integer("source_id")
+    .references(() => sources.id)
+    .notNull(),
   rawSourceRowId: integer("raw_source_row_id"),
   personId: integer("person_id"),
   organisationId: integer("organisation_id"),
@@ -23,6 +42,10 @@ export const records = pgTable("records", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
-export const insertRecordSchema = createInsertSchema(records).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertRecordSchema = createInsertSchema(records).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
 export type InsertRecord = z.infer<typeof insertRecordSchema>;
 export type Record = typeof records.$inferSelect;

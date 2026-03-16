@@ -9,11 +9,15 @@ import Search from "@/pages/Search";
 import RecordsIndex from "@/pages/RecordsIndex";
 import RecordDetail from "@/pages/RecordDetail";
 import PersonProfile from "@/pages/PersonProfile";
+import OrganisationProfile from "@/pages/OrganisationProfile";
 import SourceDetail from "@/pages/SourceDetail";
 import Methodology from "@/pages/Methodology";
 import Corrections from "@/pages/Corrections";
+import AdminRedirect from "@/pages/admin/AdminRedirect";
+import AdminWatchlist from "@/pages/admin/AdminWatchlist";
+import AdminIngestion from "@/pages/admin/AdminIngestion";
+import AdminReviewQueue from "@/pages/admin/AdminReviewQueue";
 import NotFound from "@/pages/not-found";
-import OrganisationProfile from "@/pages/OrganisationProfile";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,7 +42,10 @@ function Router() {
         <Route path="/sources/:id" component={SourceDetail} />
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />
-        {/* Organisation and APPG are out of scope for full profile pages, map to search for now or dummy layout if desired. Based on instructions: "Do not implement organisation page unless needed for linking." */}
+        <Route path="/admin" component={AdminRedirect} />
+        <Route path="/admin/watchlist" component={AdminWatchlist} />
+        <Route path="/admin/ingestion" component={AdminIngestion} />
+        <Route path="/admin/review" component={AdminReviewQueue} />
         <Route component={NotFound} />
       </Switch>
     </AppShell>

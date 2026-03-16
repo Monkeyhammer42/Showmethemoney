@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 export function SiteHeader() {
   const [location] = useLocation();
-  
+
   const navItems = [
     { href: "/search", label: "Search", icon: Search },
     { href: "/records", label: "Records", icon: BookOpen },
@@ -18,7 +18,10 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-md border-b border-border shadow-sm">
       <Container className="h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 transition-opacity hover:opacity-80"
+          >
             <div className="bg-primary text-white p-1.5 rounded-lg">
               <Scale className="w-5 h-5" />
             </div>
@@ -26,17 +29,17 @@ export function SiteHeader() {
               Influence Tracker
             </span>
           </Link>
-          
+
           <nav className="hidden md:flex items-center gap-1">
             {navItems.map((item) => (
-              <Link 
-                key={item.href} 
+              <Link
+                key={item.href}
                 href={item.href}
                 className={cn(
                   "px-3 py-2 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5",
-                  location === item.href || location.startsWith(item.href + '/')
+                  location === item.href || location.startsWith(item.href + "/")
                     ? "bg-primary/5 text-primary"
-                    : "text-muted-foreground hover:bg-slate-100 hover:text-foreground"
+                    : "text-muted-foreground hover:bg-slate-100 hover:text-foreground",
                 )}
               >
                 <item.icon className="w-4 h-4" />
@@ -62,32 +65,75 @@ export function SiteFooter() {
           <div className="md:col-span-2">
             <Link href="/" className="flex items-center gap-2 mb-4">
               <Scale className="w-6 h-6 text-primary-foreground" />
-              <span className="font-serif font-bold text-xl text-white">UK Political Influence Tracker</span>
+              <span className="font-serif font-bold text-xl text-white">
+                UK Political Influence Tracker
+              </span>
             </Link>
             <p className="text-sm text-slate-400 max-w-md leading-relaxed">
-              A public-interest civic transparency tool mapping relationships between politicians, organisations, and financial interests using verifiable public records.
+              A public-interest civic transparency tool mapping relationships
+              between politicians, organisations, and financial interests using
+              verifiable public records.
             </p>
           </div>
-          
+
           <div>
             <h4 className="text-white font-medium mb-4">Resources</h4>
             <ul className="space-y-2 text-sm">
-              <li><Link href="/search" className="hover:text-white transition-colors">Global Search</Link></li>
-              <li><Link href="/records" className="hover:text-white transition-colors">Browse Records</Link></li>
+              <li>
+                <Link
+                  href="/search"
+                  className="hover:text-white transition-colors"
+                >
+                  Global Search
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/records"
+                  className="hover:text-white transition-colors"
+                >
+                  Browse Records
+                </Link>
+              </li>
             </ul>
           </div>
-          
+
           <div>
             <h4 className="text-white font-medium mb-4">About</h4>
             <ul className="space-y-2 text-sm">
-              <li><Link href="/methodology" className="hover:text-white transition-colors">Methodology</Link></li>
-              <li><Link href="/corrections" className="hover:text-white transition-colors">Corrections & Review</Link></li>
+              <li>
+                <Link
+                  href="/methodology"
+                  className="hover:text-white transition-colors"
+                >
+                  Methodology
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/corrections"
+                  className="hover:text-white transition-colors"
+                >
+                  Corrections & Review
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/admin"
+                  className="hover:text-white transition-colors text-slate-400"
+                >
+                  Admin
+                </Link>
+              </li>
             </ul>
           </div>
         </div>
-        
+
         <div className="mt-12 pt-8 border-t border-slate-800 text-xs text-slate-500 flex flex-col md:flex-row justify-between items-center">
-          <p>Built with verifiable public records. Every claim must link to a source.</p>
+          <p>
+            Built with verifiable public records. Every claim must link to a
+            source.
+          </p>
           <div className="mt-4 md:mt-0 flex items-center gap-2">
             <Info className="w-4 h-4" />
             Neutral by design. Never implies wrongdoing.
@@ -102,9 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <SiteHeader />
-      <main className="flex-grow flex flex-col relative z-0">
-        {children}
-      </main>
+      <main className="flex-grow flex flex-col relative z-0">{children}</main>
       <SiteFooter />
     </div>
   );

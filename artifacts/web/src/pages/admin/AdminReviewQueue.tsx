@@ -1,0 +1,324 @@
+import React, { useState } from "react";
+import { AdminLayout } from "@/components/layout/AdminLayout";
+import { Card, Badge, EmptyState } from "@/components/shared";
+import { Link } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Loader2,
+  ClipboardList,
+  AlertCircle,
+  Check,
+  AlertTriangle,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import { formatDate, formatRecordTypeLabel, formatMoney } from "@/lib/format";
+import {
+  getRecordRoute,
+  getEntityRouteFromParts,
+  getSourceRoute,
+} from "@/lib/routes";
+
+const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+
+type ReviewQueueRecord = {
+  id: number;
+  title: string;
+  recordType: string;
+  date: string | null;
+  amount: string | null;
+  reviewStatus: string;
+  reviewNote: string | null;
+  sourceId: number;
+  sourceName: string;
+  entityName: string | null;
+  entitySlug: string | null;
+  entityType: string | null;
+  updatedAt: string;
+};
+
+type ReviewQueueResponse = {
+  records: ReviewQueueRecord[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+async function fetchReviewQueue(
+  page: number,
+  limit: number,
+): Promise<ReviewQueueResponse> {
+  const res = await fetch(
+    `${baseUrl}/api/admin/records/review-queue?page=${page}&limit=${limit}`,
+  );
+  if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+  return res.json();
+}
+
+async function updateReviewStatus(
+  recordId: number,
+  body: { status: string; note?: string | null },
+): Promise<void> {
+  const res = await fetch(
+    `${baseUrl}/api/admin/records/${recordId}/review-status`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || "Update failed");
+  }
+}
+
+export default function AdminReviewQueue() {
+  const queryClient = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [disputeRecordId, setDisputeRecordId] = useState<number | null>(null);
+  const [disputeNote, setDisputeNote] = useState("");
+  const limit = 20;
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["admin", "review-queue", page, limit],
+    queryFn: () => fetchReviewQueue(page, limit),
+  });
+
+  const updateStatus = useMutation({
+    mutationFn: ({
+      recordId,
+      status,
+      note,
+    }: {
+      recordId: number;
+      status: string;
+      note?: string | null;
+    }) => updateReviewStatus(recordId, { status, note }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "review-queue"] });
+      setDisputeRecordId(null);
+      setDisputeNote("");
+    },
+  });
+
+  const bulkApprove = useMutation({
+    mutationFn: async (recordIds: number[]) => {
+      for (const id of recordIds) {
+        await updateReviewStatus(id, { status: "human_checked" });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "review-queue"] });
+    },
+  });
+
+  return (
+    <AdminLayout>
+      <div className="flex items-center gap-2 mb-6">
+        <ClipboardList className="w-6 h-6 text-primary" />
+        <h2 className="text-2xl font-serif font-bold text-foreground">
+          Review queue
+        </h2>
+      </div>
+
+      {isLoading && (
+        <div className="py-12 flex flex-col items-center justify-center text-muted-foreground">
+          <Loader2 className="w-10 h-10 animate-spin mb-4" />
+          <p>Loading queue...</p>
+        </div>
+      )}
+
+      {isError && (
+        <EmptyState
+          icon={AlertCircle}
+          title="Failed to load review queue"
+          description="Check the API is running and try again."
+        />
+      )}
+
+      {data && data.records.length === 0 && (
+        <EmptyState
+          icon={ClipboardList}
+          title="Queue empty"
+          description="No unreviewed or auto-ingested records. New imports will appear here."
+        />
+      )}
+
+      {data && data.records.length > 0 && (
+        <>
+          <div className="mb-4 flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">
+              {data.total} record{data.total !== 1 ? "s" : ""} to review
+            </span>
+            <button
+              type="button"
+              onClick={() => bulkApprove.mutate(data.records.map((r) => r.id))}
+              disabled={bulkApprove.isPending}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {bulkApprove.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Check className="w-4 h-4" />
+              )}
+              Approve all on page
+            </button>
+          </div>
+          <div className="space-y-4">
+            {data.records.map((record) => (
+              <Card key={record.id} className="p-4">
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <Link
+                        href={getRecordRoute(record.id)}
+                        className="font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        {record.title}
+                      </Link>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        <Badge variant="outline">
+                          {formatRecordTypeLabel(record.recordType)}
+                        </Badge>
+                        <Badge variant="neutral">{record.reviewStatus}</Badge>
+                        {record.amount && (
+                          <span className="text-sm font-semibold text-emerald-700">
+                            {formatMoney(record.amount)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm text-muted-foreground mt-1">
+                        {formatDate(record.date)}
+                        {record.entityName && (
+                          <>
+                            {" · "}
+                            <Link
+                              href={getEntityRouteFromParts(
+                                record.entityType,
+                                record.entitySlug,
+                              )}
+                              className="text-primary hover:underline"
+                            >
+                              {record.entityName}
+                            </Link>
+                          </>
+                        )}
+                        {" · "}
+                        <Link
+                          href={getSourceRoute(record.sourceId)}
+                          className="text-primary hover:underline"
+                        >
+                          {record.sourceName}
+                        </Link>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateStatus.mutate({
+                            recordId: record.id,
+                            status: "human_checked",
+                          })
+                        }
+                        disabled={updateStatus.isPending}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-sm font-medium hover:bg-emerald-200 disabled:opacity-50"
+                      >
+                        <Check className="w-4 h-4" /> Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDisputeRecordId(record.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-sm font-medium hover:bg-amber-200"
+                      >
+                        <AlertTriangle className="w-4 h-4" /> Dispute
+                      </button>
+                      <Link
+                        href={getRecordRoute(record.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border text-sm font-medium hover:bg-slate-100"
+                      >
+                        <Pencil className="w-4 h-4" /> Correct
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+          <div className="flex items-center justify-between mt-6 pt-4 border-t border-border">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border text-sm font-medium disabled:opacity-50 hover:bg-slate-100"
+            >
+              <ChevronLeft className="w-4 h-4" /> Previous
+            </button>
+            <span className="text-sm text-muted-foreground">
+              Page {data.page} of {Math.ceil(data.total / limit) || 1}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((p) => p + 1)}
+              disabled={data.records.length < limit}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border text-sm font-medium disabled:opacity-50 hover:bg-slate-100"
+            >
+              Next <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </>
+      )}
+
+      {disputeRecordId !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setDisputeRecordId(null)}
+            aria-hidden
+          />
+          <div className="relative bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+            <h3 className="text-lg font-semibold mb-2">Dispute record</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Add a note explaining the dispute. The record will be marked as
+              disputed.
+            </p>
+            <textarea
+              value={disputeNote}
+              onChange={(e) => setDisputeNote(e.target.value)}
+              placeholder="Reason for dispute..."
+              className="w-full min-h-[100px] px-3 py-2 border border-border rounded-lg text-sm resize-y"
+              autoFocus
+            />
+            <div className="flex gap-2 mt-4 justify-end">
+              <button
+                type="button"
+                onClick={() => setDisputeRecordId(null)}
+                className="px-4 py-2 rounded-lg border border-border text-sm font-medium hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (disputeNote.trim()) {
+                    updateStatus.mutate({
+                      recordId: disputeRecordId,
+                      status: "disputed",
+                      note: disputeNote.trim(),
+                    });
+                  }
+                }}
+                disabled={!disputeNote.trim() || updateStatus.isPending}
+                className="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 disabled:opacity-50"
+              >
+                {updateStatus.isPending ? "Saving…" : "Save dispute"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AdminLayout>
+  );
+}

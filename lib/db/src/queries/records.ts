@@ -8,11 +8,11 @@ import { donationDetails } from "../schema/record-details";
 import { interestDetails } from "../schema/record-details";
 import { travelDetails } from "../schema/record-details";
 import { relationships } from "../schema/relationships";
-import { eq, sql, and, count } from "drizzle-orm";
+import { eq, sql, and, count, inArray, desc } from "drizzle-orm";
 
-type RecordType = typeof records.recordType.enumValues[number];
-type ReviewStatus = typeof records.reviewStatus.enumValues[number];
-type Directness = typeof records.directness.enumValues[number];
+type RecordType = (typeof records.recordType.enumValues)[number];
+type ReviewStatus = (typeof records.reviewStatus.enumValues)[number];
+type Directness = (typeof records.directness.enumValues)[number];
 
 export type RecordSummary = {
   id: number;
@@ -48,9 +48,14 @@ export async function getRecordsIndex(opts: {
   const offset = (page - 1) * limit;
 
   const conditions = [];
-  if (opts.recordType) conditions.push(eq(records.recordType, opts.recordType as RecordType));
-  if (opts.reviewStatus) conditions.push(eq(records.reviewStatus, opts.reviewStatus as ReviewStatus));
-  if (opts.directness) conditions.push(eq(records.directness, opts.directness as Directness));
+  if (opts.recordType)
+    conditions.push(eq(records.recordType, opts.recordType as RecordType));
+  if (opts.reviewStatus)
+    conditions.push(
+      eq(records.reviewStatus, opts.reviewStatus as ReviewStatus),
+    );
+  if (opts.directness)
+    conditions.push(eq(records.directness, opts.directness as Directness));
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -86,14 +91,38 @@ export async function getRecordsIndex(opts: {
     let entityType: string | null = null;
 
     if (r.personId) {
-      const p = await db.select({ name: people.name, slug: people.slug }).from(people).where(eq(people.id, r.personId)).limit(1);
-      if (p[0]) { entityName = p[0].name; entitySlug = p[0].slug; entityType = "person"; }
+      const p = await db
+        .select({ name: people.name, slug: people.slug })
+        .from(people)
+        .where(eq(people.id, r.personId))
+        .limit(1);
+      if (p[0]) {
+        entityName = p[0].name;
+        entitySlug = p[0].slug;
+        entityType = "person";
+      }
     } else if (r.organisationId) {
-      const o = await db.select({ name: organisations.name, slug: organisations.slug }).from(organisations).where(eq(organisations.id, r.organisationId)).limit(1);
-      if (o[0]) { entityName = o[0].name; entitySlug = o[0].slug; entityType = "organisation"; }
+      const o = await db
+        .select({ name: organisations.name, slug: organisations.slug })
+        .from(organisations)
+        .where(eq(organisations.id, r.organisationId))
+        .limit(1);
+      if (o[0]) {
+        entityName = o[0].name;
+        entitySlug = o[0].slug;
+        entityType = "organisation";
+      }
     } else if (r.appgId) {
-      const a = await db.select({ name: appgs.name, slug: appgs.slug }).from(appgs).where(eq(appgs.id, r.appgId)).limit(1);
-      if (a[0]) { entityName = a[0].name; entitySlug = a[0].slug; entityType = "appg"; }
+      const a = await db
+        .select({ name: appgs.name, slug: appgs.slug })
+        .from(appgs)
+        .where(eq(appgs.id, r.appgId))
+        .limit(1);
+      if (a[0]) {
+        entityName = a[0].name;
+        entitySlug = a[0].slug;
+        entityType = "appg";
+      }
     }
 
     formattedRecords.push({
@@ -164,7 +193,9 @@ export type RecordDetail = {
   } | null;
 };
 
-export async function getRecordPageData(id: number): Promise<RecordDetail | null> {
+export async function getRecordPageData(
+  id: number,
+): Promise<RecordDetail | null> {
   const rows = await db
     .select()
     .from(records)
@@ -179,47 +210,95 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
 
   const linkedEntities: RecordDetail["linkedEntities"] = [];
   if (r.personId) {
-    const p = await db.select().from(people).where(eq(people.id, r.personId)).limit(1);
-    if (p[0]) linkedEntities.push({ id: p[0].id, name: p[0].name, slug: p[0].slug, entityType: "person" });
+    const p = await db
+      .select()
+      .from(people)
+      .where(eq(people.id, r.personId))
+      .limit(1);
+    if (p[0])
+      linkedEntities.push({
+        id: p[0].id,
+        name: p[0].name,
+        slug: p[0].slug,
+        entityType: "person",
+      });
   }
   if (r.organisationId) {
-    const o = await db.select().from(organisations).where(eq(organisations.id, r.organisationId)).limit(1);
-    if (o[0]) linkedEntities.push({ id: o[0].id, name: o[0].name, slug: o[0].slug, entityType: "organisation" });
+    const o = await db
+      .select()
+      .from(organisations)
+      .where(eq(organisations.id, r.organisationId))
+      .limit(1);
+    if (o[0])
+      linkedEntities.push({
+        id: o[0].id,
+        name: o[0].name,
+        slug: o[0].slug,
+        entityType: "organisation",
+      });
   }
   if (r.appgId) {
-    const a = await db.select().from(appgs).where(eq(appgs.id, r.appgId)).limit(1);
-    if (a[0]) linkedEntities.push({ id: a[0].id, name: a[0].name, slug: a[0].slug, entityType: "appg" });
+    const a = await db
+      .select()
+      .from(appgs)
+      .where(eq(appgs.id, r.appgId))
+      .limit(1);
+    if (a[0])
+      linkedEntities.push({
+        id: a[0].id,
+        name: a[0].name,
+        slug: a[0].slug,
+        entityType: "appg",
+      });
   }
 
   let donationDetail: RecordDetail["donationDetail"] = null;
   if (r.recordType === "donation") {
-    const dd = await db.select().from(donationDetails).where(eq(donationDetails.recordId, r.id)).limit(1);
+    const dd = await db
+      .select()
+      .from(donationDetails)
+      .where(eq(donationDetails.recordId, r.id))
+      .limit(1);
     if (dd[0]) {
       donationDetail = {
         donorName: dd[0].donorName,
         donorType: dd[0].donorType,
         amount: dd[0].amount,
-        receivedDate: dd[0].receivedDate ? dd[0].receivedDate.toISOString() : null,
-        acceptedDate: dd[0].acceptedDate ? dd[0].acceptedDate.toISOString() : null,
+        receivedDate: dd[0].receivedDate
+          ? dd[0].receivedDate.toISOString()
+          : null,
+        acceptedDate: dd[0].acceptedDate
+          ? dd[0].acceptedDate.toISOString()
+          : null,
       };
     }
   }
 
   let interestDetail: RecordDetail["interestDetail"] = null;
   if (r.recordType === "interest") {
-    const id_ = await db.select().from(interestDetails).where(eq(interestDetails.recordId, r.id)).limit(1);
+    const id_ = await db
+      .select()
+      .from(interestDetails)
+      .where(eq(interestDetails.recordId, r.id))
+      .limit(1);
     if (id_[0]) {
       interestDetail = {
         interestType: id_[0].interestType,
         description: id_[0].description,
-        registeredDate: id_[0].registeredDate ? id_[0].registeredDate.toISOString() : null,
+        registeredDate: id_[0].registeredDate
+          ? id_[0].registeredDate.toISOString()
+          : null,
       };
     }
   }
 
   let travelDetail: RecordDetail["travelDetail"] = null;
   if (r.recordType === "travel") {
-    const td = await db.select().from(travelDetails).where(eq(travelDetails.recordId, r.id)).limit(1);
+    const td = await db
+      .select()
+      .from(travelDetails)
+      .where(eq(travelDetails.recordId, r.id))
+      .limit(1);
     if (td[0]) {
       travelDetail = {
         destination: td[0].destination,
@@ -253,4 +332,142 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
     interestDetail,
     travelDetail,
   };
+}
+
+const REVIEW_QUEUE_STATUSES: ReviewStatus[] = ["unreviewed", "auto_ingested"];
+
+export type ReviewQueueRecord = {
+  id: number;
+  title: string;
+  recordType: string;
+  date: string | null;
+  amount: string | null;
+  reviewStatus: string;
+  reviewNote: string | null;
+  sourceId: number;
+  sourceName: string;
+  entityName: string | null;
+  entitySlug: string | null;
+  entityType: string | null;
+  updatedAt: string;
+};
+
+export type ReviewQueueResult = {
+  records: ReviewQueueRecord[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export async function getReviewQueueRecords(opts: {
+  page?: number;
+  limit?: number;
+}): Promise<ReviewQueueResult> {
+  const page = opts.page ?? 1;
+  const limit = opts.limit ?? 20;
+  const offset = (page - 1) * limit;
+  const where = inArray(records.reviewStatus, REVIEW_QUEUE_STATUSES);
+
+  const [totalResult, rows] = await Promise.all([
+    db.select({ count: count() }).from(records).where(where),
+    db
+      .select({
+        id: records.id,
+        title: records.title,
+        recordType: records.recordType,
+        date: records.date,
+        amount: records.amount,
+        reviewStatus: records.reviewStatus,
+        reviewNote: records.reviewNote,
+        sourceId: sources.id,
+        sourceName: sources.name,
+        personId: records.personId,
+        organisationId: records.organisationId,
+        appgId: records.appgId,
+        updatedAt: records.updatedAt,
+      })
+      .from(records)
+      .innerJoin(sources, eq(records.sourceId, sources.id))
+      .where(where)
+      .orderBy(desc(records.updatedAt))
+      .limit(limit)
+      .offset(offset),
+  ]);
+
+  const formatted: ReviewQueueRecord[] = [];
+  for (const r of rows) {
+    let entityName: string | null = null;
+    let entitySlug: string | null = null;
+    let entityType: string | null = null;
+    if (r.personId) {
+      const p = await db
+        .select({ name: people.name, slug: people.slug })
+        .from(people)
+        .where(eq(people.id, r.personId))
+        .limit(1);
+      if (p[0]) {
+        entityName = p[0].name;
+        entitySlug = p[0].slug;
+        entityType = "person";
+      }
+    } else if (r.organisationId) {
+      const o = await db
+        .select({ name: organisations.name, slug: organisations.slug })
+        .from(organisations)
+        .where(eq(organisations.id, r.organisationId))
+        .limit(1);
+      if (o[0]) {
+        entityName = o[0].name;
+        entitySlug = o[0].slug;
+        entityType = "organisation";
+      }
+    } else if (r.appgId) {
+      const a = await db
+        .select({ name: appgs.name, slug: appgs.slug })
+        .from(appgs)
+        .where(eq(appgs.id, r.appgId))
+        .limit(1);
+      if (a[0]) {
+        entityName = a[0].name;
+        entitySlug = a[0].slug;
+        entityType = "appg";
+      }
+    }
+    formatted.push({
+      id: r.id,
+      title: r.title,
+      recordType: r.recordType,
+      date: r.date ? r.date.toISOString() : null,
+      amount: r.amount,
+      reviewStatus: r.reviewStatus,
+      reviewNote: r.reviewNote,
+      sourceId: r.sourceId,
+      sourceName: r.sourceName,
+      entityName,
+      entitySlug,
+      entityType,
+      updatedAt: r.updatedAt.toISOString(),
+    });
+  }
+  return { records: formatted, total: totalResult[0].count, page, limit };
+}
+
+export async function updateRecordReviewStatus(
+  recordId: number,
+  data: { status: ReviewStatus; note?: string | null },
+): Promise<boolean> {
+  const allowed: ReviewStatus[] = ["human_checked", "disputed", "corrected"];
+  if (!allowed.includes(data.status)) {
+    return false;
+  }
+  const updated = await db
+    .update(records)
+    .set({
+      reviewStatus: data.status,
+      updatedAt: new Date(),
+      ...(data.note !== undefined && { reviewNote: data.note || null }),
+    })
+    .where(eq(records.id, recordId))
+    .returning({ id: records.id });
+  return updated.length > 0;
 }
