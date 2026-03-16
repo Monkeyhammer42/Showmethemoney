@@ -13,6 +13,7 @@ import SourceDetail from "@/pages/SourceDetail";
 import Methodology from "@/pages/Methodology";
 import Corrections from "@/pages/Corrections";
 import NotFound from "@/pages/not-found";
+import OrganisationProfile from "@/pages/OrganisationProfile";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +34,7 @@ function Router() {
         <Route path="/records" component={RecordsIndex} />
         <Route path="/records/:id" component={RecordDetail} />
         <Route path="/person/:slug" component={PersonProfile} />
+        <Route path="/organisation/:slug" component={OrganisationProfile} />
         <Route path="/sources/:id" component={SourceDetail} />
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />

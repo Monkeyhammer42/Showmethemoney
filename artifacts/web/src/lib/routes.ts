@@ -3,11 +3,11 @@ export function getPersonRoute(slug: string): string {
 }
 
 export function getOrganisationRoute(slug: string): string {
-  return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
+  return `/organisation/${slug}`;
 }
 
 export function getAppgRoute(slug: string): string {
-  return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
+  return `/appg/${slug}`;
 }
 
 export function getEntityRoute(entityType: string, slug: string): string {
@@ -15,15 +15,18 @@ export function getEntityRoute(entityType: string, slug: string): string {
     case "person":
       return getPersonRoute(slug);
     case "organisation":
-      return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
+      return getOrganisationRoute(slug);
     case "appg":
-      return `/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`;
+      return getAppgRoute(slug);
     default:
       return `/search?q=${encodeURIComponent(slug)}`;
   }
 }
 
-export function getEntityRouteFromParts(entityType?: string | null, slug?: string | null): string {
+export function getEntityRouteFromParts(
+  entityType?: string | null,
+  slug?: string | null,
+): string {
   if (!entityType || !slug) return "/search";
   return getEntityRoute(entityType, slug);
 }
