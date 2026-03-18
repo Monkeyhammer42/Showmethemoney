@@ -18,6 +18,8 @@ tags:
     description: Source documents
   - name: people
     description: People profiles
+  - name: organisations
+    description: Organisation profiles
   - name: admin-ingest
     description: Admin data ingestion management
 paths:
@@ -169,6 +171,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PersonProfileResponse"
+        "404":
+          description: Not found
+
+  /organisations/{slug}:
+    get:
+      operationId: getOrganisationBySlug
+      tags: [organisations]
+      summary: Get an organisation profile by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Organisation profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganisationProfileResponse"
         "404":
           description: Not found
 
@@ -357,12 +380,24 @@ components:
         sourceId:
           type: integer
           nullable: true
+        linksPerson:
+          type: boolean
+          description: Record is linked to a person (MP etc.)
+        linksOrganisation:
+          type: boolean
+          description: Record is linked to an organisation
+        linksAppg:
+          type: boolean
+          description: Record is linked to an APPG
       required:
         - id
         - title
         - recordType
         - reviewStatus
         - directness
+        - linksPerson
+        - linksOrganisation
+        - linksAppg
 
     RecordsIndexResponse:
       type: object
@@ -609,6 +644,48 @@ components:
             - totalDonations
             - totalInterests
             - totalTravel
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonRecord"
+      required:
+        - id
+        - name
+        - slug
+        - summaryStats
+        - records
+
+    OrganisationProfileResponseSummaryStats:
+      type: object
+      properties:
+        totalRecords:
+          type: integer
+        totalDonations:
+          type: integer
+        totalInterests:
+          type: integer
+        totalTravel:
+          type: integer
+      required:
+        - totalRecords
+        - totalDonations
+        - totalInterests
+        - totalTravel
+
+    OrganisationProfileResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        orgType:
+          type: string
+          nullable: true
+        summaryStats:
+          $ref: "#/components/schemas/OrganisationProfileResponseSummaryStats"
         records:
           type: array
           items:

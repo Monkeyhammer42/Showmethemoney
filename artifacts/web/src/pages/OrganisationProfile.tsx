@@ -55,12 +55,40 @@ async function fetchOrganisationBySlug(slug: string): Promise<OrganisationProfil
 export default function OrganisationProfile() {
   const params = useParams();
   const slug = params.slug || "";
+  const [recordTypeFilter, setRecordTypeFilter] = React.useState<"all" | "donation" | "interest" | "travel" | "other">("all");
+  const [timeWindowFilter, setTimeWindowFilter] = React.useState<"all" | "12m" | "3y">("all");
 
   const { data: organisation, isLoading, isError } = useQuery({
     queryKey: ["organisation", slug],
     queryFn: () => fetchOrganisationBySlug(slug),
     enabled: slug.length > 0,
   });
+
+  const filteredTimelineRecords = React.useMemo(() => {
+    if (!organisation) return [];
+    const now = new Date();
+    const cutoff12m = new Date(now);
+    cutoff12m.setFullYear(now.getFullYear() - 1);
+    const cutoff3y = new Date(now);
+    cutoff3y.setFullYear(now.getFullYear() - 3);
+    return organisation.records.filter((r) => {
+      if (recordTypeFilter !== "all") {
+        if (recordTypeFilter === "other") {
+          if (r.recordType === "donation" || r.recordType === "interest" || r.recordType === "travel") {
+            return false;
+          }
+        } else if (r.recordType !== recordTypeFilter) {
+          return false;
+        }
+      }
+      if (!r.date || timeWindowFilter === "all") return true;
+      const d = new Date(r.date);
+      if (Number.isNaN(d.getTime())) return true;
+      if (timeWindowFilter === "12m") return d >= cutoff12m;
+      if (timeWindowFilter === "3y") return d >= cutoff3y;
+      return true;
+    });
+  }, [organisation, recordTypeFilter, timeWindowFilter]);
 
   if (isLoading) {
     return (
@@ -162,9 +190,55 @@ export default function OrganisationProfile() {
           <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
             <CalendarClock className="w-6 h-6 text-primary" /> Public funds & related records
           </h2>
-          <span className="text-sm font-medium text-muted-foreground">Sorted chronologically</span>
+          <div className="flex flex-col items-end gap-2">
+            <span className="text-sm font-medium text-muted-foreground">Sorted chronologically</span>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <span className="font-semibold">Type:</span>
+                {(["all", "donation", "interest", "travel", "other"] as const).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setRecordTypeFilter(t)}
+                    className={
+                      "px-2 py-0.5 rounded-full border text-xs transition-colors " +
+                      (recordTypeFilter === t
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background text-foreground border-border")
+                    }
+                  >
+                    {t === "all"
+                      ? "All"
+                      : t === "donation"
+                      ? "Donations"
+                      : t === "interest"
+                      ? "Interests"
+                      : t === "travel"
+                      ? "Travel"
+                      : "Other"}
+                  </button>
+                ))}
+              </div>
+              <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <span className="font-semibold">Window:</span>
+                {(["all", "12m", "3y"] as const).map((w) => (
+                  <button
+                    key={w}
+                    onClick={() => setTimeWindowFilter(w)}
+                    className={
+                      "px-2 py-0.5 rounded-full border text-xs transition-colors " +
+                      (timeWindowFilter === w
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background text-foreground border-border")
+                    }
+                  >
+                    {w === "all" ? "All time" : w === "12m" ? "Last 12 months" : "Last 3 years"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
-        <TimelineList records={organisation.records} />
+        <TimelineList records={filteredTimelineRecords} />
 
         <ExplainDataPanel
           sources={organisation.records.map((r) => ({

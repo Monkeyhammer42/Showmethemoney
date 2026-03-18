@@ -13,10 +13,11 @@ import OrganisationProfile from "@/pages/OrganisationProfile";
 import SourceDetail from "@/pages/SourceDetail";
 import Methodology from "@/pages/Methodology";
 import Corrections from "@/pages/Corrections";
-import AdminRedirect from "@/pages/admin/AdminRedirect";
-import AdminWatchlist from "@/pages/admin/AdminWatchlist";
-import AdminIngestion from "@/pages/admin/AdminIngestion";
-import AdminReviewQueue from "@/pages/admin/AdminReviewQueue";
+import JournalistMode from "@/pages/JournalistMode";
+import AdminRedirect from "./pages/admin/AdminRedirect";
+import AdminWatchlist from "./pages/admin/AdminWatchlist";
+import AdminIngestion from "./pages/admin/AdminIngestion";
+import AdminReviewQueue from "./pages/admin/AdminReviewQueue";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -42,6 +43,7 @@ function Router() {
         <Route path="/sources/:id" component={SourceDetail} />
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />
+        <Route path="/journalist" component={JournalistMode} />
         <Route path="/admin" component={AdminRedirect} />
         <Route path="/admin/watchlist" component={AdminWatchlist} />
         <Route path="/admin/ingestion" component={AdminIngestion} />

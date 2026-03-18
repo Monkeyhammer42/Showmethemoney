@@ -23,6 +23,9 @@ export type RecordSummaryForSource = {
   entityName: string | null;
   entitySlug: string | null;
   entityType: string | null;
+  linksPerson: boolean;
+  linksOrganisation: boolean;
+  linksAppg: boolean;
   amount: string | null;
   sourceName: string | null;
   sourceId: number | null;
@@ -105,6 +108,9 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
       entityName,
       entitySlug,
       entityType,
+      linksPerson: r.personId != null,
+      linksOrganisation: r.organisationId != null,
+      linksAppg: r.appgId != null,
       sourceName: source.name,
       sourceId: source.id,
     });

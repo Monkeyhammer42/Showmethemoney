@@ -1,0 +1,362 @@
+import React from "react";
+import { useSearch, useLocation, Link } from "wouter";
+import { useGetRecords } from "@workspace/api-client-react";
+import { Container, PageIntro, Card, ReviewStatusBadge, EmptyState, Badge } from "@/components/shared";
+import { formatRecordTypeLabel, formatDate, formatDirectnessLabel } from "@/lib/format";
+import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
+import { Loader2, Filter, AlertCircle, Target, Activity } from "lucide-react";
+
+type JournalistPreset = "none" | "highDonations" | "interestsPlusDonations" | "travelAndGifts";
+type EntityFilter = "all" | "person" | "organisation" | "appg";
+
+export default function JournalistMode() {
+  const searchString = useSearch();
+  const [, setLocation] = useLocation();
+  const searchParams = new URLSearchParams(searchString);
+
+  const recordType = searchParams.get("recordType") || undefined;
+  const reviewStatus = searchParams.get("reviewStatus") || undefined;
+  const directness = searchParams.get("directness") || undefined;
+  const page = parseInt(searchParams.get("page") || "1", 10);
+
+  const [preset, setPreset] = React.useState<JournalistPreset>("none");
+  const [entityFilter, setEntityFilter] = React.useState<EntityFilter>("all");
+
+  // When recordType is "All" we fetch more results because the API sorts by newest-first across
+  // mixed record types. Entity-focus filtering is applied client-side, so APPG records can fall
+  // beyond the first small page even though they exist.
+  const limit = !recordType && entityFilter === "appg" ? 100 : 30;
+
+  const { data, isLoading, isError } = useGetRecords({
+    recordType,
+    reviewStatus,
+    directness,
+    page,
+    limit,
+  });
+
+  const handleFilterChange = (key: string, value: string) => {
+    const params = new URLSearchParams(searchString);
+    if (value) {
+      params.set(key, value);
+    } else {
+      params.delete(key);
+    }
+    params.set("page", "1");
+    setLocation(`/journalist?${params.toString()}`);
+  };
+
+  const handlePageChange = (newPage: number) => {
+    const params = new URLSearchParams(searchString);
+    params.set("page", newPage.toString());
+    setLocation(`/journalist?${params.toString()}`);
+  };
+
+  const filteredRecords = React.useMemo(() => {
+    if (!data) return [];
+    let records = [...data.records];
+
+    if (entityFilter !== "all") {
+      records = records.filter((r) => {
+        if (entityFilter === "person") {
+          return typeof r.linksPerson === "boolean" ? r.linksPerson : r.entityType === "person";
+        }
+        if (entityFilter === "organisation") {
+          return typeof r.linksOrganisation === "boolean"
+            ? r.linksOrganisation
+            : r.entityType === "organisation";
+        }
+        if (entityFilter === "appg") {
+          return typeof r.linksAppg === "boolean" ? r.linksAppg : r.entityType === "appg";
+        }
+        return true;
+      });
+    }
+
+    if (preset === "highDonations") {
+      records = records.filter((r) => {
+        if (r.recordType !== "donation" || !r.amount) return false;
+        const n = Number(r.amount.replace(/[^\d.]/g, ""));
+        return n >= 10000; // 10k+ demo threshold
+      });
+    } else if (preset === "interestsPlusDonations") {
+      records = records.filter((r) => r.recordType === "donation" || r.recordType === "interest");
+    } else if (preset === "travelAndGifts") {
+      records = records.filter((r) => r.recordType === "travel");
+    }
+
+    return records;
+  }, [data, entityFilter, preset]);
+
+  return (
+    <Container className="py-12">
+      <PageIntro
+        title="Journalist / Research Mode"
+        description={
+          <>
+            A workspace for structured digging. Combine record-type filters with descriptive presets to surface
+            patterns. All results are neutral descriptions of public records and do not imply wrongdoing.
+          </>
+        }
+      />
+
+      <div className="grid lg:grid-cols-[18rem,minmax(0,1fr)] gap-8 items-start">
+        {/* Sticky only on lg+ (side-by-side). On narrow screens sticky covered the list when scrolling. */}
+        <div
+          className="space-y-8 rounded-xl border border-border bg-card p-4 shadow-sm lg:sticky lg:top-24 lg:self-start lg:z-0 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+        >
+          <div className="flex items-center gap-2 pb-4 border-b border-border">
+            <Filter className="w-5 h-5 text-muted-foreground" />
+            <h3 className="font-semibold text-lg">Base filters</h3>
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Record type</label>
+            <select
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              value={recordType || ""}
+              onChange={(e) => handleFilterChange("recordType", e.target.value)}
+            >
+              <option value="">All</option>
+              <option value="donation">Donations</option>
+              <option value="interest">Registered interests</option>
+              <option value="travel">Sponsored travel</option>
+              <option value="appg_officer">APPG officers</option>
+              <option value="appg_support">APPG support</option>
+            </select>
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Review status</label>
+            <select
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              value={reviewStatus || ""}
+              onChange={(e) => handleFilterChange("reviewStatus", e.target.value)}
+            >
+              <option value="">All statuses</option>
+              <option value="human_checked">Human checked</option>
+              <option value="auto_ingested">Auto-ingested</option>
+              <option value="unreviewed">Unreviewed</option>
+              <option value="disputed">Disputed</option>
+              <option value="corrected">Corrected</option>
+            </select>
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Link type (directness)</label>
+            <select
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              value={directness || ""}
+              onChange={(e) => handleFilterChange("directness", e.target.value)}
+            >
+              <option value="">All links</option>
+              <option value="direct">Direct</option>
+              <option value="inferred">Inferred</option>
+            </select>
+          </div>
+
+          <div className="space-y-3 pt-4 border-t border-border">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-muted-foreground" />
+              <h3 className="font-semibold text-sm">Entity focus</h3>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Filters by which entity types each record links to (e.g. donations link both an MP and a donor company).
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(["all", "person", "organisation", "appg"] as EntityFilter[]).map((v) => (
+                <button
+                  key={v}
+                  onClick={() => setEntityFilter(v)}
+                  className={
+                    "px-2 py-1 rounded-full border text-xs transition-colors " +
+                    (entityFilter === v
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-foreground border-border")
+                  }
+                >
+                  {v === "all" ? "All entities" : v === "person" ? "People" : v === "organisation" ? "Organisations" : "APPGs"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-4 border-t border-border">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-muted-foreground" />
+              <h3 className="font-semibold text-sm">Presets (optional)</h3>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              These are descriptive shortcuts over the filters above. They never label anything as suspicious — they only group records.
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={() => setPreset("none")}
+                className={
+                  "text-left px-3 py-1.5 rounded-lg border text-xs " +
+                  (preset === "none"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-foreground border-border")
+                }
+              >
+                No preset – show raw results
+              </button>
+              <button
+                onClick={() => setPreset("highDonations")}
+                className={
+                  "text-left px-3 py-1.5 rounded-lg border text-xs " +
+                  (preset === "highDonations"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-foreground border-border")
+                }
+              >
+                Larger donations (≈£10k+)
+              </button>
+              <button
+                onClick={() => setPreset("interestsPlusDonations")}
+                className={
+                  "text-left px-3 py-1.5 rounded-lg border text-xs " +
+                  (preset === "interestsPlusDonations"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-foreground border-border")
+                }
+              >
+                Donations and registered interests
+              </button>
+              <button
+                onClick={() => setPreset("travelAndGifts")}
+                className={
+                  "text-left px-3 py-1.5 rounded-lg border text-xs " +
+                  (preset === "travelAndGifts"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-foreground border-border")
+                }
+              >
+                Sponsored travel and hospitality
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1 min-w-0">
+          {isLoading && (
+            <div className="py-16 flex flex-col items-center justify-center text-muted-foreground">
+              <Loader2 className="w-8 h-8 animate-spin mb-3 text-primary" />
+              <p>Loading records…</p>
+            </div>
+          )}
+
+          {isError && (
+            <EmptyState
+              icon={AlertCircle}
+              title="Failed to load records"
+              description="There was an error talking to the database. Try refreshing or narrowing your filters."
+            />
+          )}
+
+          {data && filteredRecords.length === 0 && !isError && !isLoading && (
+            <EmptyState
+              title="Nothing matches this view"
+              description="Try relaxing the presets or entity focus. Remember you can still click through to individual records for full context."
+            />
+          )}
+
+          {data && filteredRecords.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-sm text-muted-foreground pb-2">
+                <div>
+                  Showing {filteredRecords.length} of {data.records.length} records on this page
+                  {preset !== "none" && (
+                    <span className="ml-1 text-xs text-amber-700">
+                      (preset and entity focus applied client-side)
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs">
+                  Page {data.page} · total approx. {data.total}
+                </div>
+              </div>
+
+              {filteredRecords.map((record) => (
+                <Card
+                  key={record.id}
+                  className="p-5 hover:border-primary/30 transition-colors shadow-sm hover:shadow-md"
+                >
+                  <div className="flex flex-col md:flex-row gap-4 justify-between md:items-start">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap gap-2 mb-2">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200">
+                          {formatRecordTypeLabel(record.recordType)}
+                        </span>
+                        <ReviewStatusBadge status={record.reviewStatus} />
+                        {record.directness === "inferred" && (
+                          <Badge variant="warning">Inferred link</Badge>
+                        )}
+                        {record.entityType && (
+                          <Badge variant="neutral" className="uppercase tracking-wide text-[10px]">
+                            {record.entityType}
+                          </Badge>
+                        )}
+                      </div>
+
+                      <h3 className="text-lg font-bold text-foreground">
+                        <Link href={getRecordRoute(record.id)} className="hover:text-primary hover:underline">
+                          {record.title}
+                        </Link>
+                      </h3>
+
+                      {record.entityName && record.entitySlug && record.entityType && (
+                        <div className="mt-2 text-sm text-muted-foreground">
+                          Linked to:{" "}
+                          <Link
+                            href={getEntityRouteFromParts(record.entityType, record.entitySlug)}
+                            className="text-primary hover:underline font-medium"
+                          >
+                            {record.entityName}
+                          </Link>
+                        </div>
+                      )}
+
+                      <div className="mt-3 text-xs text-muted-foreground">
+                        Directness: {formatDirectnessLabel(record.directness)} · Source:{" "}
+                        {record.sourceName ?? "Unknown"}
+                      </div>
+                    </div>
+
+                    <div className="md:text-right shrink-0 min-w-[120px]">
+                      {record.amount && (
+                        <div className="text-xl font-bold text-emerald-700 mb-1">{record.amount}</div>
+                      )}
+                      <div className="text-sm text-muted-foreground">{formatDate(record.date)}</div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+
+              <div className="flex items-center justify-between pt-6 border-t border-border mt-6 text-sm">
+                <button
+                  disabled={page <= 1}
+                  onClick={() => handlePageChange(page - 1)}
+                  className="px-3 py-1.5 border border-border rounded-lg bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Previous page
+                </button>
+                <span className="text-muted-foreground">
+                  Page {data.page} of {Math.ceil(data.total / limit) || 1}
+                </span>
+                <button
+                  disabled={data.records.length < limit}
+                  onClick={() => handlePageChange(page + 1)}
+                  className="px-3 py-1.5 border border-border rounded-lg bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Next page
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </Container>
+  );
+}
+
