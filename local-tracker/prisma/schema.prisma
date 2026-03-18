@@ -1,0 +1,269 @@
+// UK Local Political Influence Tracker — Prisma schema
+// Evidence-backed; every relationship links to a source.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Core entities
+// ---------------------------------------------------------------------------
+
+model Council {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  type      String?  // unitary, district, county, etc.
+  region    String?
+  website   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  wards            Ward[]
+  committees       Committee[]
+  people           Person[]
+  sourceDocuments  SourceDocument[]
+  planningApplications PlanningApplication[]
+  postcodes        Postcode[]
+}
+
+model Ward {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String
+  councilId String
+  council   Council  @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  people    Person[]   @relation("PersonWard")
+  postcodes Postcode[]
+  @@unique([councilId, slug])
+  @@index([councilId])
+}
+
+model Person {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String
+  party     String?
+  councilId String
+  council   Council  @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  wardId    String?  // primary ward (or use PersonWard for multi-ward)
+  ward      Ward?    @relation("PersonWard", fields: [wardId], references: [id])
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  committeeMemberships CommitteeMembership[]
+  attendanceRecords    AttendanceRecord[]
+  registerOfInterests  RegisterOfInterest[]
+  relationshipEdgesFrom RelationshipEdge[] @relation("EdgeFromPerson")
+  relationshipEdgesTo   RelationshipEdge[] @relation("EdgeToPerson")
+  @@unique([councilId, slug])
+  @@index([councilId])
+  @@index([wardId])
+}
+
+model Committee {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String
+  councilId String
+  council   Council  @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  type      String?  // planning, housing, etc.
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships    CommitteeMembership[]
+  meetings       Meeting[]
+  planningApplications PlanningApplication[]
+  @@unique([councilId, slug])
+  @@index([councilId])
+}
+
+model CommitteeMembership {
+  id          String    @id @default(cuid())
+  personId    String
+  person      Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+  committeeId String
+  committee   Committee @relation(fields: [committeeId], references: [id], onDelete: Cascade)
+  role        String?   // Chair, Member, etc.
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([personId, committeeId])
+  @@index([committeeId])
+  @@index([personId])
+}
+
+model Meeting {
+  id          String    @id @default(cuid())
+  committeeId String
+  committee   Committee @relation(fields: [committeeId], references: [id], onDelete: Cascade)
+  date        DateTime
+  title       String?
+  agendaUrl   String?
+  minutesUrl  String?
+  sourceDocumentId String?
+  sourceDocument   SourceDocument? @relation(fields: [sourceDocumentId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  attendanceRecords AttendanceRecord[]
+  @@index([committeeId])
+  @@index([date])
+}
+
+model AttendanceRecord {
+  id        String   @id @default(cuid())
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  personId  String
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  status    String   // present, absent, apology
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([meetingId, personId])
+  @@index([meetingId])
+  @@index([personId])
+}
+
+model RegisterOfInterest {
+  id          String   @id @default(cuid())
+  personId    String
+  person      Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  sourceDocumentId String
+  sourceDocument   SourceDocument @relation(fields: [sourceDocumentId], references: [id], onDelete: Cascade)
+  category    String?  // employment, property, gift, etc.
+  description String?
+  organisationId String?
+  organisation   Organisation? @relation(fields: [organisationId], references: [id])
+  declaredAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([personId])
+  @@index([organisationId])
+  @@index([sourceDocumentId])
+}
+
+model Organisation {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  type            String?  // company, charity, etc.
+  companiesHouseId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  registerOfInterests RegisterOfInterest[]
+  planningApplications PlanningApplication[]
+  relationshipEdgesFrom RelationshipEdge[] @relation("EdgeFromOrg")
+  relationshipEdgesTo   RelationshipEdge[] @relation("EdgeToOrg")
+  @@index([slug])
+}
+
+model SourceDocument {
+  id         String   @id @default(cuid())
+  title      String
+  url        String?
+  type       String?  // register, minutes, planning_notice, etc.
+  councilId  String?
+  council    Council? @relation(fields: [councilId], references: [id])
+  publishedAt DateTime?
+  excerpt   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  meetings           Meeting[]
+  registerOfInterests RegisterOfInterest[]
+  relationshipEdges  RelationshipEdge[]
+  planningApplications PlanningApplication[]
+  @@index([councilId])
+  @@index([type])
+}
+
+// Evidence-backed relationship (person–org, org–org, etc.)
+model RelationshipEdge {
+  id                 String   @id @default(cuid())
+  fromEntityType     String   // Person, Organisation, etc.
+  fromEntityId       String
+  toEntityType       String
+  toEntityId         String
+  sourceDocumentId   String
+  sourceDocument     SourceDocument @relation(fields: [sourceDocumentId], references: [id], onDelete: Cascade)
+  label              String?  // "employment", "director", etc.
+  directness         String?  // direct, indirect
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Optional FK for easier querying (denormalised)
+  fromPersonId       String?
+  personFrom         Person?  @relation("EdgeFromPerson", fields: [fromPersonId], references: [id])
+  toPersonId         String?
+  personTo           Person?  @relation("EdgeToPerson", fields: [toPersonId], references: [id])
+  fromOrganisationId String?
+  organisationFrom   Organisation? @relation("EdgeFromOrg", fields: [fromOrganisationId], references: [id])
+  toOrganisationId   String?
+  organisationTo     Organisation? @relation("EdgeToOrg", fields: [toOrganisationId], references: [id])
+
+  @@index([sourceDocumentId])
+  @@index([fromEntityType, fromEntityId])
+  @@index([toEntityType, toEntityId])
+  @@index([fromPersonId])
+  @@index([toOrganisationId])
+}
+
+// ---------------------------------------------------------------------------
+// Planning
+// ---------------------------------------------------------------------------
+
+model PlanningApplication {
+  id          String   @id @default(cuid())
+  ref         String   // e.g. 123/2026
+  councilId   String
+  council     Council  @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  address     String?
+  developerOrgId String?
+  developer   Organisation? @relation(fields: [developerOrgId], references: [id])
+  committeeId String?
+  committee   Committee? @relation(fields: [committeeId], references: [id])
+  status      String?  // submitted, decided, etc.
+  sourceDocumentId String?
+  sourceDocument   SourceDocument? @relation(fields: [sourceDocumentId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([councilId, ref])
+  @@index([councilId])
+  @@index([developerOrgId])
+  @@index([committeeId])
+}
+
+// ---------------------------------------------------------------------------
+// Who Represents Me (postcode → ward)
+// ---------------------------------------------------------------------------
+
+model Postcode {
+  id        String   @id @default(cuid())
+  postcode  String   @unique  // normalised (e.g. uppercase, no space)
+  wardId    String
+  ward      Ward     @relation(fields: [wardId], references: [id], onDelete: Cascade)
+  councilId String
+  council   Council  @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([postcode])
+  @@index([wardId])
+  @@index([councilId])
+}
