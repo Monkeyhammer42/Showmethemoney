@@ -8,6 +8,7 @@ import peopleRouter from "./people";
 import organisationsRouter from "./organisations";
 import adminIngestRouter from "./admin-ingest";
 import adminRecordsRouter from "./admin-records";
+import patternsRouter from "./patterns";
 
 const router: IRouter = Router();
 
@@ -19,6 +20,7 @@ router.use(sourcesRouter);
 router.use(peopleRouter);
 router.use(organisationsRouter);
 router.use(adminIngestRouter);
+router.use(patternsRouter);
 router.use(adminRecordsRouter);
 
 export default router;

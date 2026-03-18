@@ -142,3 +142,136 @@ export async function getOrganisationProfilePageData(
     })),
   };
 }
+
+export type AbsenceSignalsPerson = {
+  personId: number;
+  personName: string;
+  personSlug: string;
+};
+
+export type OrganisationAbsenceSignals = {
+  organisationId: number;
+  organisationName: string;
+  recordType: string;
+  majorityParty: string | null;
+  majorityChamber: string | null;
+  peerSetCount: number;
+  observedCount: number;
+  missingPeople: AbsenceSignalsPerson[];
+};
+
+/**
+ * Absence Signals (simple peer heuristic):
+ * - Peer set: people who share majority `party` + `chamber` with the people currently linked to this organisation
+ * - Observed: peer people who have at least one canonical record of the given recordType linked to this org
+ * - Missing: peers not observed
+ */
+export async function getOrganisationAbsenceSignals(opts: {
+  organisationId: number;
+  recordType: string;
+  missingLimit?: number;
+}): Promise<OrganisationAbsenceSignals | null> {
+  const missingLimit = opts.missingLimit ?? 10;
+
+  const orgRows = await db
+    .select()
+    .from(organisations)
+    .where(eq(organisations.id, opts.organisationId))
+    .limit(1);
+
+  if (orgRows.length === 0) return null;
+  const org = orgRows[0];
+
+  // People currently linked to this org for the selected recordType
+  const linkedPeopleRows = await db
+    .select({
+      personId: people.id,
+      personName: people.name,
+      personSlug: people.slug,
+      party: people.party,
+      chamber: people.chamber,
+    })
+    .from(records)
+    .innerJoin(people, eq(records.personId, people.id))
+    .where(
+      and(
+        eq(records.organisationId, org.id),
+        eq(records.recordType, opts.recordType as any),
+        // Only consider rows where a canonical record is actually linked to a person
+        // (defensive for schema evolutions)
+        eq(records.personId, people.id),
+      ),
+    );
+
+  const linkedPeopleUnique = Array.from(
+    new Map(linkedPeopleRows.map((r) => [r.personId, r])).values(),
+  );
+
+  const partyCounts = new Map<string, number>();
+  const chamberCounts = new Map<string, number>();
+  for (const r of linkedPeopleUnique) {
+    if (r.party) partyCounts.set(r.party, (partyCounts.get(r.party) ?? 0) + 1);
+    if (r.chamber) chamberCounts.set(r.chamber, (chamberCounts.get(r.chamber) ?? 0) + 1);
+  }
+
+  const majorityParty =
+    partyCounts.size === 0
+      ? null
+      : Array.from(partyCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const majorityChamber =
+    chamberCounts.size === 0
+      ? null
+      : Array.from(chamberCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+
+  if (!majorityParty || !majorityChamber) {
+    return {
+      organisationId: org.id,
+      organisationName: org.name,
+      recordType: opts.recordType,
+      majorityParty,
+      majorityChamber,
+      peerSetCount: 0,
+      observedCount: 0,
+      missingPeople: [],
+    };
+  }
+
+  // Peer set
+  const peerPeopleRows = await db
+    .select({
+      personId: people.id,
+      personName: people.name,
+      personSlug: people.slug,
+    })
+    .from(people)
+    .where(and(eq(people.party, majorityParty), eq(people.chamber, majorityChamber)));
+
+  const peerPeople = peerPeopleRows;
+  const peerSetCount = peerPeople.length;
+
+  const observedPersonIds = new Set<number>(
+    linkedPeopleUnique.map((r) => r.personId),
+  );
+
+  const missingPeople = peerPeople
+    .filter((p) => !observedPersonIds.has(p.personId))
+    .slice(0, missingLimit)
+    .map((p) => ({
+      personId: p.personId,
+      personName: p.personName,
+      personSlug: p.personSlug,
+    }));
+
+  const observedCount = peerPeople.filter((p) => observedPersonIds.has(p.personId)).length;
+
+  return {
+    organisationId: org.id,
+    organisationName: org.name,
+    recordType: opts.recordType,
+    majorityParty,
+    majorityChamber,
+    peerSetCount,
+    observedCount,
+    missingPeople,
+  };
+}

@@ -45,6 +45,21 @@ type OrganisationProfileResponse = {
   }>;
 };
 
+type OrganisationAbsenceSignalsResponse = {
+  organisationId: number;
+  organisationName: string;
+  recordType: string;
+  majorityParty: string | null;
+  majorityChamber: string | null;
+  peerSetCount: number;
+  observedCount: number;
+  missingPeople: Array<{
+    personId: number;
+    personName: string;
+    personSlug: string;
+  }>;
+};
+
 async function fetchOrganisationBySlug(slug: string): Promise<OrganisationProfileResponse | null> {
   const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}`);
   if (res.status === 404) return null;
@@ -62,6 +77,28 @@ export default function OrganisationProfile() {
     queryKey: ["organisation", slug],
     queryFn: () => fetchOrganisationBySlug(slug),
     enabled: slug.length > 0,
+  });
+
+  const absenceRecordType =
+    recordTypeFilter === "interest"
+      ? "interest"
+      : recordTypeFilter === "travel"
+        ? "travel"
+        : recordTypeFilter === "donation"
+          ? "donation"
+          : "donation";
+
+  const { data: absenceSignals } = useQuery({
+    queryKey: ["absence-signals", organisation?.id, absenceRecordType],
+    enabled: Boolean(organisation?.id),
+    queryFn: async () => {
+      const orgId = organisation!.id;
+      const res = await fetch(`/api/patterns/org/${orgId}?recordType=${encodeURIComponent(absenceRecordType)}&limit=10`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<OrganisationAbsenceSignalsResponse>;
+    },
+    staleTime: 5 * 60 * 1000,
   });
 
   const filteredTimelineRecords = React.useMemo(() => {
@@ -184,6 +221,48 @@ export default function OrganisationProfile() {
               )}
             </Card>
           </div>
+        )}
+
+        {absenceSignals && absenceSignals.peerSetCount > 0 && (
+          <Card className="p-5 mb-10 border border-dashed border-blue-200 bg-blue-50/40">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Not present in comparable records</h3>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Compared to {absenceSignals.majorityParty ?? "peer"} peers ({absenceSignals.majorityChamber ?? "unknown chamber"}),
+                  this organisation has records for {absenceSignals.observedCount} of {absenceSignals.peerSetCount} people with{" "}
+                  {absenceRecordType === "donation"
+                    ? "donation-linked records"
+                    : absenceRecordType === "interest"
+                      ? "interest-linked records"
+                      : "travel-linked records"}
+                  .
+                </p>
+              </div>
+              <Badge variant="neutral">Absence signal</Badge>
+            </div>
+
+            {absenceSignals.missingPeople.length > 0 ? (
+              <>
+                <div className="mt-4 text-xs font-medium text-muted-foreground">Examples of missing peer people:</div>
+                <ul className="mt-2 space-y-2">
+                  {absenceSignals.missingPeople.map((p) => (
+                    <li key={p.personId} className="flex items-center justify-between gap-4">
+                      <Link href={getPersonRoute(p.personSlug)} className="text-sm font-medium text-primary hover:underline">
+                        {p.personName}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <div className="mt-4 text-sm text-muted-foreground">No missing examples in this peer set.</div>
+            )}
+
+            <p className="mt-4 text-xs text-muted-foreground italic">
+              Absence signals are frequency-based descriptive comparisons. Absence may reflect incomplete data, reporting differences, or limited coverage.
+            </p>
+          </Card>
         )}
 
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-border">

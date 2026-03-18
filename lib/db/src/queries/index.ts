@@ -1,6 +1,6 @@
 export { globalSearch, getAutocompleteSuggestions } from "./search";
 export { getPersonProfilePageData, getPersonInsights } from "./people";
-export { getOrganisationProfilePageData } from "./organisations";
+export { getOrganisationProfilePageData, getOrganisationAbsenceSignals } from "./organisations";
 export { getSourcePageData } from "./sources";
 export { getRecordPageData, getRecordsIndex, getReviewQueueRecords, updateRecordReviewStatus } from "./records";
 export {
