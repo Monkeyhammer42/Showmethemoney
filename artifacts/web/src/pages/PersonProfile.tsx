@@ -1,31 +1,65 @@
 import * as React from "react";
-import { useParams } from "wouter";
-import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
-import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
+import { useParams, Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import {
+  useGetPersonBySlug,
+  getGetPersonBySlugQueryKey,
+} from "@workspace/api-client-react";
+import {
+  Container,
+  ProfileHeader,
+  TimelineList,
+  EmptyState,
+  Card,
+  Badge,
+} from "@/components/shared";
 import { formatPersonSubtitle, formatMoney } from "@/lib/format";
 import { Loader2, AlertCircle, CalendarClock } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
-import { getOrganisationRoute, getRecordRoute } from "@/lib/routes";
+import { getRecordRoute } from "@/lib/routes";
+import { InfluenceTree } from "@/components/InfluenceTree";
 
 export default function PersonProfile() {
   const params = useParams();
   const slug = params.slug || "";
-  
-  const { data: person, isLoading, isError } = useGetPersonBySlug(slug, {
-    query: { queryKey: getGetPersonBySlugQueryKey(slug), enabled: slug.length > 0 }
+
+  const {
+    data: person,
+    isLoading,
+    isError,
+  } = useGetPersonBySlug(slug, {
+    query: {
+      queryKey: getGetPersonBySlugQueryKey(slug),
+      enabled: slug.length > 0,
+    },
   });
 
   const { data: insights } = useQuery({
     queryKey: ["person-insights", slug],
     queryFn: async () => {
-      const res = await fetch(`/api/people/${encodeURIComponent(slug)}/insights`);
+      const res = await fetch(
+        `/api/people/${encodeURIComponent(slug)}/insights`,
+      );
       if (res.status === 404) return null;
-      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      if (!res.ok)
+        throw new Error(await res.text().catch(() => res.statusText));
       return res.json() as Promise<{
         totalDonationAmount: string;
-        topDonors: Array<{ organisationId: number; organisationName: string; organisationSlug: string; donationCount: number; totalAmount: string }>;
-        biggestDonations: Array<{ recordId: number; title: string; amount: string; date: string | null; organisationName: string | null; organisationSlug: string | null; sourceName: string }>;
+        topDonors: Array<{
+          organisationId: number;
+          organisationName: string;
+          organisationSlug: string;
+          donationCount: number;
+          totalAmount: string;
+        }>;
+        biggestDonations: Array<{
+          recordId: number;
+          title: string;
+          amount: string;
+          date: string | null;
+          organisationName: string | null;
+          organisationSlug: string | null;
+          sourceName: string;
+        }>;
       }>;
     },
     enabled: slug.length > 0,
@@ -44,18 +78,20 @@ export default function PersonProfile() {
   if (isError || !person) {
     return (
       <Container className="py-20">
-        <EmptyState 
+        <EmptyState
           icon={AlertCircle}
-          title="Profile not found" 
-          description={`We couldn't find a record for the person slug: "${slug}". They may not be in our database.`} 
+          title="Profile not found"
+          description={`We couldn't find a record for the person slug: "${slug}". They may not be in our database.`}
         />
       </Container>
     );
   }
 
-  const subtitle = formatPersonSubtitle(person.party, person.chamber, person.constituency);
-  
-  // Calculate stats to display
+  const subtitle = formatPersonSubtitle(
+    person.party,
+    person.chamber,
+    person.constituency,
+  );
   const stats = [
     { label: "Total Records", value: person.summaryStats.totalRecords },
     { label: "Donations", value: person.summaryStats.totalDonations },
@@ -65,61 +101,60 @@ export default function PersonProfile() {
 
   return (
     <>
-      <ProfileHeader 
-        title={person.name}
-        subtitle={subtitle}
-        stats={stats}
-      />
-      
-      <Container className="pb-24">
-        {insights && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-10">
-            <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total donations (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(insights.totalDonationAmount)}</div>
-              <div className="mt-2 text-xs text-muted-foreground">Based on ingested Electoral Commission records.</div>
-            </Card>
+      <ProfileHeader title={person.name} subtitle={subtitle} stats={stats} />
 
-            <Card className="p-5 lg:col-span-2">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-foreground">Top donor organisations</div>
-                <Badge variant="neutral">Donations</Badge>
-              </div>
-              {insights.topDonors.length === 0 ? (
-                <div className="mt-3 text-sm text-muted-foreground">No donation-linked organisations found yet.</div>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {insights.topDonors.slice(0, 5).map((d) => (
-                    <li key={d.organisationId} className="flex items-center justify-between gap-4">
-                      <Link href={getOrganisationRoute(d.organisationSlug)} className="text-sm font-medium text-primary hover:underline">
-                        {d.organisationName}
-                      </Link>
-                      <div className="text-sm text-muted-foreground">
-                        {formatMoney(d.totalAmount)} <span className="text-xs">({d.donationCount})</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </div>
+      <Container className="pb-24">
+        {insights && insights.topDonors.length > 0 && (
+          <InfluenceTree
+            root={{
+              id: person.id,
+              name: person.name,
+              slug: person.slug,
+              type: "person",
+            }}
+            title="Donation links from organisations"
+            children={insights.topDonors.map((d) => ({
+              id: d.organisationId,
+              name: d.organisationName,
+              slug: d.organisationSlug,
+              type: "organisation" as const,
+              relationLabel: `${d.donationCount} donation${d.donationCount === 1 ? "" : "s"}`,
+              amount: d.totalAmount,
+            }))}
+          />
         )}
 
         {insights && insights.biggestDonations.length > 0 && (
           <Card className="p-5 mb-10">
-            <div className="text-sm font-medium text-foreground">Largest donations (sample)</div>
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-medium text-foreground">
+                Largest donations (sample)
+              </div>
+              <Badge variant="neutral">Donations</Badge>
+            </div>
             <ul className="mt-3 space-y-2">
               {insights.biggestDonations.map((d) => (
-                <li key={d.recordId} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <li
+                  key={d.recordId}
+                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                >
                   <div className="min-w-0">
-                    <Link href={getRecordRoute(d.recordId)} className="text-sm font-medium text-foreground hover:text-primary hover:underline">
+                    <Link
+                      href={getRecordRoute(d.recordId)}
+                      className="text-sm font-medium text-foreground hover:text-primary hover:underline"
+                    >
                       {d.title}
                     </Link>
                     <div className="text-xs text-muted-foreground">
-                      {d.organisationName ? `Donor: ${d.organisationName} · ` : ""}Source: {d.sourceName}
+                      {d.organisationName
+                        ? `Donor: ${d.organisationName} · `
+                        : ""}
+                      Source: {d.sourceName}
                     </div>
                   </div>
-                  <div className="text-sm font-semibold text-emerald-700">{formatMoney(d.amount)}</div>
+                  <div className="text-sm font-semibold text-emerald-700">
+                    {formatMoney(d.amount)}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -130,9 +165,11 @@ export default function PersonProfile() {
           <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
             <CalendarClock className="w-6 h-6 text-primary" /> Record Timeline
           </h2>
-          <span className="text-sm font-medium text-muted-foreground">Sorted chronologically</span>
+          <span className="text-sm font-medium text-muted-foreground">
+            Sorted chronologically
+          </span>
         </div>
-        
+
         <TimelineList records={person.records} />
       </Container>
     </>

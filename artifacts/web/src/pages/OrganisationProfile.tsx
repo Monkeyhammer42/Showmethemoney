@@ -1,11 +1,18 @@
 import * as React from "react";
-import { useParams } from "wouter";
+import { useParams, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
-import { Link } from "wouter";
+import {
+  Container,
+  ProfileHeader,
+  TimelineList,
+  EmptyState,
+  Card,
+  Badge,
+} from "@/components/shared";
 import { Loader2, AlertCircle, CalendarClock } from "lucide-react";
 import { formatMoney } from "@/lib/format";
 import { getPersonRoute } from "@/lib/routes";
+import { InfluenceTree } from "@/components/InfluenceTree";
 
 type OrganisationProfileResponse = {
   id: number;
@@ -41,7 +48,9 @@ type OrganisationProfileResponse = {
   }>;
 };
 
-async function fetchOrganisationBySlug(slug: string): Promise<OrganisationProfileResponse | null> {
+async function fetchOrganisationBySlug(
+  slug: string,
+): Promise<OrganisationProfileResponse | null> {
   const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
@@ -52,7 +61,11 @@ export default function OrganisationProfile() {
   const params = useParams();
   const slug = params.slug || "";
 
-  const { data: organisation, isLoading, isError } = useQuery({
+  const {
+    data: organisation,
+    isLoading,
+    isError,
+  } = useQuery({
     queryKey: ["organisation", slug],
     queryFn: () => fetchOrganisationBySlug(slug),
     enabled: slug.length > 0,
@@ -79,7 +92,9 @@ export default function OrganisationProfile() {
     );
   }
 
-  const subtitle = organisation.orgType ? `Type: ${organisation.orgType}` : null;
+  const subtitle = organisation.orgType
+    ? `Type: ${organisation.orgType}`
+    : null;
   const stats = [
     { label: "Total Records", value: organisation.summaryStats.totalRecords },
     { label: "Donations", value: organisation.summaryStats.totalDonations },
@@ -95,46 +110,64 @@ export default function OrganisationProfile() {
         stats={stats}
       />
       <Container className="pb-24">
-        {organisation.donationInsights && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-10">
-            <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total donated (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">
-                {formatMoney(organisation.donationInsights.totalDonatedAmount)}
-              </div>
-              <div className="mt-2 text-xs text-muted-foreground">Based on ingested donation records.</div>
-            </Card>
-
-            <Card className="p-5 lg:col-span-2">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-foreground">Top recipients</div>
-                <Badge variant="neutral">Donations</Badge>
-              </div>
-              {organisation.donationInsights.topRecipients.length === 0 ? (
-                <div className="mt-3 text-sm text-muted-foreground">No donation recipients found yet.</div>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {organisation.donationInsights.topRecipients.slice(0, 5).map((r) => (
-                    <li key={r.personId} className="flex items-center justify-between gap-4">
-                      <Link href={getPersonRoute(r.personSlug)} className="text-sm font-medium text-primary hover:underline">
-                        {r.personName}
-                      </Link>
-                      <div className="text-sm text-muted-foreground">
-                        {formatMoney(r.totalAmount)} <span className="text-xs">({r.donationCount})</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+        {organisation.donationInsights &&
+          organisation.donationInsights.topRecipients.length > 0 && (
+            <InfluenceTree
+              root={{
+                id: organisation.id,
+                name: organisation.name,
+                slug: organisation.slug,
+                type: "organisation",
+              }}
+              title="Donation links to people"
+              children={organisation.donationInsights.topRecipients.map(
+                (r) => ({
+                  id: r.personId,
+                  name: r.personName,
+                  slug: r.personSlug,
+                  type: "person" as const,
+                  relationLabel: `${r.donationCount} donation${r.donationCount === 1 ? "" : "s"}`,
+                  amount: r.totalAmount,
+                }),
               )}
-            </Card>
-          </div>
+            />
+          )}
+
+        {organisation.donationInsights && (
+          <Card className="p-5 mb-10">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-medium text-foreground">
+                Donation snapshot
+              </div>
+              <Badge variant="neutral">Donations</Badge>
+            </div>
+            <div className="mt-3 flex flex-wrap items-baseline gap-4">
+              <div>
+                <div className="text-xs text-muted-foreground">
+                  Total donated (known)
+                </div>
+                <div className="text-xl font-bold text-foreground">
+                  {formatMoney(
+                    organisation.donationInsights.totalDonatedAmount,
+                  )}
+                </div>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Based on donations where this organisation is the recorded
+                donor.
+              </div>
+            </div>
+          </Card>
         )}
 
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-border">
           <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
-            <CalendarClock className="w-6 h-6 text-primary" /> Public funds & related records
+            <CalendarClock className="w-6 h-6 text-primary" /> Public funds &
+            related records
           </h2>
-          <span className="text-sm font-medium text-muted-foreground">Sorted chronologically</span>
+          <span className="text-sm font-medium text-muted-foreground">
+            Sorted chronologically
+          </span>
         </div>
         <TimelineList records={organisation.records} />
       </Container>
