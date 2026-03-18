@@ -6,7 +6,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
-    "./queries": "./src/queries/index.ts"
+    "./queries": "./src/queries/index.ts",
+    "./ingestion/pipeline": "./src/ingestion/pipeline.ts",
+    "./ingestion/electoralCommissionIngest": "./src/ingestion/electoralCommissionIngest.ts",
+    "./ingestion/executor": "./src/ingestion/executor.ts"
   },
   "scripts": {
     "push": "drizzle-kit push --config ./drizzle.config.ts",

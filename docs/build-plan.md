@@ -44,9 +44,10 @@ The first phase delivers an end-to-end working slice: person → record → sour
 - [ ] Path-finding between entities
 - [ ] Cluster detection
 
-## Phase 4: Scraping & Automation (Future)
+## Phase 4: Scraping & Automation (In progress)
 
-- [ ] Automated data retrieval from public registries
+- [x] Admin trigger runs Electoral Commission ingest in-process (see `docs/INGESTION.md`)
+- [ ] Wire RMFI / APPG (or file-upload path) into the same executor
 - [ ] Change detection and alerts
 - [ ] Scheduled import pipelines
 

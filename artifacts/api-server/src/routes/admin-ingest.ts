@@ -5,8 +5,8 @@ import {
   getIngestionRuns,
   getIngestionRunDetail,
   createIngestionRun,
-  updateIngestionRunStatus,
 } from "@workspace/db/queries";
+import { executeIngestionRun } from "@workspace/db/ingestion/executor";
 
 const router: IRouter = Router();
 
@@ -67,11 +67,18 @@ router.post("/admin/ingest/trigger", async (req, res) => {
 
     const run = await createIngestionRun({ watchlistId: sourceWatchlistId });
 
-    res.status(201).json({
+    setImmediate(() => {
+      void executeIngestionRun(run.id).catch((err) => {
+        console.error("[ingestion] background run failed:", err);
+      });
+    });
+
+    res.status(202).json({
       runId: run.id,
       sourceWatchlistId,
-      status: "pending",
-      message: "Ingestion run created. Importer should be triggered separately.",
+      status: "running",
+      message:
+        "Ingestion started in the API process. Refresh ingestion history to see progress; Electoral Commission runs may take a minute.",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";

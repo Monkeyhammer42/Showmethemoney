@@ -3,15 +3,38 @@ import {
   sources,
   sourceDocuments,
   sourceRecordsRaw,
+  sourceWatchlist,
   people,
   organisations,
   records,
   donationDetails,
   relationships,
 } from "@workspace/db/schema";
+import { and, eq } from "drizzle-orm";
 
 async function seed() {
   console.log("Seeding database...");
+
+  const existingWatchlist = await db
+    .select({ id: sourceWatchlist.id })
+    .from(sourceWatchlist)
+    .where(eq(sourceWatchlist.url, "https://search.electoralcommission.org.uk/"))
+    .limit(1);
+  if (existingWatchlist.length === 0) {
+    const [watchlist] = await db
+      .insert(sourceWatchlist)
+      .values({
+        name: "Electoral Commission - Donations (MPs)",
+        url: "https://search.electoralcommission.org.uk/",
+        sourceType: "electoral_commission",
+        checkFrequency: "daily",
+        isActive: true,
+      })
+      .returning();
+    console.log(`  Created watchlist entry: ${watchlist.id} (${watchlist.name})`);
+  } else {
+    console.log(`  Watchlist entry already exists for Electoral Commission.`);
+  }
 
   const [source] = await db
     .insert(sources)
@@ -56,79 +79,130 @@ async function seed() {
     .returning();
   console.log(`  Created raw source row: ${rawRow.id}`);
 
-  const [person] = await db
-    .insert(people)
-    .values({
-      name: "Rt Hon Eleanor Whitfield MP",
-      slug: "eleanor-whitfield",
-      party: "Conservative",
-      chamber: "House of Commons",
-      constituency: "North Wiltshire",
-    })
-    .returning();
-  console.log(`  Created person: ${person.id} (${person.name})`);
+  const personSlug = "eleanor-whitfield";
+  const personRow = await db
+    .select()
+    .from(people)
+    .where(eq(people.slug, personSlug))
+    .limit(1);
+  const person =
+    personRow[0] ??
+    (
+      await db
+        .insert(people)
+        .values({
+          name: "Rt Hon Eleanor Whitfield MP",
+          slug: personSlug,
+          party: "Conservative",
+          chamber: "House of Commons",
+          constituency: "North Wiltshire",
+        })
+        .returning()
+    )[0];
+  console.log(
+    `  ${personRow[0] ? "Using existing" : "Created"} person: ${person.id} (${person.name})`,
+  );
 
-  const [org] = await db
-    .insert(organisations)
-    .values({
-      name: "Whitfield Industrial Holdings Ltd",
-      slug: "whitfield-industrial-holdings",
-      orgType: "Private Company",
-      companiesHouseId: "12345678",
-    })
-    .returning();
-  console.log(`  Created organisation: ${org.id} (${org.name})`);
+  const orgSlug = "whitfield-industrial-holdings";
+  const orgRow = await db
+    .select()
+    .from(organisations)
+    .where(eq(organisations.slug, orgSlug))
+    .limit(1);
+  const org =
+    orgRow[0] ??
+    (
+      await db
+        .insert(organisations)
+        .values({
+          name: "Whitfield Industrial Holdings Ltd",
+          slug: orgSlug,
+          orgType: "Private Company",
+          companiesHouseId: "12345678",
+        })
+        .returning()
+    )[0];
+  console.log(
+    `  ${orgRow[0] ? "Using existing" : "Created"} organisation: ${org.id} (${org.name})`,
+  );
 
-  const [record] = await db
-    .insert(records)
-    .values({
-      title: "Donation from Whitfield Industrial Holdings Ltd",
-      summary:
-        "A monetary donation of £25,000 was recorded as received by Rt Hon Eleanor Whitfield MP from Whitfield Industrial Holdings Ltd, according to Electoral Commission records.",
-      recordType: "donation",
-      date: new Date("2024-12-01"),
-      amount: "25000.00",
-      reviewStatus: "auto_ingested",
-      directness: "direct",
-      confidenceBand: "high",
-      sourceId: source.id,
-      rawSourceRowId: rawRow.id,
-      personId: person.id,
-      organisationId: org.id,
-    })
-    .returning();
-  console.log(`  Created record: ${record.id} (${record.title})`);
+  const recordTitle = "Donation from Whitfield Industrial Holdings Ltd";
+  const recordRow = await db
+    .select()
+    .from(records)
+    .where(
+      and(
+        eq(records.title, recordTitle),
+        eq(records.sourceId, source.id),
+        eq(records.personId, person.id),
+        eq(records.organisationId, org.id),
+      ),
+    )
+    .limit(1);
+  const record =
+    recordRow[0] ??
+    (
+      await db
+        .insert(records)
+        .values({
+          title: recordTitle,
+          summary:
+            "A monetary donation of £25,000 was recorded as received by Rt Hon Eleanor Whitfield MP from Whitfield Industrial Holdings Ltd, according to Electoral Commission records.",
+          recordType: "donation",
+          date: new Date("2024-12-01"),
+          amount: "25000.00",
+          reviewStatus: "auto_ingested",
+          directness: "direct",
+          confidenceBand: "high",
+          sourceId: source.id,
+          rawSourceRowId: rawRow.id,
+          personId: person.id,
+          organisationId: org.id,
+        })
+        .returning()
+    )[0];
+  console.log(
+    `  ${recordRow[0] ? "Using existing" : "Created"} record: ${record.id} (${record.title})`,
+  );
 
-  const [donDetail] = await db
-    .insert(donationDetails)
-    .values({
-      recordId: record.id,
-      donorName: "Whitfield Industrial Holdings Ltd",
-      donorType: "Company",
-      amount: "25000.00",
-      receivedDate: new Date("2024-12-01"),
-      acceptedDate: new Date("2024-12-12"),
-    })
-    .returning();
-  console.log(`  Created donation detail: ${donDetail.id}`);
+  if (!recordRow[0]) {
+    const [donDetail] = await db
+      .insert(donationDetails)
+      .values({
+        recordId: record.id,
+        donorName: "Whitfield Industrial Holdings Ltd",
+        donorType: "Company",
+        amount: "25000.00",
+        receivedDate: new Date("2024-12-01"),
+        acceptedDate: new Date("2024-12-12"),
+      })
+      .returning();
+    console.log(`  Created donation detail: ${donDetail.id}`);
+  } else {
+    console.log(`  Donation detail skipped (record already existed).`);
+  }
 
-  const [rel] = await db
-    .insert(relationships)
-    .values({
-      relationType: "donated_to",
-      sourceEntityId: org.id,
-      sourceEntityType: "organisation",
-      targetEntityId: person.id,
-      targetEntityType: "person",
-      recordId: record.id,
-      sourceId: source.id,
-      directness: "direct",
-      confidenceBand: "high",
-      reviewStatus: "auto_ingested",
-      label: "Donated £25,000",
-    })
-    .returning();
-  console.log(`  Created relationship: ${rel.id}`);
+  if (!recordRow[0]) {
+    const [rel] = await db
+      .insert(relationships)
+      .values({
+        relationType: "donated_to",
+        sourceEntityId: org.id,
+        sourceEntityType: "organisation",
+        targetEntityId: person.id,
+        targetEntityType: "person",
+        recordId: record.id,
+        sourceId: source.id,
+        directness: "direct",
+        confidenceBand: "high",
+        reviewStatus: "auto_ingested",
+        label: "Donated £25,000",
+      })
+      .returning();
+    console.log(`  Created relationship: ${rel.id}`);
+  } else {
+    console.log(`  Relationship skipped (record already existed).`);
+  }
 
   console.log("\nSeed complete! The vertical slice is ready.");
   console.log(`\nNavigate to:`);
