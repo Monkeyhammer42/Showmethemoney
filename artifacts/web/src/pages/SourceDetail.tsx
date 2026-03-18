@@ -5,6 +5,7 @@ import { Container, SectionHeading, Card, ReviewStatusBadge, KeyValueList, Empty
 import { formatSourceTypeLabel, formatDate, formatRecordTypeLabel, formatDirectnessLabel } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, ArrowLeft, AlertCircle, ExternalLink, Link as LinkIcon, Database } from "lucide-react";
+import ExplainDataPanel from "@/components/ExplainDataPanel";
 
 export default function SourceDetail() {
   const params = useParams();
@@ -131,6 +132,17 @@ export default function SourceDetail() {
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Metadata</h3>
             <KeyValueList items={metaItems} />
           </Card>
+
+          <ExplainDataPanel
+            sources={[
+              {
+                id: source.id,
+                name: source.name,
+                url: source.url,
+              },
+            ]}
+            note="This page is itself the source document. Any structured records listed here have been derived directly from it."
+          />
 
           <section>
             <h3 className="text-lg font-serif font-bold text-foreground flex items-center gap-2 border-b border-border pb-2 mb-4">

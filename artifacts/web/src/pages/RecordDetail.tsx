@@ -11,6 +11,7 @@ import {
 } from "@/lib/format";
 import { getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText } from "lucide-react";
+import ExplainDataPanel from "@/components/ExplainDataPanel";
 
 type DetailItem = { label: string; value: React.ReactNode; fullWidth?: boolean };
 
@@ -151,14 +152,17 @@ export default function RecordDetail() {
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Metadata</h3>
               <KeyValueList items={metaItems} />
             </section>
-            
-            <section className="bg-blue-50 border border-blue-100 rounded-xl p-5">
-              <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wider mb-3">Verifiable Source</h3>
-              <p className="text-sm text-blue-800 mb-4">
-                This record was derived from a public document. View the source metadata to verify.
-              </p>
-              <SourceLink id={record.source.id} name={record.source.name} externalUrl={record.source.url} />
-            </section>
+
+            <ExplainDataPanel
+              sources={[
+                {
+                  id: record.source.id,
+                  name: record.source.name,
+                  url: record.source.url,
+                },
+              ]}
+              note="This specific record is derived from the source below. You can follow the link to inspect the original context."
+            />
           </div>
         </div>
       </div>

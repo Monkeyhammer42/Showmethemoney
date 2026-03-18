@@ -39,6 +39,8 @@ export type PersonDonationInsight = {
   organisationSlug: string;
   donationCount: number;
   totalAmount: string; // decimal string
+  hasInterest?: boolean;
+  relationLabel?: string;
 };
 
 export type PersonInsights = {
@@ -120,6 +122,18 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
   if (personRows.length === 0) return null;
   const personId = personRows[0].id;
 
+  // Find which organisations also have declared interests with this person
+  const interestOrgsRows = await db
+    .select({
+      organisationId: organisations.id,
+    })
+    .from(records)
+    .innerJoin(organisations, eq(records.organisationId, organisations.id))
+    .where(and(eq(records.personId, personId), eq(records.recordType, "interest")))
+    .groupBy(organisations.id);
+
+  const interestOrgIds = new Set<number>(interestOrgsRows.map((r) => r.organisationId));
+
   const topDonorsRows = await db
     .select({
       organisationId: organisations.id,
@@ -159,13 +173,22 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
   return {
     personId,
     totalDonationAmount: totalDonationAmount.toFixed(2),
-    topDonors: topDonorsRows.map((r) => ({
-      organisationId: r.organisationId,
-      organisationName: r.organisationName,
-      organisationSlug: r.organisationSlug,
-      donationCount: r.donationCount,
-      totalAmount: Number(r.totalAmount || 0).toFixed(2),
-    })),
+    topDonors: topDonorsRows.map((r) => {
+      const hasInterest = interestOrgIds.has(r.organisationId);
+      const relationLabel = hasInterest
+        ? "Donations and declared interests"
+        : "Donations";
+
+      return {
+        organisationId: r.organisationId,
+        organisationName: r.organisationName,
+        organisationSlug: r.organisationSlug,
+        donationCount: r.donationCount,
+        totalAmount: Number(r.totalAmount || 0).toFixed(2),
+        hasInterest,
+        relationLabel,
+      };
+    }),
     biggestDonations: biggestDonationRows.map((r) => ({
       recordId: r.recordId,
       title: r.title,

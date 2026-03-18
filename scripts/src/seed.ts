@@ -204,6 +204,47 @@ async function seed() {
     console.log(`  Relationship skipped (record already existed).`);
   }
 
+  // Simple demo interest record linking the same person and organisation
+  const interestTitle =
+    "Registered interest: advisory role with Whitfield Industrial Holdings Ltd";
+  const existingInterest = await db
+    .select()
+    .from(records)
+    .where(
+      and(
+        eq(records.title, interestTitle),
+        eq(records.personId, person.id),
+        eq(records.organisationId, org.id),
+        eq(records.recordType, "interest"),
+      ),
+    )
+    .limit(1);
+
+  if (existingInterest.length === 0) {
+    const [interestRecord] = await db
+      .insert(records)
+      .values({
+        title: interestTitle,
+        summary:
+          "Registered interest indicating an advisory or professional connection between Rt Hon Eleanor Whitfield MP and Whitfield Industrial Holdings Ltd.",
+        recordType: "interest",
+        date: new Date("2023-06-01"),
+        amount: null,
+        reviewStatus: "auto_ingested",
+        directness: "direct",
+        confidenceBand: "medium",
+        sourceId: source.id,
+        rawSourceRowId: rawRow.id,
+        personId: person.id,
+        organisationId: org.id,
+      })
+      .returning();
+
+    console.log(`  Created interest record: ${interestRecord.id} (${interestRecord.title})`);
+  } else {
+    console.log(`  Interest record already exists, skipping.`);
+  }
+
   console.log("\nSeed complete! The vertical slice is ready.");
   console.log(`\nNavigate to:`);
   console.log(`  Person: /person/eleanor-whitfield`);

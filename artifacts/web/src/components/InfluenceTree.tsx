@@ -1,116 +1,109 @@
 import * as React from "react";
-import { Link } from "wouter";
-import { Card, Badge } from "@/components/shared";
-import { getPersonRoute, getOrganisationRoute } from "@/lib/routes";
-import { formatMoney } from "@/lib/format";
+import { Card } from "@/components/shared";
 
-type NodeType = "person" | "organisation";
-
-type ChildNode = {
-  id: number;
+type InfluenceNode = {
+  id: string;
   name: string;
-  slug: string;
-  type: NodeType;
-  relationLabel?: string;
-  amount?: string;
+  subtitle?: string | null;
 };
 
-export function InfluenceTree({
-  root,
-  children,
-  title,
-}: {
-  root: { id: number; name: string; slug: string; type: NodeType };
-  children: ChildNode[];
+type InfluenceChild = {
+  id: string;
+  name: string;
+  subtitle?: string | null;
+  relationLabel?: string | null;
+  amountLabel?: string | null;
+  href?: string;
+};
+
+type InfluenceTreeProps = {
+  root: InfluenceNode;
+  children: InfluenceChild[];
   title?: string;
-}) {
-  if (!children || children.length === 0) {
-    return null;
-  }
+};
 
-  const rootHref =
-    root.type === "person"
-      ? getPersonRoute(root.slug)
-      : getOrganisationRoute(root.slug);
-
-  const getChildHref = (c: ChildNode) =>
-    c.type === "person" ? getPersonRoute(c.slug) : getOrganisationRoute(c.slug);
+export function InfluenceTree({ root, children, title }: InfluenceTreeProps) {
+  if (!children.length) return null;
 
   return (
     <Card className="p-5 mb-10">
       {title && (
-        <div className="mb-4 text-sm font-medium text-foreground flex items-center justify-between">
-          <span>{title}</span>
-          <Badge variant="neutral">Influence tree</Badge>
-        </div>
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4">
+          {title}
+        </h3>
       )}
 
-      <div className="flex flex-col md:flex-row md:items-stretch gap-6">
+      <div className="flex flex-col items-center">
         {/* Root node */}
-        <div className="md:w-1/3">
-          <div className="relative flex items-center justify-center h-full">
-            <div className="text-center">
-              <Badge variant="outline" className="uppercase text-[10px] mb-2">
-                {root.type === "person" ? "Person" : "Organisation"}
-              </Badge>
-              <Link
-                href={rootHref}
-                className="block text-lg font-semibold text-foreground hover:text-primary hover:underline"
-              >
-                {root.name}
-              </Link>
-            </div>
-            {/* vertical connector line for desktop */}
-            <div className="hidden md:block absolute right-0 top-1/2 w-8 border-t border-dashed border-border translate-x-4" />
+        <div className="relative flex flex-col items-center">
+          <div className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-semibold shadow-sm">
+            {root.name}
           </div>
+          {root.subtitle && (
+            <div className="mt-1 text-xs text-muted-foreground text-center max-w-xs">
+              {root.subtitle}
+            </div>
+          )}
+          {/* Downward line */}
+          <div className="h-6 w-px bg-slate-300 mt-3" />
         </div>
 
-        {/* Children column */}
-        <div className="md:flex-1">
-          <div className="relative">
-            {/* vertical backbone line */}
-            <div className="hidden md:block absolute left-0 top-0 bottom-0 border-l border-dashed border-border" />
-            <div className="space-y-4 md:pl-6">
-              {children.map((c) => (
-                <div key={c.id} className="relative pl-0 md:pl-4">
-                  {/* horizontal connector from backbone to node */}
-                  <div className="hidden md:block absolute left-0 top-1/2 w-4 border-t border-dashed border-border" />
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <div>
-                      <Badge
-                        variant="outline"
-                        className="uppercase text-[10px] mb-1"
-                      >
-                        {c.type === "person" ? "Person" : "Organisation"}
-                      </Badge>
-                      <Link
-                        href={getChildHref(c)}
-                        className="text-sm font-medium text-foreground hover:text-primary hover:underline"
-                      >
-                        {c.name}
-                      </Link>
-                      {c.relationLabel && (
-                        <div className="text-xs text-muted-foreground mt-0.5">
-                          {c.relationLabel}
+        {/* Children row */}
+        <div className="relative w-full mt-2">
+          {/* Horizontal line */}
+          <div className="absolute left-4 right-4 top-3 h-px bg-slate-300" />
+
+          <div className="relative flex flex-wrap justify-center gap-6">
+            {children.map((child) => {
+              const content = (
+                <div className="min-w-[180px] max-w-xs">
+                  <div className="flex flex-col items-center">
+                    {/* Vertical connector from horizontal line */}
+                    <div className="h-3 w-px bg-slate-300 mb-2" />
+
+                    <div className="px-3 py-2 rounded-xl border border-slate-200 bg-white shadow-sm w-full">
+                      <div className="text-sm font-semibold text-foreground text-center">
+                        {child.name}
+                      </div>
+                      {child.subtitle && (
+                        <div className="mt-0.5 text-xs text-muted-foreground text-center line-clamp-1">
+                          {child.subtitle}
+                        </div>
+                      )}
+                      {child.amountLabel && (
+                        <div className="mt-2 text-xs font-semibold text-emerald-700 text-center">
+                          {child.amountLabel}
+                        </div>
+                      )}
+                      {child.relationLabel && (
+                        <div className="mt-1 text-[11px] text-muted-foreground text-center">
+                          {child.relationLabel}
                         </div>
                       )}
                     </div>
-                    {c.amount && (
-                      <div className="text-sm font-semibold text-emerald-700">
-                        {formatMoney(c.amount)}
-                      </div>
-                    )}
                   </div>
                 </div>
-              ))}
-            </div>
+              );
+
+              return (
+                <div key={child.id}>
+                  {child.href ? (
+                    <a
+                      href={child.href}
+                      className="group block hover:-translate-y-0.5 transition-transform"
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    content
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
-      </div>
-      <div className="mt-3 text-xs text-muted-foreground">
-        Each branch shows a direct link backed by public records. Click through
-        to see the underlying records and sources.
       </div>
     </Card>
   );
 }
+

@@ -36,6 +36,8 @@ export type OrganisationProfile = {
       personSlug: string;
       donationCount: number;
       totalAmount: string;
+      hasInterest?: boolean;
+      relationLabel?: string;
     }>;
   };
   records: OrganisationRecord[];
@@ -75,6 +77,18 @@ export async function getOrganisationProfilePageData(
   const totalInterests = orgRecords.filter((r) => r.recordType === "interest").length;
   const totalTravel = orgRecords.filter((r) => r.recordType === "travel").length;
 
+  // Find which people also have declared interests linked to this organisation
+  const interestPeopleRows = await db
+    .select({
+      personId: people.id,
+    })
+    .from(records)
+    .innerJoin(people, eq(records.personId, people.id))
+    .where(and(eq(records.organisationId, org.id), eq(records.recordType, "interest")))
+    .groupBy(people.id);
+
+  const interestPersonIds = new Set<number>(interestPeopleRows.map((r) => r.personId));
+
   const topRecipientsRows = await db
     .select({
       personId: people.id,
@@ -105,13 +119,22 @@ export async function getOrganisationProfilePageData(
     },
     donationInsights: {
       totalDonatedAmount: totalDonatedAmount.toFixed(2),
-      topRecipients: topRecipientsRows.map((r) => ({
-        personId: r.personId,
-        personName: r.personName,
-        personSlug: r.personSlug,
-        donationCount: r.donationCount,
-        totalAmount: Number(r.totalAmount || 0).toFixed(2),
-      })),
+      topRecipients: topRecipientsRows.map((r) => {
+        const hasInterest = interestPersonIds.has(r.personId);
+        const relationLabel = hasInterest
+          ? "Donations and declared interests"
+          : "Donations";
+
+        return {
+          personId: r.personId,
+          personName: r.personName,
+          personSlug: r.personSlug,
+          donationCount: r.donationCount,
+          totalAmount: Number(r.totalAmount || 0).toFixed(2),
+          hasInterest,
+          relationLabel,
+        };
+      }),
     },
     records: orgRecords.map((r) => ({
       ...r,
