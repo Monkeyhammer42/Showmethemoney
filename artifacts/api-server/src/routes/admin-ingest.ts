@@ -2,6 +2,9 @@ import { Router, type IRouter } from "express";
 import {
   getWatchlistEntries,
   getWatchlistEntry,
+  createWatchlistEntry,
+  updateWatchlistEntry,
+  deleteWatchlistEntry,
   getIngestionRuns,
   getIngestionRunDetail,
   createIngestionRun,
@@ -14,6 +17,92 @@ router.get("/admin/ingest/watchlist", async (_req, res) => {
   try {
     const entries = await getWatchlistEntries();
     res.json({ entries });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.post("/admin/ingest/watchlist", async (req, res) => {
+  try {
+    const body = req.body as {
+      name?: string;
+      url?: string;
+      sourceType?: string;
+      checkFrequency?: string;
+    };
+
+    if (!body?.name || !body?.url || !body?.sourceType) {
+      res.status(400).json({ error: "name, url, and sourceType are required" });
+      return;
+    }
+
+    const created = await createWatchlistEntry({
+      name: body.name,
+      url: body.url,
+      sourceType: body.sourceType as never,
+      checkFrequency: body.checkFrequency as never,
+      isActive: true,
+    });
+
+    res.status(201).json({ entry: created });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.patch("/admin/ingest/watchlist/:id", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid watchlist ID" });
+      return;
+    }
+
+    const body = req.body as {
+      name?: string;
+      url?: string;
+      sourceType?: string;
+      checkFrequency?: string;
+      isActive?: boolean;
+    };
+
+    const updated = await updateWatchlistEntry(id, {
+      name: body.name,
+      url: body.url,
+      sourceType: body.sourceType as never,
+      checkFrequency: body.checkFrequency as never,
+      isActive: body.isActive,
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: "Watchlist entry not found" });
+      return;
+    }
+
+    res.json({ entry: updated });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.delete("/admin/ingest/watchlist/:id", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid watchlist ID" });
+      return;
+    }
+
+    const deleted = await deleteWatchlistEntry(id);
+    if (!deleted) {
+      res.status(404).json({ error: "Watchlist entry not found" });
+      return;
+    }
+
+    res.json({ entry: deleted });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });

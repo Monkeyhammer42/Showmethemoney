@@ -1,6 +1,6 @@
-import React, { useEffect } from "react";
+import * as React from "react";
 import { useSearch } from "wouter";
-import { Container, PageIntro, EntityCard, EmptyState } from "@/components/shared";
+import { Container, PageIntro, EntityCard, EmptyState, Badge } from "@/components/shared";
 import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
 import { Search as SearchIcon, Loader2, AlertCircle } from "lucide-react";
 
@@ -8,11 +8,31 @@ export default function Search() {
   const searchString = useSearch();
   const searchParams = new URLSearchParams(searchString);
   const query = searchParams.get("q") || "";
+  const type = (searchParams.get("type") || "all") as "all" | "person" | "organisation" | "appg";
 
   const { data, isLoading, isError } = useGlobalSearch(
     { q: query },
     { query: { queryKey: getGlobalSearchQueryKey({ q: query }), enabled: query.length > 0 } }
   );
+
+  const results = data?.results ?? [];
+  const counts = {
+    all: results.length,
+    person: results.filter((r) => r.entityType === "person").length,
+    organisation: results.filter((r) => r.entityType === "organisation").length,
+    appg: results.filter((r) => r.entityType === "appg").length,
+  };
+
+  const filteredResults =
+    type === "all" ? results : results.filter((r) => r.entityType === type);
+
+  function setType(next: typeof type) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === "all") nextParams.delete("type");
+    else nextParams.set("type", next);
+    const nextSearch = nextParams.toString();
+    window.history.replaceState({}, "", `/search${nextSearch ? `?${nextSearch}` : ""}`);
+  }
 
   return (
     <Container className="py-12">
@@ -53,17 +73,63 @@ export default function Search() {
       )}
 
       {data && data.results.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {data.results.map((result) => (
-            <EntityCard
-              key={`${result.entityType}-${result.id}`}
-              name={result.label}
-              subtitle={result.subtitle}
-              entityType={result.entityType}
-              slug={result.slug}
+        <>
+          <div className="mb-6 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setType("all")}
+              className={`rounded-full px-3 py-1 text-sm border ${type === "all" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
+            >
+              All <span className="opacity-80">({counts.all})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setType("person")}
+              className={`rounded-full px-3 py-1 text-sm border ${type === "person" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
+            >
+              People <span className="opacity-80">({counts.person})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setType("organisation")}
+              className={`rounded-full px-3 py-1 text-sm border ${type === "organisation" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
+            >
+              Organisations <span className="opacity-80">({counts.organisation})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setType("appg")}
+              className={`rounded-full px-3 py-1 text-sm border ${type === "appg" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
+            >
+              APPGs <span className="opacity-80">({counts.appg})</span>
+            </button>
+            {type !== "all" && (
+              <Badge variant="neutral" className="ml-2">
+                Filter: {type}
+              </Badge>
+            )}
+          </div>
+
+          {filteredResults.length === 0 ? (
+            <EmptyState
+              icon={SearchIcon}
+              title="No results for this filter"
+              description="Try a different filter or broaden your search terms."
             />
-          ))}
-        </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredResults.map((result) => (
+                <EntityCard
+                  key={`${result.entityType}-${result.id}`}
+                  name={result.label}
+                  subtitle={result.subtitle}
+                  entityType={result.entityType}
+                  slug={result.slug}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </Container>
   );

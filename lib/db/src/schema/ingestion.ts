@@ -13,6 +13,7 @@ export const sourceWatchlist = pgTable("source_watchlist", {
   isActive: boolean("is_active").default(true).notNull(),
   lastCheckedAt: timestamp("last_checked_at"),
   lastContentHash: text("last_content_hash"),
+  deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

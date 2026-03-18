@@ -1,7 +1,7 @@
 import { db } from "../index";
 import { sourceWatchlist, ingestionRuns, ingestionRunItems } from "../schema/ingestion";
 import { sources } from "../schema/sources";
-import { eq, desc, count, sql, and } from "drizzle-orm";
+import { eq, desc, count, sql, and, isNull } from "drizzle-orm";
 
 export type IngestionStatus = "pending" | "running" | "completed" | "failed";
 
@@ -57,6 +57,7 @@ export async function getWatchlistEntries(): Promise<WatchlistEntry[]> {
   const rows = await db
     .select()
     .from(sourceWatchlist)
+    .where(isNull(sourceWatchlist.deletedAt))
     .orderBy(desc(sourceWatchlist.createdAt));
 
   return rows.map((r) => ({
@@ -70,6 +71,74 @@ export async function getWatchlistEntries(): Promise<WatchlistEntry[]> {
     lastContentHash: r.lastContentHash,
     createdAt: r.createdAt.toISOString(),
   }));
+}
+
+export async function createWatchlistEntry(data: {
+  name: string;
+  url: string;
+  sourceType: WatchlistEntry["sourceType"];
+  checkFrequency?: WatchlistEntry["checkFrequency"];
+  isActive?: boolean;
+}): Promise<WatchlistEntry> {
+  const [row] = await db
+    .insert(sourceWatchlist)
+    .values({
+      name: data.name,
+      url: data.url,
+      sourceType: data.sourceType as never,
+      checkFrequency: (data.checkFrequency ?? "daily") as never,
+      isActive: data.isActive ?? true,
+    })
+    .returning();
+
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    sourceType: row.sourceType,
+    checkFrequency: row.checkFrequency,
+    isActive: row.isActive,
+    lastCheckedAt: row.lastCheckedAt ? row.lastCheckedAt.toISOString() : null,
+    lastContentHash: row.lastContentHash,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function updateWatchlistEntry(
+  id: number,
+  update: {
+    name?: string;
+    url?: string;
+    sourceType?: WatchlistEntry["sourceType"];
+    checkFrequency?: WatchlistEntry["checkFrequency"];
+    isActive?: boolean;
+  }
+): Promise<WatchlistEntry | null> {
+  const [row] = await db
+    .update(sourceWatchlist)
+    .set({
+      ...(update.name !== undefined && { name: update.name }),
+      ...(update.url !== undefined && { url: update.url }),
+      ...(update.sourceType !== undefined && { sourceType: update.sourceType as never }),
+      ...(update.checkFrequency !== undefined && { checkFrequency: update.checkFrequency as never }),
+      ...(update.isActive !== undefined && { isActive: update.isActive }),
+      updatedAt: new Date(),
+    })
+    .where(eq(sourceWatchlist.id, id))
+    .returning();
+
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    sourceType: row.sourceType,
+    checkFrequency: row.checkFrequency,
+    isActive: row.isActive,
+    lastCheckedAt: row.lastCheckedAt ? row.lastCheckedAt.toISOString() : null,
+    lastContentHash: row.lastContentHash,
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 export async function getIngestionRuns(opts: {
@@ -254,7 +323,7 @@ export async function getWatchlistEntry(id: number): Promise<WatchlistEntry | nu
   const rows = await db
     .select()
     .from(sourceWatchlist)
-    .where(eq(sourceWatchlist.id, id))
+    .where(and(eq(sourceWatchlist.id, id), isNull(sourceWatchlist.deletedAt)))
     .limit(1);
   if (rows.length === 0) return null;
   const r = rows[0];
@@ -268,6 +337,31 @@ export async function getWatchlistEntry(id: number): Promise<WatchlistEntry | nu
     lastCheckedAt: r.lastCheckedAt ? r.lastCheckedAt.toISOString() : null,
     lastContentHash: r.lastContentHash,
     createdAt: r.createdAt.toISOString(),
+  };
+}
+
+export async function deleteWatchlistEntry(id: number): Promise<WatchlistEntry | null> {
+  const [row] = await db
+    .update(sourceWatchlist)
+    .set({
+      isActive: false,
+      deletedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(sourceWatchlist.id, id), isNull(sourceWatchlist.deletedAt)))
+    .returning();
+
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    sourceType: row.sourceType,
+    checkFrequency: row.checkFrequency,
+    isActive: row.isActive,
+    lastCheckedAt: row.lastCheckedAt ? row.lastCheckedAt.toISOString() : null,
+    lastContentHash: row.lastContentHash,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
