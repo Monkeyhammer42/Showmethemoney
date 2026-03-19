@@ -16,7 +16,7 @@ export default function Home() {
   };
 
   return (
-    <div className="flex flex-col w-full">
+    <div className="flex flex-col w-full min-w-0">
       <section className="relative overflow-hidden bg-slate-900 text-white py-24 lg:py-32">
         <div className="absolute inset-0 z-0 opacity-20">
           <img 
@@ -29,7 +29,7 @@ export default function Home() {
         
         <Container className="relative z-10 flex flex-col items-center text-center">
           <Badge className="mb-6 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-colors">
-            Public Interest Transparency
+            money=influence
           </Badge>
           <h1 className="text-4xl md:text-6xl lg:text-7xl font-serif font-bold tracking-tight max-w-4xl leading-tight">
             Mapping <span className="text-blue-400">influence</span> in UK politics.

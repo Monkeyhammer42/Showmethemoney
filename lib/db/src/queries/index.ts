@@ -7,6 +7,7 @@ export {
   getRecordsIndex,
   getReviewQueueRecords,
   updateRecordReviewStatus,
+  bulkApproveRecords,
   getRecordLineageData,
   getRecordRawSnippetData,
 } from "./records";
@@ -20,7 +21,7 @@ export {
   getFilingBehaviour,
 } from "./analytics";
 export { getAppgProfilePageData, getAppgAssociatedOrganisations } from "./appgs";
-export { getGraphPath, getSharedIntermediaries } from "./graph";
+export { getGraphPath, getSharedIntermediaries, getEgoGraph } from "./graph";
 export { getCompareEntities } from "./compare";
 export {
   getWatchlistDrift,

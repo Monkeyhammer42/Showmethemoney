@@ -8,7 +8,7 @@ import {
   findOrCreateOrganisation,
   fetchAndStoreRaw,
   upsertCanonicalRecord,
-  insertDonationDetail,
+  upsertDonationDetail,
   linkEntity,
 } from "./pipeline.js";
 import { updateIngestionRunStatus, createIngestionRunItem } from "../queries/ingestion.js";
@@ -71,120 +71,143 @@ function parseDate(dateStr: string): Date | undefined {
   return isNaN(d.getTime()) ? undefined : d;
 }
 
-export async function runElectoralCommissionIngest(runId: number): Promise<void> {
-  const maxRows = parseInt(process.env.EC_MAX_ROWS || "100", 10);
-  const ecQuery = new URLSearchParams({
-    start: "0",
-    rows: String(maxRows),
-    query: "",
-    sort: "AcceptedDate",
-    order: "desc",
-    et: "pp",
-    date: "Accepted",
-    from: "",
-    to: "",
-    rq: "RegulatedEntityType:MP",
-    prd: "",
-    prePoll: "false",
-    postPoll: "false",
-  });
+function normKey(k: string): string {
+  return k.trim().toLowerCase().replace(/\s+/g, "");
+}
 
+function pageSignature(rows: Record<string, string>[]): string {
+  if (rows.length === 0) return "empty";
+  const first = JSON.stringify(rows[0] ?? {});
+  const last = JSON.stringify(rows[rows.length - 1] ?? {});
+  return `${rows.length}:${first}:${last}`;
+}
+
+export async function runElectoralCommissionIngest(runId: number): Promise<void> {
   await updateIngestionRunStatus(runId, {
     status: "running",
     startedAt: new Date(),
   });
 
   try {
-    const url = `${EC_API_URL}?${ecQuery.toString()}`;
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      throw new Error(`EC API returned ${response.status}: ${response.statusText}`);
-    }
-
-    const csvText = await response.text();
-    const allRows = parseCSV(csvText);
-    const rows = allRows.slice(0, maxRows);
-
-    if (rows.length === 0) {
-      await updateIngestionRunStatus(runId, {
-        status: "completed",
-        completedAt: new Date(),
-        recordsCreated: 0,
-        recordsUpdated: 0,
-        recordsErrored: 0,
-      });
-      return;
-    }
-
     const source = await getOrCreateSource({
       name: "Electoral Commission - Donations Register",
       sourceType: "electoral_commission",
       url: "https://search.electoralcommission.org.uk/",
-      excerpt: `Bulk import of ${rows.length} donation records from the Electoral Commission public register.`,
+      excerpt:
+        "Bulk import of Electoral Commission donations from the public register (paginated).",
+    });
+    const pageSize = parseInt(process.env.EC_PAGE_SIZE || "5000", 10);
+    if (!Number.isFinite(pageSize) || pageSize <= 0) {
+      throw new Error(`EC_PAGE_SIZE must be a positive integer (got ${String(process.env.EC_PAGE_SIZE)})`);
+    }
+
+    const baseParams = new URLSearchParams({
+      query: "",
+      sort: "AcceptedDate",
+      order: "desc",
+      et: "pp",
+      date: "Accepted",
+      from: "",
+      to: "",
+      rq: "RegulatedEntityType:MP",
+      prd: "",
+      prePoll: "false",
+      postPoll: "false",
     });
 
-    const rawRows = rows.map((row, i) => ({
-      rowIndex: i,
-      rawData: JSON.stringify(row),
-    }));
-    const { rawRowIds } = await fetchAndStoreRaw(source.id, rawRows);
-
+    let start = 0;
     let created = 0;
     let updated = 0;
     let errored = 0;
+    const seenPageSignatures = new Set<string>();
 
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      try {
-        const recipientName = row["RegulatedEntityName"] || row["Regulated Entity Name"] || "";
-        const donorName = row["DonorName"] || row["Donor Name"] || "";
-        const valueStr = row["Value"] || row["TotalValue"] || "0";
-        const donorStatus = row["DonorStatus"] || row["Donor Status"] || "";
-        const acceptedDateStr = row["AcceptedDate"] || row["Accepted Date"] || "";
-        const receivedDateStr = row["ReceivedDate"] || row["Received Date"] || "";
-        const donationType = row["DonationType"] || row["Donation Type"] || "";
+    while (true) {
+      const ecQuery = new URLSearchParams(baseParams);
+      ecQuery.set("start", String(start));
+      ecQuery.set("rows", String(pageSize));
 
-        if (!recipientName || !donorName) {
-          await createIngestionRunItem({
-            runId,
-            rawRowId: rawRowIds[i],
-            rowIndex: i,
-            status: "failed",
-            errorMessage: "Missing recipient or donor name",
+      const url = `${EC_API_URL}?${ecQuery.toString()}`;
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        throw new Error(`EC API returned ${response.status}: ${response.statusText}`);
+      }
+
+      const csvText = await response.text();
+      const allRows = parseCSV(csvText);
+      const rows = allRows;
+
+      if (rows.length === 0) break;
+
+      const signature = pageSignature(rows);
+      if (seenPageSignatures.has(signature)) {
+        console.warn(
+          `[EC ingest] repeated page detected at start=${start}; stopping pagination to avoid infinite loop`,
+        );
+        break;
+      }
+      seenPageSignatures.add(signature);
+
+      const rawRows = rows.map((row, i) => ({
+        rowIndex: i,
+        rawData: JSON.stringify(row),
+      }));
+      const { rawRowIds } = await fetchAndStoreRaw(source.id, rawRows);
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        try {
+          // Electoral Commission CSV headers can vary in spacing/casing; normalize to compare.
+          const normalizedRow: Record<string, string> = {};
+          for (const [k, v] of Object.entries(row)) normalizedRow[normKey(k)] = v;
+
+          const recipientName = normalizedRow["regulatedentityname"] || "";
+          const donorName = normalizedRow["donorname"] || "";
+          const valueStr = normalizedRow["value"] || normalizedRow["totalvalue"] || "0";
+          const donorStatus = normalizedRow["donorstatus"] || "";
+          const acceptedDateStr = normalizedRow["accepteddate"] || "";
+          const receivedDateStr = normalizedRow["receiveddate"] || "";
+          const donationType = normalizedRow["donationtype"] || "";
+
+          if (!recipientName || !donorName) {
+            await createIngestionRunItem({
+              runId,
+              rawRowId: rawRowIds[i],
+              rowIndex: i,
+              status: "failed",
+              errorMessage: "Missing recipient or donor name",
+            });
+            errored++;
+            continue;
+          }
+
+          const amount = parseFloat(valueStr.replace(/[£,]/g, "")) || 0;
+          const person = await findOrCreatePerson({ name: recipientName });
+          const org = await findOrCreateOrganisation({
+            name: donorName,
+            orgType: donorStatus || undefined,
           });
-          errored++;
-          continue;
-        }
 
-        const amount = parseFloat(valueStr.replace(/[£,]/g, "")) || 0;
-        const person = await findOrCreatePerson({ name: recipientName });
-        const org = await findOrCreateOrganisation({
-          name: donorName,
-          orgType: donorStatus || undefined,
-        });
+          const title = `${donationType || "Donation"} from ${donorName} to ${recipientName}`;
+          const acceptedDate = parseDate(acceptedDateStr);
+          const receivedDate = parseDate(receivedDateStr);
 
-        const title = `${donationType || "Donation"} from ${donorName} to ${recipientName}`;
-        const acceptedDate = parseDate(acceptedDateStr);
-        const receivedDate = parseDate(receivedDateStr);
+          const record = await upsertCanonicalRecord({
+            title,
+            summary: `A ${donationType?.toLowerCase() || "donation"} of £${amount.toLocaleString("en-GB", { minimumFractionDigits: 2 })} was recorded from ${donorName} to ${recipientName}, according to Electoral Commission records.`,
+            recordType: "donation",
+            date: acceptedDate ?? receivedDate,
+            amount: amount.toFixed(2),
+            reviewStatus: "auto_ingested",
+            directness: "direct",
+            confidenceBand: "high",
+            sourceId: source.id,
+            rawSourceRowId: rawRowIds[i],
+            personId: person.id,
+            organisationId: org.id,
+          });
 
-        const record = await upsertCanonicalRecord({
-          title,
-          summary: `A ${donationType?.toLowerCase() || "donation"} of £${amount.toLocaleString("en-GB", { minimumFractionDigits: 2 })} was recorded from ${donorName} to ${recipientName}, according to Electoral Commission records.`,
-          recordType: "donation",
-          date: acceptedDate ?? receivedDate,
-          amount: amount.toFixed(2),
-          reviewStatus: "auto_ingested",
-          directness: "direct",
-          confidenceBand: "high",
-          sourceId: source.id,
-          rawSourceRowId: rawRowIds[i],
-          personId: person.id,
-          organisationId: org.id,
-        });
-
-        if (record.isNew) {
-          await insertDonationDetail({
+          await upsertDonationDetail({
             recordId: record.id,
             donorName,
             donorType: donorStatus || undefined,
@@ -192,32 +215,36 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             receivedDate,
             acceptedDate,
           });
+
+          await linkEntity(record.id, { type: "person", id: person.id });
+          await linkEntity(record.id, { type: "organisation", id: org.id });
+
+          await createIngestionRunItem({
+            runId,
+            rawRowId: rawRowIds[i],
+            rowIndex: i,
+            recordId: record.id,
+            status: "completed",
+          });
+
+          if (record.isNew) created++;
+          else updated++;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          await createIngestionRunItem({
+            runId,
+            rawRowId: rawRowIds[i],
+            rowIndex: i,
+            status: "failed",
+            errorMessage: msg,
+          });
+          errored++;
         }
-
-        await linkEntity(record.id, { type: "person", id: person.id });
-        await linkEntity(record.id, { type: "organisation", id: org.id });
-
-        await createIngestionRunItem({
-          runId,
-          rawRowId: rawRowIds[i],
-          rowIndex: i,
-          recordId: record.id,
-          status: "completed",
-        });
-
-        if (record.isNew) created++;
-        else updated++;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        await createIngestionRunItem({
-          runId,
-          rawRowId: rawRowIds[i],
-          rowIndex: i,
-          status: "failed",
-          errorMessage: msg,
-        });
-        errored++;
       }
+
+      // If we got fewer than a full page, we reached the end.
+      if (rows.length < pageSize) break;
+      start += rows.length;
     }
 
     await updateIngestionRunStatus(runId, {

@@ -44,7 +44,7 @@ export default function RecordsIndex() {
   };
 
   return (
-    <Container className="py-12">
+    <Container className="py-12 min-w-0">
       <PageIntro 
         title="Public Records" 
         description="Browse the canonical dataset of political influence. All data is sourced directly from verifiable public registers." 

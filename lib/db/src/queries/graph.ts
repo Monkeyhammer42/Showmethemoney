@@ -1,11 +1,11 @@
 import { db } from "../index";
-import { relationships } from "../schema/relationships";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
-import { eq, and, desc, inArray, sql, isNotNull } from "drizzle-orm";
+import { eq, and, desc, inArray, sql, isNotNull, or } from "drizzle-orm";
+import { APPROVED_STATUSES } from "./records";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -54,33 +54,225 @@ async function fetchEntityMeta(nodes: Array<{ entityType: EntityType; entityId: 
   return out;
 }
 
-async function fetchOutgoingEdges(fromType: EntityType, fromId: number) {
-  // Only include evidence-backed edges (relationships that point at a canonical record).
-  return db
-    .select({
-      relationType: relationships.relationType,
-      label: relationships.label,
-      directness: relationships.directness,
-      confidenceBand: relationships.confidenceBand,
-      reviewStatus: relationships.reviewStatus,
-      targetEntityId: relationships.targetEntityId,
-      targetEntityType: relationships.targetEntityType,
-      recordId: relationships.recordId,
-      recordTitle: records.title,
-      recordDate: records.date,
-      sourceId: relationships.sourceId,
-      sourceName: sources.name,
-    })
-    .from(relationships)
-    .innerJoin(sources, eq(relationships.sourceId, sources.id))
-    .innerJoin(records, eq(relationships.recordId, records.id))
-    .where(
-      and(
-        eq(relationships.sourceEntityType, fromType as any),
-        eq(relationships.sourceEntityId, fromId),
-        isNotNull(relationships.recordId),
-      ),
-    );
+type OutgoingEdge = {
+  relationType: string;
+  label: string | null;
+  directness: string;
+  confidenceBand: string;
+  reviewStatus: string;
+  targetEntityId: number;
+  targetEntityType: EntityType;
+  recordId: number;
+  recordTitle: string;
+  recordDate: string | null;
+  sourceId: number;
+  sourceName: string;
+};
+
+/** Derive graph edges from records (donations, interests, travel, appg). Relationships table is often empty. */
+async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise<OutgoingEdge[]> {
+  const approved = inArray(records.reviewStatus, APPROVED_STATUSES);
+  const edges: OutgoingEdge[] = [];
+
+  if (fromType === "person") {
+    const rows = await db
+      .select({
+        recordId: records.id,
+        recordTitle: records.title,
+        recordDate: records.date,
+        recordType: records.recordType,
+        directness: records.directness,
+        confidenceBand: records.confidenceBand,
+        sourceId: sources.id,
+        sourceName: sources.name,
+        organisationId: records.organisationId,
+        appgId: records.appgId,
+      })
+      .from(records)
+      .innerJoin(sources, eq(records.sourceId, sources.id))
+      .where(
+        and(
+          eq(records.personId, fromId),
+          approved,
+          or(
+            isNotNull(records.organisationId),
+            isNotNull(records.appgId),
+          ),
+        ),
+      )
+      .limit(150);
+
+    for (const r of rows) {
+      if (r.organisationId) {
+        const relType =
+          r.recordType === "donation"
+            ? "received_donation_from"
+            : r.recordType === "interest"
+              ? "has_interest_in"
+              : r.recordType === "travel"
+                ? "sponsored_travel_for"
+                : "associated_with";
+        edges.push({
+          relationType: relType,
+          label: r.recordTitle,
+          directness: String(r.directness),
+          confidenceBand: String(r.confidenceBand),
+          reviewStatus: "human_checked",
+          targetEntityId: r.organisationId,
+          targetEntityType: "organisation",
+          recordId: r.recordId,
+          recordTitle: r.recordTitle,
+          recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
+          sourceId: r.sourceId,
+          sourceName: r.sourceName,
+        });
+      }
+      if (r.appgId) {
+        edges.push({
+          relationType: "supports_appg",
+          label: r.recordTitle,
+          directness: String(r.directness),
+          confidenceBand: String(r.confidenceBand),
+          reviewStatus: "human_checked",
+          targetEntityId: r.appgId,
+          targetEntityType: "appg",
+          recordId: r.recordId,
+          recordTitle: r.recordTitle,
+          recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
+          sourceId: r.sourceId,
+          sourceName: r.sourceName,
+        });
+      }
+    }
+  } else if (fromType === "organisation") {
+    const rows = await db
+      .select({
+        recordId: records.id,
+        recordTitle: records.title,
+        recordDate: records.date,
+        recordType: records.recordType,
+        directness: records.directness,
+        confidenceBand: records.confidenceBand,
+        sourceId: sources.id,
+        sourceName: sources.name,
+        personId: records.personId,
+        appgId: records.appgId,
+      })
+      .from(records)
+      .innerJoin(sources, eq(records.sourceId, sources.id))
+      .where(
+        and(
+          eq(records.organisationId, fromId),
+          approved,
+          or(isNotNull(records.personId), isNotNull(records.appgId)),
+        ),
+      )
+      .limit(150);
+
+    for (const r of rows) {
+      if (r.personId) {
+        const relType =
+          r.recordType === "donation"
+            ? "donated_to"
+            : r.recordType === "interest"
+              ? "has_interest_in"
+              : r.recordType === "travel"
+                ? "sponsored_travel_for"
+                : "associated_with";
+        edges.push({
+          relationType: relType,
+          label: r.recordTitle,
+          directness: String(r.directness),
+          confidenceBand: String(r.confidenceBand),
+          reviewStatus: "human_checked",
+          targetEntityId: r.personId,
+          targetEntityType: "person",
+          recordId: r.recordId,
+          recordTitle: r.recordTitle,
+          recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
+          sourceId: r.sourceId,
+          sourceName: r.sourceName,
+        });
+      }
+      if (r.appgId) {
+        edges.push({
+          relationType: "associated_with",
+          label: r.recordTitle,
+          directness: String(r.directness),
+          confidenceBand: String(r.confidenceBand),
+          reviewStatus: "human_checked",
+          targetEntityId: r.appgId,
+          targetEntityType: "appg",
+          recordId: r.recordId,
+          recordTitle: r.recordTitle,
+          recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
+          sourceId: r.sourceId,
+          sourceName: r.sourceName,
+        });
+      }
+    }
+  } else {
+    const rows = await db
+      .select({
+        recordId: records.id,
+        recordTitle: records.title,
+        recordDate: records.date,
+        recordType: records.recordType,
+        directness: records.directness,
+        confidenceBand: records.confidenceBand,
+        sourceId: sources.id,
+        sourceName: sources.name,
+        personId: records.personId,
+        organisationId: records.organisationId,
+      })
+      .from(records)
+      .innerJoin(sources, eq(records.sourceId, sources.id))
+      .where(
+        and(
+          eq(records.appgId, fromId),
+          approved,
+          or(isNotNull(records.personId), isNotNull(records.organisationId)),
+        ),
+      )
+      .limit(150);
+
+    for (const r of rows) {
+      if (r.personId) {
+        edges.push({
+          relationType: "supports_appg",
+          label: r.recordTitle,
+          directness: String(r.directness),
+          confidenceBand: String(r.confidenceBand),
+          reviewStatus: "human_checked",
+          targetEntityId: r.personId,
+          targetEntityType: "person",
+          recordId: r.recordId,
+          recordTitle: r.recordTitle,
+          recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
+          sourceId: r.sourceId,
+          sourceName: r.sourceName,
+        });
+      }
+      if (r.organisationId) {
+        edges.push({
+          relationType: "associated_with",
+          label: r.recordTitle,
+          directness: String(r.directness),
+          confidenceBand: String(r.confidenceBand),
+          reviewStatus: "human_checked",
+          targetEntityId: r.organisationId,
+          targetEntityType: "organisation",
+          recordId: r.recordId,
+          recordTitle: r.recordTitle,
+          recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
+          sourceId: r.sourceId,
+          sourceName: r.sourceName,
+        });
+      }
+    }
+  }
+
+  return edges;
 }
 
 export type GraphPathResponse = {
@@ -274,6 +466,7 @@ export async function getSharedIntermediaries(opts: {
         inArray(records.personId, personIds),
         inArray(records.recordType, ["donation", "interest"]),
         isNotNull(records.organisationId),
+        inArray(records.reviewStatus, APPROVED_STATUSES),
       ),
     )
     .groupBy(organisations.id, organisations.name, organisations.slug)
@@ -308,5 +501,127 @@ export async function getSharedIntermediaries(opts: {
   });
 
   return { from: opts.fromId, to: opts.toId, intermediaries };
+}
+
+export type EgoGraphNode = {
+  id: string;
+  entityType: EntityType;
+  entityId: number;
+  name: string;
+  slug: string | null;
+};
+
+export type EgoGraphEdge = {
+  source: string;
+  target: string;
+  relationType: string;
+  label: string | null;
+  directness: string;
+  recordId: number;
+  recordTitle: string;
+  recordDate: string | null;
+  sourceId: number;
+  sourceName: string;
+};
+
+export type EgoGraphResponse = {
+  center: { entityType: EntityType; entityId: number; name: string; slug: string | null };
+  nodes: EgoGraphNode[];
+  links: EgoGraphEdge[];
+};
+
+/** Get ego graph: center node + all connected nodes within depth. */
+export async function getEgoGraph(opts: {
+  entityType: EntityType;
+  entityId: number;
+  depth?: number;
+  limit?: number;
+}): Promise<EgoGraphResponse> {
+  const depth = Math.min(3, Math.max(1, opts.depth ?? 2));
+  const limit = Math.min(200, Math.max(20, opts.limit ?? 80));
+
+  const nodeMap = new Map<string, EgoGraphNode>();
+  const linkSet = new Set<string>();
+  const links: EgoGraphEdge[] = [];
+
+  type QueueItem = { entityType: EntityType; entityId: number; d: number };
+  const q: QueueItem[] = [{ entityType: opts.entityType, entityId: opts.entityId, d: 0 }];
+  const visited = new Set<string>();
+  visited.add(entityKey(opts.entityType, opts.entityId));
+
+  let totalLinks = 0;
+  while (q.length && totalLinks < limit) {
+    const cur = q.shift()!;
+    const outgoing = await fetchOutgoingEdges(cur.entityType, cur.entityId);
+
+    for (const e of outgoing) {
+      if (totalLinks >= limit) break;
+      const nextType = e.targetEntityType as EntityType;
+      const nextId = e.targetEntityId as number;
+      const nextKey = entityKey(nextType, nextId);
+      const linkKey = `${entityKey(cur.entityType, cur.entityId)}->${nextKey}`;
+      if (linkSet.has(linkKey)) continue;
+      linkSet.add(linkKey);
+      totalLinks++;
+
+      links.push({
+        source: entityKey(cur.entityType, cur.entityId),
+        target: nextKey,
+        relationType: String(e.relationType),
+        label: e.label ? String(e.label) : null,
+        directness: String(e.directness),
+        recordId: e.recordId as number,
+        recordTitle: String(e.recordTitle),
+        recordDate: e.recordDate ? new Date(e.recordDate).toISOString() : null,
+        sourceId: e.sourceId as number,
+        sourceName: String(e.sourceName),
+      });
+
+      if (!visited.has(nextKey) && cur.d + 1 < depth) {
+        visited.add(nextKey);
+        q.push({ entityType: nextType, entityId: nextId, d: cur.d + 1 });
+      }
+    }
+  }
+
+  const allNodeKeys = new Set<string>();
+  allNodeKeys.add(entityKey(opts.entityType, opts.entityId));
+  for (const l of links) {
+    allNodeKeys.add(l.source);
+    allNodeKeys.add(l.target);
+  }
+
+  const nodeRefs = Array.from(allNodeKeys).map((k) => {
+    const [t, idStr] = k.split(":");
+    return { entityType: t as EntityType, entityId: parseInt(idStr!, 10) };
+  });
+  const meta = await fetchEntityMeta(nodeRefs);
+
+  const nodes: EgoGraphNode[] = Array.from(allNodeKeys).map((k) => {
+    const [t, idStr] = k.split(":");
+    const entityType = t as EntityType;
+    const entityId = parseInt(idStr!, 10);
+    const m = meta.get(k);
+    return {
+      id: k,
+      entityType,
+      entityId,
+      name: m?.name ?? `${entityType} #${entityId}`,
+      slug: m?.slug ?? null,
+    };
+  });
+
+  const centerMeta = meta.get(entityKey(opts.entityType, opts.entityId));
+
+  return {
+    center: {
+      entityType: opts.entityType,
+      entityId: opts.entityId,
+      name: centerMeta?.name ?? `${opts.entityType} #${opts.entityId}`,
+      slug: centerMeta?.slug ?? null,
+    },
+    nodes,
+    links,
+  };
 }
 

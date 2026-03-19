@@ -103,11 +103,35 @@ export function InfluenceTree({ root, children, title }: InfluenceTreeProps) {
     return "w-0.5";
   }
 
+  function getEdgeStrokeWidth(index: number): number {
+    const ratio = edgeStrengths[index] / maxEdgeStrength;
+    if (ratio >= 0.66) return 4;
+    if (ratio >= 0.33) return 2.5;
+    return 1.5;
+  }
+
   const scopeOptions: Array<{ key: "westminster" | "local" | "companies_house"; label: string; count: number }> = [
     { key: "westminster", label: "Westminster", count: scopeCounts.westminster },
     { key: "local", label: "Local council", count: scopeCounts.local },
     { key: "companies_house", label: "Companies House", count: scopeCounts.companies_house },
   ];
+  const rootPoint = { x: 50, y: 14 };
+  const nodePositions = React.useMemo(() => {
+    const n = visibleChildren.length;
+    if (n === 0) return [];
+    if (n === 1) return [{ x: 50, y: 66 }];
+    return visibleChildren.map((_, idx) => {
+      const start = 200;
+      const end = -20;
+      const angle = start + ((end - start) * idx) / (n - 1);
+      const rad = (angle * Math.PI) / 180;
+      return {
+        x: 50 + 39 * Math.cos(rad),
+        y: 60 + 27 * Math.sin(rad) + (idx % 2 === 0 ? 1.5 : -1.5),
+      };
+    });
+  }, [visibleChildren]);
+  const expandedChild = visibleChildren.find((c) => c.id === expandedId) ?? null;
 
   function getSecondHopUrl(href?: string): { url: string; kind: "person" | "organisation"; slug: string } | null {
     if (!href) return null;
@@ -215,12 +239,12 @@ export function InfluenceTree({ root, children, title }: InfluenceTreeProps) {
   }
 
   return (
-    <Card className="p-5 mb-10 border-border/80 shadow-sm overflow-hidden">
+    <Card className="p-5 mb-10 border-border/80 shadow-sm overflow-hidden min-w-0">
       {title && (
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-1">{title}</h3>
       )}
       <p className="text-xs text-muted-foreground mb-4 max-w-2xl">
-        Hub shows this person; each card is an organisation linked via ingested records. Coloured connectors match link type.
+        Web view: center node is the profile; surrounding nodes are connected entities. Thicker lines indicate stronger links.
       </p>
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Scope</span>
@@ -248,130 +272,150 @@ export function InfluenceTree({ root, children, title }: InfluenceTreeProps) {
       </div>
 
       <div className="flex flex-col items-center">
-        <div className="relative flex flex-col items-center">
-          <div className="px-5 py-2.5 rounded-full bg-gradient-to-br from-slate-800 to-slate-900 text-white text-sm font-semibold shadow-md ring-2 ring-slate-700/30">
-            {root.name}
-          </div>
-          {root.subtitle && (
-            <div className="mt-1.5 text-xs text-muted-foreground text-center max-w-md">{root.subtitle}</div>
-          )}
-          <div className="h-7 w-px bg-gradient-to-b from-slate-400 to-slate-300 mt-3" />
-        </div>
-
-        <div className="relative w-full mt-1">
-          <div className="absolute left-[8%] right-[8%] top-[11px] h-px bg-gradient-to-r from-transparent via-slate-300 to-transparent md:block hidden" />
-          <div className="relative flex flex-wrap justify-center gap-x-8 gap-y-10 pt-2">
+        <div className="hidden md:block relative w-full h-[470px] rounded-2xl border border-border/70 bg-muted/20 overflow-hidden">
+          <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
+            <circle cx={50} cy={60} r={34} fill="none" className="stroke-border/40" strokeDasharray="3 4" />
             {visibleChildren.map((child, idx) => {
               const family = inferFamilyFromHint(child.subtitle ?? child.relationLabel);
-              const line = FAMILY_STYLES[family].line;
-              const isExpanded = expandedId === child.id;
-              const content = (
-                <div className="min-w-[188px] max-w-[220px]">
-                  <div className="flex flex-col items-center">
-                    <div className={`h-4 ${getEdgeWidthClass(idx)} rounded-full ${line}`} />
-                    <div
-                      className="mt-1 w-full rounded-2xl border-2 border-border/60 bg-card px-3 py-3 shadow-sm hover:shadow-md hover:border-primary/25 transition-all"
-                      title="Evidence-backed link from ingested records. Not a legal finding."
-                    >
-                      <div className="text-sm font-semibold text-foreground text-center leading-snug">{child.name}</div>
-                      {child.subtitle && (
-                        <div className="mt-1 text-xs text-muted-foreground text-center line-clamp-2">
-                          {child.subtitle}
-                        </div>
-                      )}
-                      {child.evidenceBand && (
-                        <div className="mt-2 flex justify-center">
-                          <Badge
-                            variant={
-                              child.evidenceBand === "High"
-                                ? "success"
-                                : child.evidenceBand === "Medium"
-                                  ? "warning"
-                                  : "neutral"
-                            }
-                          >
-                            {child.evidenceBand}
-                          </Badge>
-                        </div>
-                      )}
-                      {child.amountLabel && (
-                        <div className="mt-2 text-xs font-semibold tabular-nums text-teal-700 dark:text-teal-400 text-center">
-                          {child.amountLabel}
-                        </div>
-                      )}
-                      {child.volatilityLabel && (
-                        <div className="mt-1 text-[11px] text-muted-foreground text-center">
-                          {child.volatilityLabel === "Recurring" ? "Recurring over time" : "Single instance"}
-                        </div>
-                      )}
-                      {child.relationLabel && (
-                        <div className="mt-1 text-[11px] text-center text-muted-foreground">{child.relationLabel}</div>
-                      )}
-                      <div className="mt-2 flex justify-center">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (!isExpanded) void loadSecondHop(child);
-                            setExpandedId(isExpanded ? null : child.id);
-                          }}
-                          className="text-[11px] font-medium text-primary hover:underline"
-                        >
-                          {isExpanded ? "Hide details" : "Show details"}
-                        </button>
-                      </div>
-                      {isExpanded && (
-                        <div className="mt-2 rounded-xl border border-border/60 bg-muted/30 p-2 text-[11px] text-muted-foreground space-y-1">
-                          <div>Scope: {child.scope === "westminster" ? "Westminster" : child.scope === "local" ? "Local council" : "Companies House"}</div>
-                          <div>Edge type: {family}</div>
-                          <div>Strength: {edgeStrengths[idx] === maxEdgeStrength ? "High" : "Medium/low"} (relative)</div>
-                          <div className="pt-1 border-t border-border/50 mt-1">
-                            <div className="font-medium text-foreground mb-1">Second hop</div>
-                            {secondHopLoading[child.id] && <div>Loading linked entities...</div>}
-                            {!secondHopLoading[child.id] && secondHopError[child.id] && (
-                              <div className="text-amber-700 dark:text-amber-400">{secondHopError[child.id]}</div>
-                            )}
-                            {!secondHopLoading[child.id] &&
-                              !secondHopError[child.id] &&
-                              (secondHopById[child.id]?.length ? (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {secondHopById[child.id].map((item) => (
-                                    <a
-                                      key={`${item.entityType}-${item.id}`}
-                                      href={getEntityRouteFromParts(item.entityType, item.slug)}
-                                      className="inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-foreground hover:border-primary/40 hover:text-primary"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      {item.name}
-                                    </a>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div>No linked entities found.</div>
-                              ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-
+              const strokeClass = FAMILY_STYLES[family].line;
+              const p = nodePositions[idx];
               return (
-                <div key={child.id}>
-                  {child.href ? (
-                    <a href={child.href} className="group block hover:-translate-y-0.5 transition-transform">
-                      {content}
-                    </a>
-                  ) : (
-                    content
-                  )}
-                </div>
+                <path
+                  key={`edge-${child.id}`}
+                  d={`M ${rootPoint.x} ${rootPoint.y} Q 50 36 ${p.x} ${p.y}`}
+                  className={strokeClass}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeWidth={getEdgeStrokeWidth(idx)}
+                  opacity={expandedId && expandedId !== child.id ? 0.35 : 1}
+                />
               );
             })}
+          </svg>
+
+          <div className="absolute left-1/2 top-[7%] -translate-x-1/2 text-center">
+            <div className="px-5 py-2.5 rounded-full bg-gradient-to-br from-slate-800 to-slate-900 text-white text-sm font-semibold shadow-md ring-2 ring-slate-700/30">
+              {root.name}
+            </div>
+            {root.subtitle && (
+              <div className="mt-1.5 text-xs text-muted-foreground max-w-sm">{root.subtitle}</div>
+            )}
           </div>
+
+          {visibleChildren.map((child, idx) => {
+            const p = nodePositions[idx];
+            const isExpanded = expandedId === child.id;
+            return (
+              <button
+                key={child.id}
+                type="button"
+                onClick={() => {
+                  if (!isExpanded) void loadSecondHop(child);
+                  setExpandedId(isExpanded ? null : child.id);
+                }}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 text-center rounded-xl border bg-card/95 shadow-sm px-2.5 py-2 transition ${
+                  isExpanded ? "border-primary shadow-md ring-2 ring-primary/20" : "border-border/70 hover:border-primary/40"
+                }`}
+                style={{ left: `${p.x}%`, top: `${p.y}%`, width: visibleChildren.length >= 6 ? "150px" : "165px" }}
+                title="Click to inspect this connection"
+              >
+                <div className="text-xs font-semibold text-foreground line-clamp-2 leading-tight">{child.name}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{child.subtitle ?? child.relationLabel ?? "Link"}</div>
+                {child.amountLabel && (
+                  <div className="mt-1 text-[11px] font-semibold tabular-nums text-teal-700 dark:text-teal-400 line-clamp-1">
+                    {child.amountLabel}
+                  </div>
+                )}
+                {child.evidenceBand && (
+                  <div className="mt-1 inline-flex">
+                    <Badge
+                      variant={child.evidenceBand === "High" ? "success" : child.evidenceBand === "Medium" ? "warning" : "neutral"}
+                    >
+                      {child.evidenceBand}
+                    </Badge>
+                  </div>
+                )}
+              </button>
+            );
+          })}
         </div>
+
+        <div className="md:hidden w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {visibleChildren.map((child, idx) => {
+            const isExpanded = expandedId === child.id;
+            return (
+              <button
+                key={child.id}
+                type="button"
+                onClick={() => {
+                  if (!isExpanded) void loadSecondHop(child);
+                  setExpandedId(isExpanded ? null : child.id);
+                }}
+                className="text-left rounded-xl border border-border bg-card px-3 py-2"
+              >
+                <div className="flex items-center gap-2">
+                  <span className={`${getEdgeWidthClass(idx)} h-5 rounded-full bg-primary/70`} />
+                  <span className="text-sm font-semibold text-foreground">{child.name}</span>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">{child.subtitle ?? child.relationLabel ?? "Link"}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        {expandedChild && (
+          <div className="mt-4 w-full rounded-xl border border-border/70 bg-card p-4 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-semibold text-foreground">{expandedChild.name}</div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {expandedChild.scope === "westminster"
+                    ? "Westminster"
+                    : expandedChild.scope === "local"
+                      ? "Local council"
+                      : "Companies House"}
+                  {expandedChild.relationLabel ? ` · ${expandedChild.relationLabel}` : ""}
+                </div>
+              </div>
+              {expandedChild.href && (
+                <a href={expandedChild.href} className="text-xs font-medium text-primary hover:underline">
+                  Open profile
+                </a>
+              )}
+            </div>
+            {expandedChild.amountLabel && (
+              <div className="mt-2 text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400">{expandedChild.amountLabel}</div>
+            )}
+            {expandedChild.volatilityLabel && (
+              <div className="mt-1 text-xs text-muted-foreground">
+                {expandedChild.volatilityLabel === "Recurring" ? "Recurring over time" : "Single instance"}
+              </div>
+            )}
+            <div className="mt-3 pt-3 border-t border-border/60">
+              <div className="text-xs font-medium text-foreground mb-1.5">Second hop</div>
+              {secondHopLoading[expandedChild.id] && <div className="text-xs text-muted-foreground">Loading linked entities...</div>}
+              {!secondHopLoading[expandedChild.id] && secondHopError[expandedChild.id] && (
+                <div className="text-xs text-amber-700 dark:text-amber-400">{secondHopError[expandedChild.id]}</div>
+              )}
+              {!secondHopLoading[expandedChild.id] && !secondHopError[expandedChild.id] && (secondHopById[expandedChild.id]?.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {secondHopById[expandedChild.id].map((item) => (
+                    <a
+                      key={`${item.entityType}-${item.id}`}
+                      href={getEntityRouteFromParts(item.entityType, item.slug)}
+                      className="inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5 text-xs text-foreground hover:border-primary/40 hover:text-primary"
+                    >
+                      {item.name}
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs text-muted-foreground">No linked entities found.</div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {scopedChildren.length > 6 && (
           <button
             type="button"

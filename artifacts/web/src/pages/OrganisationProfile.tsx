@@ -5,7 +5,7 @@ import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from 
 import { Link } from "wouter";
 import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText } from "lucide-react";
 import { formatMoney } from "@/lib/format";
-import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute } from "@/lib/routes";
+import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
 import { PatternsPanel } from "@/components/PatternsPanel";
@@ -190,6 +190,16 @@ export default function OrganisationProfile() {
         stats={stats}
       />
       <Container className="pb-24">
+        <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a href="#connections" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Connections</a>
+            <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
+            <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
+            <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
+          </div>
+        </div>
+
+        <section id="connections" className="scroll-mt-28">
         {organisation.donationInsights && organisation.donationInsights.topRecipients.length > 0 && (
           <InfluenceTree
             title="Donations to people"
@@ -210,6 +220,14 @@ export default function OrganisationProfile() {
             }))}
           />
         )}
+
+        <Link
+          href={getGraphExplorerExploreRoute("organisation", organisation.id, organisation.name, organisation.slug)}
+          className="inline-flex items-center gap-2 mt-6 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
+        >
+          <Network className="h-4 w-4" />
+          Explore their network
+        </Link>
         {organisation.donationInsights && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-10">
             <Card className="p-5">
@@ -250,7 +268,9 @@ export default function OrganisationProfile() {
             </Card>
           </div>
         )}
+        </section>
 
+        <section id="context" className="scroll-mt-28">
         {planningData && planningData.applications && planningData.applications.length > 0 && (
           <Card className="p-5 mb-10">
             <div className="flex items-center gap-2 mb-4">
@@ -319,7 +339,9 @@ export default function OrganisationProfile() {
             </p>
           </Card>
         )}
+        </section>
 
+        <section id="analysis" className="scroll-mt-28">
         <div className="mb-10 rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/8 via-background to-amber-50/30 dark:to-amber-950/10 p-6 sm:p-8 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
@@ -400,7 +422,9 @@ export default function OrganisationProfile() {
           recordTypeFilter={recordTypeFilter}
           timeWindowFilter={timeWindowFilter}
         />
+        </section>
 
+        <section id="records" className="scroll-mt-28">
         <div className="flex items-center gap-2 mb-4 mt-12">
           <CalendarClock className="w-6 h-6 text-primary" />
           <h2 className="text-2xl font-serif font-bold text-foreground">Public funds &amp; related records</h2>
@@ -418,6 +442,7 @@ export default function OrganisationProfile() {
           }))}
           note="These records are derived from structured data linked back to public source documents."
         />
+        </section>
       </Container>
     </>
   );

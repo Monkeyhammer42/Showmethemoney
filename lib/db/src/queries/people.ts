@@ -2,7 +2,8 @@ import { db } from "../index";
 import { people } from "../schema/people";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
-import { eq, sql, and, desc } from "drizzle-orm";
+import { eq, sql, and, desc, inArray, count } from "drizzle-orm";
+import { APPROVED_STATUSES } from "./records";
 import { organisations } from "../schema/organisations";
 
 export type PersonRecord = {
@@ -73,7 +74,19 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
 
   const person = personRows[0];
 
-  const personRecords = await db
+  const PERSON_RECORDS_LIMIT = 500;
+  const personWhere = and(eq(records.personId, person.id), inArray(records.reviewStatus, APPROVED_STATUSES));
+  const [statsRow, personRecords] = await Promise.all([
+    db
+      .select({
+        total: count(),
+        donations: sql<number>`sum(case when ${records.recordType} = 'donation' then 1 else 0 end)`,
+        interests: sql<number>`sum(case when ${records.recordType} = 'interest' then 1 else 0 end)`,
+        travel: sql<number>`sum(case when ${records.recordType} = 'travel' then 1 else 0 end)`,
+      })
+      .from(records)
+      .where(personWhere),
+    db
     .select({
       id: records.id,
       title: records.title,
@@ -87,12 +100,16 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
     })
     .from(records)
     .innerJoin(sources, eq(records.sourceId, sources.id))
-    .where(eq(records.personId, person.id))
-    .orderBy(sql`${records.date} DESC NULLS LAST`);
+    .where(personWhere)
+    .orderBy(sql`${records.date} DESC NULLS LAST`)
+    .limit(PERSON_RECORDS_LIMIT),
+  ]);
 
-  const totalDonations = personRecords.filter((r) => r.recordType === "donation").length;
-  const totalInterests = personRecords.filter((r) => r.recordType === "interest").length;
-  const totalTravel = personRecords.filter((r) => r.recordType === "travel").length;
+  const s = statsRow[0];
+  const totalDonations = Number(s?.donations ?? 0);
+  const totalInterests = Number(s?.interests ?? 0);
+  const totalTravel = Number(s?.travel ?? 0);
+  const totalRecords = Number(s?.total ?? 0);
 
   return {
     id: person.id,
@@ -102,7 +119,7 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
     chamber: person.chamber,
     constituency: person.constituency,
     summaryStats: {
-      totalRecords: personRecords.length,
+      totalRecords,
       totalDonations,
       totalInterests,
       totalTravel,
@@ -131,7 +148,7 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     })
     .from(records)
     .innerJoin(organisations, eq(records.organisationId, organisations.id))
-    .where(and(eq(records.personId, personId), eq(records.recordType, "interest")))
+    .where(and(eq(records.personId, personId), eq(records.recordType, "interest"), inArray(records.reviewStatus, APPROVED_STATUSES)))
     .groupBy(organisations.id);
 
   const interestOrgIds = new Set<number>(interestOrgsRows.map((r) => r.organisationId));
@@ -153,7 +170,7 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     })
     .from(records)
     .innerJoin(organisations, eq(records.organisationId, organisations.id))
-    .where(and(eq(records.personId, personId), eq(records.recordType, "donation")))
+    .where(and(eq(records.personId, personId), eq(records.recordType, "donation"), inArray(records.reviewStatus, APPROVED_STATUSES)))
     .groupBy(organisations.id, organisations.name, organisations.slug)
     .orderBy(desc(sql`sum(${records.amount})`))
     .limit(10);
@@ -175,7 +192,7 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     .from(records)
     .innerJoin(sources, eq(records.sourceId, sources.id))
     .leftJoin(organisations, eq(records.organisationId, organisations.id))
-    .where(and(eq(records.personId, personId), eq(records.recordType, "donation")))
+    .where(and(eq(records.personId, personId), eq(records.recordType, "donation"), inArray(records.reviewStatus, APPROVED_STATUSES)))
     .orderBy(desc(records.amount))
     .limit(5);
 

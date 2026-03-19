@@ -13,7 +13,7 @@ import { ExternalLink, ShieldCheck, ShieldAlert, FileText, ChevronRight } from "
 // Layout components
 export function Container({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("max-w-6xl mx-auto px-4 sm:px-6 lg:px-8", className)}>
+    <div className={cn("w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 min-w-0", className)}>
       {children}
     </div>
   );
@@ -264,10 +264,10 @@ export function ProfileHeader({
   return (
     <div className="bg-white border-b border-border py-10 mb-8">
       <Container>
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-          <div>
-            <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground">{title}</h1>
-            {subtitle && <p className="mt-3 text-xl text-muted-foreground">{subtitle}</p>}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 min-w-0">
+          <div className="min-w-0">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-foreground break-words">{title}</h1>
+            {subtitle && <p className="mt-3 text-lg sm:text-xl text-muted-foreground break-words">{subtitle}</p>}
             {tags && tags.length > 0 && (
               <div className="mt-5">
                 <TagStrip tags={tags} />
@@ -276,7 +276,7 @@ export function ProfileHeader({
           </div>
           
           {stats && stats.length > 0 && (
-            <div className="flex gap-6 shrink-0 bg-slate-50 p-4 rounded-xl border border-border/50">
+            <div className="flex flex-wrap gap-4 sm:gap-6 shrink-0 bg-slate-50 p-4 rounded-xl border border-border/50 overflow-x-auto">
               {stats.map((stat, i) => (
                 <div key={i} className="text-center px-2">
                   <div className="text-3xl font-bold text-primary">{stat.value}</div>

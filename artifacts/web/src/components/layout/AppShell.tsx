@@ -2,7 +2,7 @@ import React, { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function SiteHeader() {
@@ -11,20 +11,21 @@ export function SiteHeader() {
   const navItems = [
     { href: "/search", label: "Search", icon: Search },
     { href: "/records", label: "Records", icon: BookOpen },
+    { href: "/graph-explorer", label: "Graph", icon: Network },
     { href: "/local", label: "Local", icon: MapPin },
     { href: "/methodology", label: "Methodology", icon: Scale },
   ];
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-md border-b border-border shadow-sm">
-      <Container className="h-16 flex items-center justify-between gap-4">
+      <Container className="h-16 flex items-center justify-between gap-4 min-h-16">
         <div className="flex items-center gap-8">
           <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
             <div className="bg-primary text-white p-1.5 rounded-lg">
               <Scale className="w-5 h-5" />
             </div>
             <span className="font-serif font-bold text-lg hidden sm:block text-foreground tracking-tight">
-              Influence Tracker
+              money=influence
             </span>
           </Link>
           
@@ -63,7 +64,7 @@ export function SiteFooter() {
           <div className="md:col-span-2">
             <Link href="/" className="flex items-center gap-2 mb-4">
               <Scale className="w-6 h-6 text-primary-foreground" />
-              <span className="font-serif font-bold text-xl text-white">UK Political Influence Tracker</span>
+              <span className="font-serif font-bold text-xl text-white">money=influence</span>
             </Link>
             <p className="text-sm text-slate-400 max-w-md leading-relaxed">
               A public-interest civic transparency tool mapping relationships between politicians, organisations, and financial interests using verifiable public records.
@@ -75,6 +76,7 @@ export function SiteFooter() {
             <ul className="space-y-2 text-sm">
               <li><Link href="/search" className="hover:text-white transition-colors">Global Search</Link></li>
               <li><Link href="/records" className="hover:text-white transition-colors">Browse Records</Link></li>
+              <li><Link href="/graph-explorer" className="hover:text-white transition-colors">Graph Explorer</Link></li>
               <li><Link href="/local" className="hover:text-white transition-colors">Local councils</Link></li>
             </ul>
           </div>
@@ -105,7 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <SiteHeader />
-      <main className="flex-grow flex flex-col relative z-0">
+      <main className="flex-grow flex flex-col relative z-0 min-w-0 overflow-x-hidden">
         {children}
       </main>
       <SiteFooter />

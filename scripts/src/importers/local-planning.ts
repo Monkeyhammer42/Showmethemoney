@@ -1,0 +1,317 @@
+import { and, eq } from "drizzle-orm";
+import { createIngestionRun, updateIngestionRunStatus } from "@workspace/db/queries";
+import { councils, planningApplications } from "@workspace/db";
+import { db } from "@workspace/db/ingestion/pipeline";
+import { getOrCreateSource, fetchAndStoreRaw, pool } from "../pipeline.js";
+
+const PLANNING_ENDPOINT =
+  "https://www.planning.data.gov.uk/entity.json?dataset=planning-application&limit=500";
+const LPA_ENDPOINT =
+  "https://www.planning.data.gov.uk/entity.json?dataset=local-planning-authority&limit=500";
+
+type PlanningEntity = {
+  entity?: number;
+  reference?: string;
+  description?: string;
+  name?: string;
+  ["decision-date"]?: string;
+  ["organisation-entity"]?: string | number;
+};
+
+type LpaEntity = {
+  name?: string;
+  reference?: string;
+  ["organisation-entity"]?: string | number;
+};
+
+type EntityResponse<T> = {
+  entities?: T[];
+  links?: { next?: string };
+};
+
+function parseDateOrNull(value: string | undefined): Date | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+async function fetchAllEntities<T>(url: string, maxPages: number): Promise<T[]> {
+  const out: T[] = [];
+  let nextUrl: string | undefined = url;
+  let page = 0;
+
+  while (nextUrl && page < maxPages) {
+    const response = await fetch(nextUrl, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
+      },
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Planning Data API returned ${response.status}: ${response.statusText}`,
+      );
+    }
+
+    const payload = (await response.json()) as EntityResponse<T>;
+    out.push(...(payload.entities ?? []));
+    nextUrl = payload.links?.next;
+    page++;
+  }
+
+  return out;
+}
+
+function lpaNameToSlug(name: string): string {
+  return name
+    .replace(/\s+LPA$/i, "")
+    .trim()
+    .toLowerCase()
+    .replace(/['"]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+}
+
+async function buildOrgEntityToCouncilMap(): Promise<Map<string, number>> {
+  // Fetch all LPAs (the API is paginated via `links.next`).
+  const lpas = await fetchAllEntities<LpaEntity>(LPA_ENDPOINT, Number.POSITIVE_INFINITY);
+  const councilRows = await db
+    .select({
+      id: councils.id,
+      slug: councils.slug,
+      name: councils.name,
+      gssCode: councils.gssCode,
+    })
+    .from(councils);
+
+  const byGss = new Map<string, number>();
+  for (const c of councilRows) {
+    if (c.gssCode) byGss.set(c.gssCode, c.id);
+  }
+
+  const bySlug = new Map<string, (typeof councilRows)[0]>();
+  for (const c of councilRows) {
+    bySlug.set(c.slug, c);
+  }
+
+  const byOrgEntity = new Map<string, number>();
+  let lpaWithOrgEntity = 0;
+  let lpaMatchedByGss = 0;
+  let lpaMatchedByName = 0;
+  const idToCouncil = new Map<number, (typeof councilRows)[0]>();
+  for (const c of councilRows) idToCouncil.set(c.id, c);
+  for (const lpa of lpas) {
+    const orgEntity = lpa["organisation-entity"];
+    const ref = lpa.reference?.trim();
+    if (!orgEntity) continue;
+    lpaWithOrgEntity++;
+
+    let councilId = ref ? byGss.get(ref) ?? null : null;
+    if (!councilId && lpa.name) {
+      const slug = lpaNameToSlug(lpa.name);
+      const council = bySlug.get(slug);
+      if (council) {
+        councilId = council.id;
+        if (ref && !council.gssCode) {
+          await db
+            .update(councils)
+            .set({ gssCode: ref, updatedAt: new Date() })
+            .where(eq(councils.id, council.id));
+          byGss.set(ref, council.id);
+        }
+      }
+    }
+
+    if (councilId) {
+      byOrgEntity.set(String(orgEntity), councilId);
+      if (ref && byGss.get(ref) === councilId) lpaMatchedByGss++;
+      else lpaMatchedByName++;
+    }
+  }
+
+  console.log(
+    `LPA matcher: lpas=${lpas.length}, orgEntity=${lpaWithOrgEntity}, matched=${byOrgEntity.size}, matchedByGss=${lpaMatchedByGss}, matchedByName=${lpaMatchedByName}`,
+  );
+
+  const sampleMappings = [...byOrgEntity.entries()]
+    .slice(0, 10)
+    .map(([orgEntity, councilId]) => {
+      const c = idToCouncil.get(councilId);
+      return `${orgEntity}=>${c?.name ?? councilId}`;
+    });
+  console.log(`LPA orgEntity->council sample: ${sampleMappings.join(" | ")}`);
+
+  // Log a few council/gss samples to verify alignment quickly.
+  const sampleCouncil = councilRows.find((c) => c.gssCode) ?? councilRows[0];
+  if (sampleCouncil) {
+    console.log(
+      `Council sample: name=${sampleCouncil.name}, slug=${sampleCouncil.slug}, gssCode=${sampleCouncil.gssCode}`,
+    );
+  }
+  return byOrgEntity;
+}
+
+async function main() {
+  console.log("Local Planning Applications Importer (Planning Data)");
+  console.log("====================================================");
+
+  const run = await createIngestionRun({});
+  await updateIngestionRunStatus(run.id, {
+    status: "running",
+    startedAt: new Date(),
+  });
+
+  try {
+    console.log(`Fetching: ${PLANNING_ENDPOINT}`);
+    const entries = await fetchAllEntities<PlanningEntity>(PLANNING_ENDPOINT, Number.POSITIVE_INFINITY);
+    console.log(`Fetched ${entries.length} planning applications`);
+
+    const orgEntityToCouncilId = await buildOrgEntityToCouncilMap();
+    console.log(`Mapped ${orgEntityToCouncilId.size} planning authorities to councils`);
+
+    const entryOrgCounts = new Map<string, number>();
+    for (const e of entries) {
+      const orgEntity = e["organisation-entity"];
+      if (orgEntity == null || orgEntity === "") continue;
+      const key = String(orgEntity);
+      entryOrgCounts.set(key, (entryOrgCounts.get(key) ?? 0) + 1);
+    }
+    console.log(
+      `Planning entries orgEntity sample: ${[...entryOrgCounts.entries()].slice(0, 10).map(([k, v]) => `${k}:${v}`).join(" | ")}`,
+    );
+
+    let mappedEntries = 0;
+    for (const e of entries) {
+      const orgEntity = e["organisation-entity"];
+      if (orgEntity == null || orgEntity === "") continue;
+      if (orgEntityToCouncilId.has(String(orgEntity))) mappedEntries++;
+    }
+    console.log(`Planning entries mapped by orgEntity: ${mappedEntries}/${entries.length}`);
+
+    if (mappedEntries === 0) {
+      console.error(
+        "No planning applications could be mapped to councils using the current Planning Data fields. " +
+          "Likely the planning-application `organisation-entity` identifiers are not cross-wired to local-planning-authority councils in this API.",
+      );
+      await updateIngestionRunStatus(run.id, {
+        status: "completed",
+        completedAt: new Date(),
+        recordsCreated: 0,
+        recordsUpdated: 0,
+        recordsErrored: 0,
+      });
+      return;
+    }
+
+    const source = await getOrCreateSource({
+      name: "Planning Data - Planning Applications",
+      sourceType: "other",
+      url: PLANNING_ENDPOINT,
+      excerpt: `Imported ${entries.length} planning application rows from planning.data.gov.uk.`,
+    });
+
+    const rawRows = entries.map((entry, i) => ({
+      rowIndex: i,
+      rawData: JSON.stringify(entry),
+    }));
+    await fetchAndStoreRaw(source.id, rawRows);
+
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+    let errored = 0;
+
+    for (const entry of entries) {
+      try {
+        const reference = entry.reference?.trim();
+        const orgEntity = entry["organisation-entity"];
+        if (!reference || !orgEntity) {
+          skipped++;
+          continue;
+        }
+
+        const councilId = orgEntityToCouncilId.get(String(orgEntity));
+        if (!councilId) {
+          skipped++;
+          continue;
+        }
+
+        const title = entry.name?.trim() || entry.description?.trim() || null;
+        const decidedAt = parseDateOrNull(entry["decision-date"]);
+
+        const existing = await db
+          .select({ id: planningApplications.id })
+          .from(planningApplications)
+          .where(
+            and(
+              eq(planningApplications.councilId, councilId),
+              eq(planningApplications.reference, reference),
+            ),
+          )
+          .limit(1);
+
+        if (existing.length > 0) {
+          await db
+            .update(planningApplications)
+            .set({
+              title,
+              status: null,
+              decidedAt,
+              sourceUrl: `https://www.planning.data.gov.uk/entity/${entry.entity ?? ""}.json`,
+              sourceId: source.id,
+              updatedAt: new Date(),
+            })
+            .where(eq(planningApplications.id, existing[0].id));
+          updated++;
+        } else {
+          await db.insert(planningApplications).values({
+            councilId,
+            reference,
+            title,
+            addressText: null,
+            applicantRaw: "Unknown applicant",
+            organisationId: null,
+            status: null,
+            decidedAt,
+            sourceUrl: `https://www.planning.data.gov.uk/entity/${entry.entity ?? ""}.json`,
+            sourceId: source.id,
+          });
+          created++;
+        }
+      } catch (err) {
+        errored++;
+        console.error(
+          `  Planning row failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    await updateIngestionRunStatus(run.id, {
+      status: "completed",
+      completedAt: new Date(),
+      recordsCreated: created,
+      recordsUpdated: updated,
+      recordsErrored: errored,
+    });
+
+    console.log(
+      `\nDone! Created: ${created}, Updated: ${updated}, Skipped: ${skipped}, Errored: ${errored}`,
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`Import failed: ${msg}`);
+    await updateIngestionRunStatus(run.id, {
+      status: "failed",
+      completedAt: new Date(),
+      errorMessage: msg,
+    });
+  } finally {
+    await pool.end();
+  }
+}
+
+main().catch((err) => {
+  console.error("Fatal error:", err);
+  process.exit(1);
+});

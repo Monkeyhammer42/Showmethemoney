@@ -3,7 +3,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Card, Badge, EmptyState } from "@/components/shared";
 import { Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ClipboardList, AlertCircle, Check, AlertTriangle, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2, ClipboardList, AlertCircle, Check, AlertTriangle, Pencil, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 import { formatDate, formatRecordTypeLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts, getSourceRoute } from "@/lib/routes";
 
@@ -83,6 +83,31 @@ async function updateReviewStatus(
   }
 }
 
+async function bulkApprove(opts: { sourceType?: string; recordType?: string; limit?: number }): Promise<{ updated: number }> {
+  const res = await fetch(`${baseUrl}/api/admin/records/bulk-approve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(opts),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || "Bulk approve failed");
+  }
+  return res.json();
+}
+
+const SOURCE_TYPES = [
+  { value: "", label: "All sources" },
+  { value: "electoral_commission", label: "Electoral Commission" },
+  { value: "appg_register", label: "APPG Register" },
+  { value: "register_of_interests", label: "Register of Interests" },
+  { value: "companies_house", label: "Companies House" },
+  { value: "parliamentary_record", label: "Parliamentary Record" },
+  { value: "lobbying_register", label: "Lobbying Register" },
+  { value: "manual_entry", label: "Manual Entry" },
+  { value: "other", label: "Other" },
+];
+
 export default function AdminReviewQueue() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
@@ -135,7 +160,7 @@ export default function AdminReviewQueue() {
     },
   });
 
-  const bulkApprove = useMutation({
+  const bulkApprovePage = useMutation({
     mutationFn: async (recordIds: number[]) => {
       for (const id of recordIds) {
         await updateReviewStatus(id, { status: "human_checked" });
@@ -146,12 +171,127 @@ export default function AdminReviewQueue() {
     },
   });
 
+  const [bulkSourceType, setBulkSourceType] = useState("");
+  const [bulkLimit, setBulkLimit] = useState("");
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const bulkApproveAll = useMutation({
+    mutationFn: (opts: { sourceType?: string; limit?: number }) =>
+      bulkApprove({
+        ...(opts.sourceType && { sourceType: opts.sourceType }),
+        ...(opts.limit && opts.limit > 0 && { limit: opts.limit }),
+      }),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "review-queue"] });
+      setBulkConfirmOpen(false);
+      setBulkError(null);
+      alert(`Approved ${result.updated.toLocaleString()} records.`);
+    },
+    onError: (err) => {
+      setBulkError(err instanceof Error ? err.message : String(err));
+    },
+  });
+
   return (
     <AdminLayout>
       <div className="flex items-center gap-2 mb-6">
         <ClipboardList className="w-6 h-6 text-primary" />
         <h2 className="text-2xl font-serif font-bold text-foreground">Review queue</h2>
       </div>
+
+      {data && data.total > 0 && (
+        <Card className="p-4 mb-6 border-emerald-200 bg-emerald-50/50">
+          <div className="flex items-center gap-2 mb-3">
+            <Zap className="w-5 h-5 text-emerald-600" />
+            <h3 className="font-semibold text-foreground">Bulk approve</h3>
+          </div>
+          <p className="text-sm text-muted-foreground mb-3">
+            Approve many records at once. Use filters to approve by source type, or leave empty to approve all.
+            Large batches may take several minutes; if the request times out, use the CLI:{" "}
+            <code className="text-xs bg-slate-100 px-1 rounded">pnpm --filter @workspace/scripts run bulk-approve</code>
+          </p>
+          {bulkError && (
+            <div className="mb-3 p-2 rounded bg-red-50 text-red-800 text-sm">{bulkError}</div>
+          )}
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Source type</label>
+              <select
+                value={bulkSourceType}
+                onChange={(e) => setBulkSourceType(e.target.value)}
+                className="px-3 py-2 border border-border rounded-lg text-sm bg-background min-w-[180px]"
+              >
+                {SOURCE_TYPES.map((o) => (
+                  <option key={o.value || "all"} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Limit (optional)</label>
+              <input
+                type="number"
+                value={bulkLimit}
+                onChange={(e) => setBulkLimit(e.target.value)}
+                placeholder="No limit"
+                min={1}
+                className="px-3 py-2 border border-border rounded-lg text-sm bg-background w-32"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => { setBulkError(null); setBulkConfirmOpen(true); }}
+              disabled={bulkApproveAll.isPending}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {bulkApproveAll.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+              Bulk approve
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {bulkConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/30" onClick={() => !bulkApproveAll.isPending && setBulkConfirmOpen(false)} aria-hidden />
+          <div className="relative bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+            <h3 className="text-lg font-semibold mb-2">Confirm bulk approve</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              This will approve all unreviewed and auto-ingested records
+              {bulkSourceType ? ` from ${SOURCE_TYPES.find((t) => t.value === bulkSourceType)?.label ?? bulkSourceType}` : ""}
+              {bulkLimit && parseInt(bulkLimit, 10) > 0 ? ` (up to ${parseInt(bulkLimit, 10).toLocaleString()})` : ""}.
+              Approved records will appear on the public site. Large batches may take several minutes.
+            </p>
+            {bulkError && (
+              <div className="mb-4 p-2 rounded bg-red-50 text-red-800 text-sm">{bulkError}</div>
+            )}
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setBulkConfirmOpen(false)}
+                disabled={bulkApproveAll.isPending}
+                className="px-4 py-2 rounded-lg border border-border text-sm font-medium hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  bulkApproveAll.mutate({
+                    sourceType: bulkSourceType || undefined,
+                    limit: bulkLimit ? parseInt(bulkLimit, 10) : undefined,
+                  });
+                }}
+                disabled={bulkApproveAll.isPending}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {bulkApproveAll.isPending ? "Approving…" : "Approve"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-8">
         <Card className="p-4">
@@ -240,11 +380,11 @@ export default function AdminReviewQueue() {
             </span>
             <button
               type="button"
-              onClick={() => bulkApprove.mutate(data.records.map((r) => r.id))}
-              disabled={bulkApprove.isPending}
+              onClick={() => bulkApprovePage.mutate(data.records.map((r) => r.id))}
+              disabled={bulkApprovePage.isPending}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
             >
-              {bulkApprove.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+              {bulkApprovePage.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               Approve all on page
             </button>
           </div>

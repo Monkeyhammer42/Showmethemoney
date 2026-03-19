@@ -28,6 +28,25 @@ export function formatPersonSubtitle(party?: string | null, chamber?: string | n
   return parts.length > 0 ? parts.join(" • ") : "No political details available";
 }
 
+/** Build subtitle including local roles when present (e.g. "MP for X • Councillor, Y Council"). */
+export function formatPersonSubtitleWithLocal(
+  party?: string | null,
+  chamber?: string | null,
+  constituency?: string | null,
+  localCouncils?: Array<{ councilName: string; role?: string | null }> | null,
+): string {
+  const national = [party, chamber, constituency].filter(Boolean);
+  const localParts: string[] = [];
+  if (localCouncils?.length) {
+    for (const c of localCouncils) {
+      const role = c.role ? `${c.role.charAt(0).toUpperCase() + c.role.slice(1)}, ` : "";
+      localParts.push(`${role}${c.councilName}`);
+    }
+  }
+  const parts = [...national, ...localParts];
+  return parts.length > 0 ? parts.join(" • ") : "No political details available";
+}
+
 export function formatOrganisationSubtitle(companyNumber?: string | null): string {
   return companyNumber ? `Company No: ${companyNumber}` : "Organisation";
 }

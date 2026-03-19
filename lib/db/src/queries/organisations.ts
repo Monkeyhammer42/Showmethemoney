@@ -2,7 +2,8 @@ import { db } from "../index";
 import { organisations } from "../schema/organisations";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
-import { eq, sql, and, desc } from "drizzle-orm";
+import { eq, sql, and, desc, inArray, count } from "drizzle-orm";
+import { APPROVED_STATUSES } from "./records";
 import { people } from "../schema/people";
 
 export type OrganisationRecord = {
@@ -58,26 +59,42 @@ export async function getOrganisationProfilePageData(
 
   const org = orgRows[0];
 
-  const orgRecords = await db
-    .select({
-      id: records.id,
-      title: records.title,
-      recordType: records.recordType,
-      date: records.date,
-      amount: records.amount,
-      reviewStatus: records.reviewStatus,
-      directness: records.directness,
-      sourceId: sources.id,
-      sourceName: sources.name,
-    })
-    .from(records)
-    .innerJoin(sources, eq(records.sourceId, sources.id))
-    .where(eq(records.organisationId, org.id))
-    .orderBy(sql`${records.date} DESC NULLS LAST`);
+  const ORG_RECORDS_LIMIT = 500;
+  const orgWhere = and(eq(records.organisationId, org.id), inArray(records.reviewStatus, APPROVED_STATUSES));
+  const [statsRow, orgRecords] = await Promise.all([
+    db
+      .select({
+        total: count(),
+        donations: sql<number>`sum(case when ${records.recordType} = 'donation' then 1 else 0 end)`,
+        interests: sql<number>`sum(case when ${records.recordType} = 'interest' then 1 else 0 end)`,
+        travel: sql<number>`sum(case when ${records.recordType} = 'travel' then 1 else 0 end)`,
+      })
+      .from(records)
+      .where(orgWhere),
+    db
+      .select({
+        id: records.id,
+        title: records.title,
+        recordType: records.recordType,
+        date: records.date,
+        amount: records.amount,
+        reviewStatus: records.reviewStatus,
+        directness: records.directness,
+        sourceId: sources.id,
+        sourceName: sources.name,
+      })
+      .from(records)
+      .innerJoin(sources, eq(records.sourceId, sources.id))
+      .where(orgWhere)
+      .orderBy(sql`${records.date} DESC NULLS LAST`)
+      .limit(ORG_RECORDS_LIMIT),
+  ]);
 
-  const totalDonations = orgRecords.filter((r) => r.recordType === "donation").length;
-  const totalInterests = orgRecords.filter((r) => r.recordType === "interest").length;
-  const totalTravel = orgRecords.filter((r) => r.recordType === "travel").length;
+  const s = statsRow[0];
+  const totalDonations = Number(s?.donations ?? 0);
+  const totalInterests = Number(s?.interests ?? 0);
+  const totalTravel = Number(s?.travel ?? 0);
+  const totalRecords = Number(s?.total ?? 0);
 
   // Find which people also have declared interests linked to this organisation
   const interestPeopleRows = await db
@@ -86,7 +103,7 @@ export async function getOrganisationProfilePageData(
     })
     .from(records)
     .innerJoin(people, eq(records.personId, people.id))
-    .where(and(eq(records.organisationId, org.id), eq(records.recordType, "interest")))
+    .where(and(eq(records.organisationId, org.id), eq(records.recordType, "interest"), inArray(records.reviewStatus, APPROVED_STATUSES)))
     .groupBy(people.id);
 
   const interestPersonIds = new Set<number>(interestPeopleRows.map((r) => r.personId));
@@ -108,7 +125,7 @@ export async function getOrganisationProfilePageData(
     })
     .from(records)
     .innerJoin(people, eq(records.personId, people.id))
-    .where(and(eq(records.organisationId, org.id), eq(records.recordType, "donation")))
+    .where(and(eq(records.organisationId, org.id), eq(records.recordType, "donation"), inArray(records.reviewStatus, APPROVED_STATUSES)))
     .groupBy(people.id, people.name, people.slug)
     .orderBy(desc(sql`sum(${records.amount})`))
     .limit(10);
@@ -121,7 +138,7 @@ export async function getOrganisationProfilePageData(
     slug: org.slug,
     orgType: org.orgType,
     summaryStats: {
-      totalRecords: orgRecords.length,
+      totalRecords,
       totalDonations,
       totalInterests,
       totalTravel,
@@ -219,9 +236,8 @@ export async function getOrganisationAbsenceSignals(opts: {
       and(
         eq(records.organisationId, org.id),
         eq(records.recordType, opts.recordType as any),
-        // Only consider rows where a canonical record is actually linked to a person
-        // (defensive for schema evolutions)
         eq(records.personId, people.id),
+        inArray(records.reviewStatus, APPROVED_STATUSES),
       ),
     );
 

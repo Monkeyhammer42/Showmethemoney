@@ -168,6 +168,32 @@ export async function insertDonationDetail(payload: DonationDetailPayload): Prom
   });
 }
 
+export async function upsertDonationDetail(
+  payload: DonationDetailPayload,
+): Promise<void> {
+  const existing = await db
+    .select({ id: donationDetails.id })
+    .from(donationDetails)
+    .where(eq(donationDetails.recordId, payload.recordId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    await db
+      .update(donationDetails)
+      .set({
+        donorName: payload.donorName,
+        donorType: payload.donorType ?? null,
+        amount: payload.amount,
+        receivedDate: payload.receivedDate ?? null,
+        acceptedDate: payload.acceptedDate ?? null,
+      })
+      .where(eq(donationDetails.recordId, payload.recordId));
+    return;
+  }
+
+  await insertDonationDetail(payload);
+}
+
 export async function insertInterestDetail(payload: InterestDetailPayload): Promise<void> {
   await db.insert(interestDetails).values({
     recordId: payload.recordId,
@@ -175,6 +201,30 @@ export async function insertInterestDetail(payload: InterestDetailPayload): Prom
     description: payload.description ?? null,
     registeredDate: payload.registeredDate ?? null,
   });
+}
+
+export async function upsertInterestDetail(payload: InterestDetailPayload): Promise<void> {
+  // There may be at most one interest detail row per recordId in practice.
+  // If multiple exist, we update them all to avoid stale "Unknown date" UI.
+  const existing = await db
+    .select({ id: interestDetails.id })
+    .from(interestDetails)
+    .where(eq(interestDetails.recordId, payload.recordId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    await db
+      .update(interestDetails)
+      .set({
+        interestType: payload.interestType,
+        description: payload.description ?? null,
+        registeredDate: payload.registeredDate ?? null,
+      })
+      .where(eq(interestDetails.recordId, payload.recordId));
+    return;
+  }
+
+  await insertInterestDetail(payload);
 }
 
 export async function insertTravelDetail(payload: TravelDetailPayload): Promise<void> {
@@ -383,6 +433,16 @@ export async function getOrCreateSource(data: {
       .limit(1);
 
     if (existing.length > 0) {
+      // Refresh source metadata for recurring imports so UI "received time" stays current.
+      await db
+        .update(sources)
+        .set({
+          name: data.name,
+          excerpt: data.excerpt ?? null,
+          retrievedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(sources.id, existing[0].id));
       return { id: existing[0].id, isNew: false };
     }
   }

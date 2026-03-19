@@ -2,11 +2,11 @@ import * as React from "react";
 import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
-import { formatPersonSubtitle, formatMoney } from "@/lib/format";
-import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, Users } from "lucide-react";
+import { formatPersonSubtitle, formatPersonSubtitleWithLocal, formatMoney } from "@/lib/format";
+import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, Users, Network } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { getOrganisationRoute, getRecordRoute, getCouncilRoute } from "@/lib/routes";
+import { getOrganisationRoute, getRecordRoute, getCouncilRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
 import { PatternsPanel } from "@/components/PatternsPanel";
@@ -110,8 +110,21 @@ export default function PersonProfile() {
     );
   }
 
-  const subtitle = formatPersonSubtitle(person.party, person.chamber, person.constituency);
-  
+  const hasNationalRole = Boolean(person.chamber || person.constituency);
+  const hasLocalRole = Boolean(
+    (localMemberships?.councils?.length ?? 0) > 0 || (localMemberships?.committees?.length ?? 0) > 0,
+  );
+  const subtitle =
+    localMemberships?.councils?.length
+      ? formatPersonSubtitleWithLocal(
+          person.party,
+          person.chamber,
+          person.constituency,
+          localMemberships.councils,
+        )
+      : formatPersonSubtitle(person.party, person.chamber, person.constituency);
+  const showOneConnectedGraph = hasNationalRole && hasLocalRole;
+
   // Calculate stats to display
   const stats = [
     { label: "Total Records", value: person.summaryStats.totalRecords },
@@ -127,8 +140,36 @@ export default function PersonProfile() {
         subtitle={subtitle}
         stats={stats}
       />
+
+      {showOneConnectedGraph && (
+        <Container className="-mt-4 mb-6">
+          <div className="rounded-2xl border-2 border-primary/25 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent p-5 shadow-sm">
+            <div className="flex items-start gap-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary">
+                <Network className="h-5 w-5" aria-hidden />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-foreground">One connected graph</h2>
+                <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
+                  Councillors and MPs can be the same person. When we&apos;ve linked them, you&apos;ll see national and local roles on the same profile—so influence from Westminster to your council is visible in one place.
+                </p>
+              </div>
+            </div>
+          </div>
+        </Container>
+      )}
       
       <Container className="pb-24">
+        <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a href="#connections" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Connections</a>
+            <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
+            <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
+            <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
+          </div>
+        </div>
+
+        <section id="connections" className="scroll-mt-28">
         {insights && insights.topDonors.length > 0 && (
           <InfluenceTree
             title="Financial links to organisations"
@@ -150,6 +191,14 @@ export default function PersonProfile() {
           />
         )}
 
+        <Link
+          href={getGraphExplorerExploreRoute("person", person.id, person.name, person.slug)}
+          className="inline-flex items-center gap-2 mt-6 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
+        >
+          <Network className="h-4 w-4" />
+          Explore their network
+        </Link>
+
         {localMemberships && (localMemberships.councils?.length > 0 || localMemberships.committees?.length > 0) && (
           <Card className="p-5 mb-10">
             <div className="flex items-center gap-2 mb-4">
@@ -157,7 +206,9 @@ export default function PersonProfile() {
               <h2 className="text-lg font-semibold text-foreground">Local government</h2>
             </div>
             <p className="text-sm text-muted-foreground mb-4">
-              This person is linked to local councils and committees in our data. Same person record as national roles (e.g. MP).
+              {showOneConnectedGraph
+                ? "National and local roles are linked on this profile. Influence from Westminster to your council is visible in one place."
+                : "This person is linked to local councils and committees in our data. Same person record as national roles (e.g. MP)."}
             </p>
             {localMemberships.councils && localMemberships.councils.length > 0 && (
               <div className="mb-4">
@@ -197,7 +248,9 @@ export default function PersonProfile() {
             )}
           </Card>
         )}
+        </section>
 
+        <section id="context" className="scroll-mt-28">
         {insights && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-10">
             <Card className="p-5">
@@ -257,7 +310,9 @@ export default function PersonProfile() {
             </ul>
           </Card>
         )}
+        </section>
 
+        <section id="analysis" className="scroll-mt-28">
         <div className="mb-10 rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/8 via-background to-amber-50/30 dark:to-amber-950/10 p-6 sm:p-8 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
@@ -339,7 +394,9 @@ export default function PersonProfile() {
           recordTypeFilter={recordTypeFilter}
           timeWindowFilter={timeWindowFilter}
         />
+        </section>
 
+        <section id="records" className="scroll-mt-28">
         <div className="flex items-center gap-2 mb-4 mt-12">
           <CalendarClock className="w-6 h-6 text-primary" />
           <h2 className="text-2xl font-serif font-bold text-foreground">Chronological record list</h2>
@@ -358,6 +415,7 @@ export default function PersonProfile() {
           }))}
           note="This timeline is built from structured records derived from public source documents."
         />
+        </section>
       </Container>
     </>
   );

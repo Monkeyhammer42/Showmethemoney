@@ -177,7 +177,7 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
     .select()
     .from(records)
     .innerJoin(sources, eq(records.sourceId, sources.id))
-    .where(eq(records.id, id))
+    .where(and(eq(records.id, id), inArray(records.reviewStatus, APPROVED_STATUSES)))
     .limit(1);
 
   if (rows.length === 0) return null;
@@ -349,6 +349,9 @@ export async function getRecordRawSnippetData(id: number, opts?: { maxChars?: nu
 
 const REVIEW_QUEUE_STATUSES: ReviewStatus[] = ["unreviewed", "auto_ingested"];
 
+/** Statuses that make a record visible on the public site. */
+export const APPROVED_STATUSES: ReviewStatus[] = ["human_checked", "corrected"];
+
 export type ReviewQueueRecord = {
   id: number;
   title: string;
@@ -475,4 +478,53 @@ export async function updateRecordReviewStatus(
     .where(eq(records.id, recordId))
     .returning({ id: records.id });
   return updated.length > 0;
+}
+
+export type BulkApproveOptions = {
+  sourceId?: number;
+  sourceType?: string;
+  recordType?: string;
+  limit?: number;
+};
+
+export type BulkApproveResult = {
+  updated: number;
+};
+
+const BULK_APPROVE_BATCH = 50_000;
+
+/** Bulk approve records (set review_status = human_checked). Filters: sourceId, sourceType, recordType. Optional limit. */
+export async function bulkApproveRecords(opts: BulkApproveOptions = {}): Promise<BulkApproveResult> {
+  const conditions: Parameters<typeof and> = [inArray(records.reviewStatus, REVIEW_QUEUE_STATUSES)];
+  if (opts.sourceId != null) conditions.push(eq(records.sourceId, opts.sourceId));
+  if (opts.recordType) conditions.push(eq(records.recordType, opts.recordType as RecordType));
+  if (opts.sourceType) {
+    const sourceRows = await db.select({ id: sources.id }).from(sources).where(eq(sources.sourceType, opts.sourceType as any));
+    const sourceIds = sourceRows.map((r) => r.id);
+    if (sourceIds.length === 0) return { updated: 0 };
+    conditions.push(inArray(records.sourceId, sourceIds));
+  }
+
+  const where = and(...conditions);
+  const maxTotal = opts.limit != null && opts.limit > 0 ? opts.limit : undefined;
+  let totalUpdated = 0;
+
+  while (true) {
+    const batchSize = maxTotal != null ? Math.min(BULK_APPROVE_BATCH, maxTotal - totalUpdated) : BULK_APPROVE_BATCH;
+    if (batchSize <= 0) break;
+
+    const rows = await db.select({ id: records.id }).from(records).where(where).limit(batchSize);
+    if (rows.length === 0) break;
+
+    const ids = rows.map((r) => r.id);
+    const result = await db
+      .update(records)
+      .set({ reviewStatus: "human_checked", updatedAt: new Date() })
+      .where(inArray(records.id, ids))
+      .returning({ id: records.id });
+    totalUpdated += result.length;
+    if (result.length < batchSize) break;
+  }
+
+  return { updated: totalUpdated };
 }

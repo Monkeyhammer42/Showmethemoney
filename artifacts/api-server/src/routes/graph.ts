@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getGraphPath, getSharedIntermediaries } from "@workspace/db/queries";
+import { getGraphPath, getSharedIntermediaries, getEgoGraph } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -17,6 +17,36 @@ function parseEntityRef(ref: unknown): { entityType: "person" | "organisation" |
   if (t === "appg") return { entityType: "appg", entityId: id };
   return null;
 }
+
+router.get("/graph/ego", async (req, res) => {
+  try {
+    const parsed = parseEntityRef(req.query.entity);
+    if (!parsed) {
+      res.status(400).json({ error: "entity must be provided as e.g. person:1" });
+      return;
+    }
+    const depth = (() => {
+      const v = Array.isArray(req.query.depth) ? req.query.depth[0] : req.query.depth;
+      const n = v == null ? NaN : parseInt(String(v), 10);
+      return Number.isFinite(n) ? Math.max(1, Math.min(3, n)) : 2;
+    })();
+    const limit = (() => {
+      const v = Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit;
+      const n = v == null ? NaN : parseInt(String(v), 10);
+      return Number.isFinite(n) ? Math.max(20, Math.min(200, n)) : 80;
+    })();
+    const result = await getEgoGraph({
+      entityType: parsed.entityType,
+      entityId: parsed.entityId,
+      depth,
+      limit,
+    });
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
 
 router.get("/graph/path", async (req, res) => {
   try {

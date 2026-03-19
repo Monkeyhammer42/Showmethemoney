@@ -3,6 +3,7 @@ import { appgs } from "../schema/appgs";
 import { records } from "../schema/records";
 import { organisations } from "../schema/organisations";
 import { eq, sql, and, desc, inArray, isNotNull } from "drizzle-orm";
+import { APPROVED_STATUSES } from "./records";
 
 export type AppgProfile = {
   id: number;
@@ -53,6 +54,7 @@ export async function getAppgAssociatedOrganisations(slug: string): Promise<{
         eq(records.appgId, appg.id),
         inArray(records.recordType, ["appg_officer", "appg_support"]),
         isNotNull(records.personId),
+        inArray(records.reviewStatus, APPROVED_STATUSES),
       ),
     )
     .groupBy(records.personId);
@@ -106,6 +108,7 @@ export async function getAppgAssociatedOrganisations(slug: string): Promise<{
         inArray(records.personId, personIds),
         inArray(records.recordType, ["donation", "interest"]),
         isNotNull(records.organisationId),
+        inArray(records.reviewStatus, APPROVED_STATUSES),
       ),
     )
     .groupBy(organisations.id, organisations.name, organisations.slug)

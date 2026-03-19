@@ -16,8 +16,8 @@ import {
   createIngestionRunItem,
 } from "@workspace/db/queries";
 
-const APPG_URL =
-  "https://www.parliament.uk/mps-lords-and-offices/standards-and-financial-interests/parliamentary-commissioner-for-standards/registers-of-interests/register-of-all-party-parliamentary-groups/";
+const INTERESTS_API_BASE = "https://interests-api.parliament.uk/api/v1";
+const INTERESTS_ENDPOINT = `${INTERESTS_API_BASE}/Interests`;
 
 type AppgEntry = {
   appgName: string;
@@ -25,108 +25,165 @@ type AppgEntry = {
   category?: string;
   officers: Array<{ name: string; role: string }>;
   support: Array<{ provider: string; supportType: string; value?: string }>;
+  date?: Date | null;
 };
 
-function stripHtml(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .trim();
+type ApiField = {
+  value?: unknown;
+  values?: ApiField[][] | null;
+};
+
+type ApiInterest = {
+  summary?: string | null;
+  category?: { name?: string | null } | null;
+  member?: {
+    nameDisplayAs?: string | null;
+    nameListAs?: string | null;
+  } | null;
+  registrationDate?: string | null;
+  fields?: ApiField[] | null;
+};
+
+type InterestsSearchResponse = {
+  items?: ApiInterest[];
+};
+
+function flattenFieldText(fields: ApiField[] | null | undefined): string[] {
+  if (!fields || fields.length === 0) return [];
+  const out: string[] = [];
+
+  const walk = (field: ApiField): void => {
+    if (typeof field.value === "string" && field.value.trim()) {
+      out.push(field.value.trim());
+    }
+    if (field.values) {
+      for (const group of field.values) {
+        for (const child of group) walk(child);
+      }
+    }
+  };
+
+  for (const field of fields) walk(field);
+  return out;
 }
 
-function parseAppgHtml(html: string): AppgEntry[] {
-  const entries: AppgEntry[] = [];
+async function fetchAllInterests(): Promise<ApiInterest[]> {
+  const all: ApiInterest[] = [];
+  const take = 20; // API max
+  let skip = 0;
 
-  const appgBlocks = html.split(/<h[23][^>]*>/i);
+  while (true) {
+    const url = new URL(INTERESTS_ENDPOINT);
+    url.searchParams.set("Skip", String(skip));
+    url.searchParams.set("Take", String(take));
+    url.searchParams.set("SortOrder", "PublishingDateDescending");
+    url.searchParams.set("ExpandChildInterests", "true");
 
-  for (const block of appgBlocks) {
-    const nameMatch = block.match(/^([^<]+)/);
-    if (!nameMatch) continue;
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
+      },
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Interests API returned ${response.status}: ${response.statusText}`,
+      );
+    }
 
-    const rawName = stripHtml(nameMatch[1]).trim();
+    const payload = (await response.json()) as InterestsSearchResponse;
+    const items = payload.items ?? [];
+    all.push(...items);
+    if (items.length < take) break;
+    skip += items.length;
+  }
 
-    if (
-      rawName.length < 5 ||
-      rawName.length > 200 ||
-      /^\d/.test(rawName) ||
-      /^(register|contents|house|published|introduction|category|all-party|guidance)/i.test(rawName)
-    ) {
+  return all;
+}
+
+function parseAppgEntriesFromInterests(interests: ApiInterest[]): AppgEntry[] {
+  const byName = new Map<string, AppgEntry>();
+  const appgNameRegex =
+    /\b(?:all-party parliamentary group|APPG)(?:\s+on)?\s+([A-Za-z0-9&,'()\/\- ]{3,120})/i;
+
+  for (const interest of interests) {
+    const memberName =
+      interest.member?.nameDisplayAs?.trim() ||
+      interest.member?.nameListAs?.trim() ||
+      "";
+    const category = interest.category?.name?.trim() || undefined;
+    const fullTextParts = [
+      interest.summary?.trim() || "",
+      ...flattenFieldText(interest.fields),
+    ].filter(Boolean);
+    const text = fullTextParts.join(" | ");
+
+    const appgMatch = text.match(appgNameRegex);
+    if (!appgMatch) {
       continue;
     }
 
-    const entry: AppgEntry = {
-      appgName: rawName,
+    const appgName = appgMatch[1]
+      .replace(/[.;:|].*$/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!appgName) continue;
+
+    const registrationDate =
+      interest.registrationDate && typeof interest.registrationDate === "string"
+        ? new Date(interest.registrationDate)
+        : null;
+    const validRegistrationDate =
+      registrationDate && !Number.isNaN(registrationDate.getTime())
+        ? registrationDate
+        : null;
+
+    const existing = byName.get(appgName) ?? {
+      appgName,
+      purpose: text.substring(0, 500),
+      category,
       officers: [],
       support: [],
+      date: validRegistrationDate,
     };
 
-    const purposeMatch = block.match(
-      /(?:purpose|object(?:ive)?s?)\s*[:.]?\s*(?:<[^>]*>)*\s*([^<]+)/i,
-    );
-    if (purposeMatch) {
-      entry.purpose = stripHtml(purposeMatch[1]).substring(0, 500);
-    }
+    const lower = text.toLowerCase();
+    let role = "";
+    if (lower.includes("vice-chair")) role = "Vice-Chair";
+    else if (lower.includes("co-chair") || lower.includes("chair")) role = "Chair";
+    else if (lower.includes("secretary")) role = "Secretary";
+    else if (lower.includes("treasurer")) role = "Treasurer";
+    else if (lower.includes("officer")) role = "Officer";
 
-    const categoryMatch = block.match(
-      /(?:category|subject)\s*[:.]?\s*(?:<[^>]*>)*\s*([^<]+)/i,
-    );
-    if (categoryMatch) {
-      entry.category = stripHtml(categoryMatch[1]).substring(0, 100);
-    }
-
-    const officerPatterns = [
-      /(?:chair(?:man|person|woman)?|co-chair)\s*[:.]?\s*(?:<[^>]*>)*\s*([^<\n]+)/gi,
-      /(?:vice[- ]chair)\s*[:.]?\s*(?:<[^>]*>)*\s*([^<\n]+)/gi,
-      /(?:officer|secretary|treasurer)\s*[:.]?\s*(?:<[^>]*>)*\s*([^<\n]+)/gi,
-    ];
-    const roleLabels = ["Chair", "Vice-Chair", "Officer"];
-
-    for (let p = 0; p < officerPatterns.length; p++) {
-      let match;
-      while ((match = officerPatterns[p].exec(block)) !== null) {
-        const name = stripHtml(match[1]).trim();
-        if (name.length > 3 && name.length < 100 && /^[A-Z]/.test(name)) {
-          entry.officers.push({ name, role: roleLabels[p] });
-        }
-      }
-    }
-
-    const supportMatch = block.match(
-      /(?:financial|material|monetary)\s+(?:benefit|support|assistance)[^<]*(?:<[^>]*>)*([^]*?)(?=<h[23]|$)/i,
-    );
-    if (supportMatch) {
-      const supportText = supportMatch[1];
-      const items = supportText
-        .split(/<li[^>]*>|<p[^>]*>|<br\s*\/?>/i)
-        .map((s) => stripHtml(s))
-        .filter((s) => s.length > 5);
-
-      for (const item of items) {
-        const valueMatch = item.match(/£[\d,]+(?:\.\d{2})?/);
-        entry.support.push({
-          provider: item.substring(0, 200),
-          supportType: "Financial",
-          value: valueMatch ? valueMatch[0].replace(/[£,]/g, "") : undefined,
-        });
-      }
+    if (role && memberName) {
+      existing.officers.push({
+        name: memberName.substring(0, 100),
+        role,
+      });
     }
 
     if (
-      entry.officers.length > 0 ||
-      entry.support.length > 0 ||
-      entry.purpose
+      /support|sponsored|secretariat|donation|provided by|funded by/i.test(text)
     ) {
-      entries.push(entry);
+      existing.support.push({
+        provider: text.substring(0, 200),
+        supportType: "Declared support",
+      });
     }
+
+    // Prefer the latest registration date among any matched interests.
+    if (validRegistrationDate) {
+      if (!existing.date || validRegistrationDate > existing.date) {
+        existing.date = validRegistrationDate;
+      }
+    }
+
+    byName.set(appgName, existing);
   }
 
-  return entries;
+  return [...byName.values()].filter(
+    (entry) => entry.officers.length > 0 || entry.support.length > 0 || !!entry.purpose,
+  );
 }
 
 async function main() {
@@ -140,26 +197,13 @@ async function main() {
   });
 
   try {
-    console.log(`Fetching: ${APPG_URL}`);
-    const response = await fetch(APPG_URL, {
-      headers: {
-        "User-Agent":
-          "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
-      },
-    });
+    console.log(`Fetching: ${INTERESTS_ENDPOINT}`);
+    const interests = await fetchAllInterests();
+    console.log(`Fetched ${interests.length} interests from API`);
 
-    if (!response.ok) {
-      throw new Error(
-        `Parliament.uk returned ${response.status}: ${response.statusText}`,
-      );
-    }
-
-    const html = await response.text();
-    console.log(`Fetched ${(html.length / 1024).toFixed(0)}KB of HTML`);
-
-    const appgEntries = parseAppgHtml(html);
+    const appgEntries = parseAppgEntriesFromInterests(interests);
     console.log(
-      `Parsed ${appgEntries.length} APPG entries from register`,
+      `Parsed ${appgEntries.length} APPG-linked entries from Register of Interests API`,
     );
 
     if (appgEntries.length === 0) {
@@ -178,8 +222,8 @@ async function main() {
     const source = await getOrCreateSource({
       name: "Register of All-Party Parliamentary Groups",
       sourceType: "appg_register",
-      url: APPG_URL,
-      excerpt: `Parsed ${appgEntries.length} APPG entries from the register.`,
+      url: INTERESTS_ENDPOINT,
+      excerpt: `Parsed ${appgEntries.length} APPG-linked entries from the Register of Interests API.`,
     });
 
     let totalRawIndex = 0;
@@ -220,6 +264,7 @@ async function main() {
               reviewStatus: "auto_ingested",
               directness: "direct",
               confidenceBand: "medium",
+              date: appgEntry.date ?? undefined,
               sourceId: source.id,
               rawSourceRowId: rawRowIds[0],
               personId: person.id,
@@ -230,6 +275,7 @@ async function main() {
               await insertAppgOfficerDetail({
                 recordId: record.id,
                 role: officer.role,
+                appointedDate: appgEntry.date ?? undefined,
               });
             }
 
@@ -283,6 +329,7 @@ async function main() {
               reviewStatus: "auto_ingested",
               directness: "direct",
               confidenceBand: "medium",
+              date: appgEntry.date ?? undefined,
               sourceId: source.id,
               rawSourceRowId: rawRowIds[0],
               appgId: appg.id,

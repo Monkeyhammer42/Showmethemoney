@@ -4,7 +4,7 @@ import {
   findOrCreateOrganisation,
   fetchAndStoreRaw,
   upsertCanonicalRecord,
-  insertInterestDetail,
+  upsertInterestDetail,
   linkEntity,
   pool,
 } from "../pipeline.js";
@@ -14,115 +14,119 @@ import {
   createIngestionRunItem,
 } from "@workspace/db/queries";
 
-const RMFI_URL =
-  "https://www.parliament.uk/mps-lords-and-offices/standards-and-financial-interests/parliamentary-commissioner-for-standards/registers-of-interests/register-of-members-financial-interests/";
+const INTERESTS_API_BASE = "https://interests-api.parliament.uk/api/v1";
+const INTERESTS_ENDPOINT = `${INTERESTS_API_BASE}/Interests`;
 
 type InterestEntry = {
   mpName: string;
   category: string;
   description: string;
+  registeredDate?: Date | null;
 };
 
-function stripHtml(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .trim();
+type ApiField = {
+  name?: string | null;
+  value?: unknown;
+  values?: ApiField[][] | null;
+};
+
+type ApiInterest = {
+  summary?: string | null;
+  category?: { name?: string | null } | null;
+  member?: {
+    nameDisplayAs?: string | null;
+    nameListAs?: string | null;
+  } | null;
+  registrationDate?: string | null;
+  fields?: ApiField[] | null;
+};
+
+type InterestsSearchResponse = {
+  items?: ApiInterest[];
+  totalResults?: number;
+};
+
+function flattenFieldText(fields: ApiField[] | null | undefined): string[] {
+  if (!fields || fields.length === 0) return [];
+  const out: string[] = [];
+
+  const walk = (field: ApiField): void => {
+    if (typeof field.value === "string" && field.value.trim()) {
+      out.push(field.value.trim());
+    }
+    if (field.values) {
+      for (const group of field.values) {
+        for (const child of group) walk(child);
+      }
+    }
+  };
+
+  for (const field of fields) walk(field);
+  return out;
 }
 
-function parseRMFIHtml(html: string): InterestEntry[] {
-  const entries: InterestEntry[] = [];
+function toInterestEntry(interest: ApiInterest): InterestEntry | null {
+  const mpName =
+    interest.member?.nameDisplayAs?.trim() ||
+    interest.member?.nameListAs?.trim() ||
+    "";
+  const category = interest.category?.name?.trim() || "General";
+  const summary = interest.summary?.trim() || "";
+  const fieldText = flattenFieldText(interest.fields).join(" | ");
+  const description = [summary, fieldText].filter(Boolean).join(" | ").trim();
 
-  const mpSections = html.split(/<h[23][^>]*>/i);
+  if (!mpName || !description) return null;
 
-  let currentMp = "";
+  const registeredDate =
+    interest.registrationDate && typeof interest.registrationDate === "string"
+      ? new Date(interest.registrationDate)
+      : null;
 
-  for (const section of mpSections) {
-    const nameMatch = section.match(/^([^<]+)</);
-    if (!nameMatch) continue;
+  return {
+    mpName: mpName.substring(0, 100),
+    category: category.substring(0, 100),
+    description: description.substring(0, 1000),
+    registeredDate: registeredDate && !Number.isNaN(registeredDate.getTime()) ? registeredDate : null,
+  };
+}
 
-    const candidateName = stripHtml(nameMatch[1]).trim();
-    if (
-      candidateName.length < 3 ||
-      candidateName.length > 100 ||
-      /^\d/.test(candidateName) ||
-      /^(category|register|contents|house|published|introduction)/i.test(
-        candidateName,
-      )
-    ) {
-      continue;
+async function fetchAllInterests(): Promise<ApiInterest[]> {
+  const all: ApiInterest[] = [];
+  const take = 20; // API max
+  let skip = 0;
+
+  while (true) {
+    const url = new URL(INTERESTS_ENDPOINT);
+    url.searchParams.set("Skip", String(skip));
+    url.searchParams.set("Take", String(take));
+    url.searchParams.set("SortOrder", "PublishingDateDescending");
+    url.searchParams.set("ExpandChildInterests", "true");
+
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Interests API returned ${response.status}: ${response.statusText}`,
+      );
     }
 
-    if (/^[A-Z]/.test(candidateName) && candidateName.includes(",")) {
-      const parts = candidateName.split(",").map((p) => p.trim());
-      currentMp = parts.length >= 2 ? `${parts[1]} ${parts[0]}` : candidateName;
-    } else if (/^[A-Z]/.test(candidateName)) {
-      currentMp = candidateName;
-    } else {
-      continue;
+    const payload = (await response.json()) as InterestsSearchResponse;
+    const items = payload.items ?? [];
+    all.push(...items);
+
+    if (items.length < take) {
+      break;
     }
 
-    const categoryBlocks = section.split(
-      /(?:<strong>|<b>)\s*\d+\.\s*([^<]+)(?:<\/strong>|<\/b>)/i,
-    );
-
-    let currentCategory = "General";
-    for (let i = 0; i < categoryBlocks.length; i++) {
-      const block = categoryBlocks[i];
-
-      if (i % 2 === 1) {
-        currentCategory = stripHtml(block).trim();
-        continue;
-      }
-
-      const items = block
-        .split(/<li[^>]*>/i)
-        .map((item) => stripHtml(item))
-        .filter((item) => item.length > 10);
-
-      for (const item of items) {
-        if (
-          /^(category|register|contents|nil|nothing)/i.test(item) ||
-          item.length > 2000
-        )
-          continue;
-
-        entries.push({
-          mpName: currentMp,
-          category: currentCategory,
-          description: item.substring(0, 1000),
-        });
-      }
-    }
-
-    if (entries.filter((e) => e.mpName === currentMp).length === 0) {
-      const plainItems = section
-        .split(/<p[^>]*>/i)
-        .map((p) => stripHtml(p))
-        .filter(
-          (p) =>
-            p.length > 20 &&
-            !/^(category|register|nil|nothing)/i.test(p) &&
-            p !== currentMp,
-        );
-
-      for (const item of plainItems) {
-        entries.push({
-          mpName: currentMp,
-          category: "General",
-          description: item.substring(0, 1000),
-        });
-      }
-    }
+    skip += items.length;
   }
 
-  return entries;
+  return all;
 }
 
 async function main() {
@@ -136,29 +140,15 @@ async function main() {
   });
 
   try {
-    console.log(`Fetching: ${RMFI_URL}`);
-    const response = await fetch(RMFI_URL, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (compatible; UK-Political-Influence-Tracker/1.0; civic transparency research)",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-GB,en;q=0.5",
-      },
-    });
+    console.log(`Fetching: ${INTERESTS_ENDPOINT}`);
+    const interests = await fetchAllInterests();
+    console.log(`Fetched ${interests.length} interests from API`);
 
-    if (!response.ok) {
-      throw new Error(
-        `Parliament.uk returned ${response.status}: ${response.statusText}`,
-      );
-    }
-
-    const html = await response.text();
-    console.log(`Fetched ${(html.length / 1024).toFixed(0)}KB of HTML`);
-
-    const entries = parseRMFIHtml(html);
+    const entries = interests
+      .map((interest) => toInterestEntry(interest))
+      .filter((entry): entry is InterestEntry => entry !== null);
     console.log(
-      `Parsed ${entries.length} interest entries from RMFI page`,
+      `Parsed ${entries.length} interest entries from Register of Interests API`,
     );
 
     if (entries.length === 0) {
@@ -177,8 +167,8 @@ async function main() {
     const source = await getOrCreateSource({
       name: "Register of Members' Financial Interests",
       sourceType: "register_of_interests",
-      url: RMFI_URL,
-      excerpt: `Parsed ${entries.length} interest declarations from the RMFI.`,
+      url: INTERESTS_ENDPOINT,
+      excerpt: `Parsed ${entries.length} interest declarations from the Register of Interests API.`,
     });
 
     const rawRows = entries.map((entry, i) => ({
@@ -207,18 +197,18 @@ async function main() {
           reviewStatus: "auto_ingested",
           directness: "direct",
           confidenceBand: "medium",
+          date: entry.registeredDate ?? undefined,
           sourceId: source.id,
           rawSourceRowId: rawRowIds[i],
           personId: person.id,
         });
 
-        if (record.isNew) {
-          await insertInterestDetail({
-            recordId: record.id,
-            interestType: entry.category,
-            description: entry.description,
-          });
-        }
+        await upsertInterestDetail({
+          recordId: record.id,
+          interestType: entry.category,
+          description: entry.description,
+          registeredDate: entry.registeredDate ?? undefined,
+        });
 
         await linkEntity(record.id, { type: "person", id: person.id });
 

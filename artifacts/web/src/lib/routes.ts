@@ -54,3 +54,13 @@ export function getCouncilPlanningRoute(slug: string): string {
 export function getLocalPlanningDetailRoute(id: number | string): string {
   return `/local/planning/${id}`;
 }
+
+/** Deep link to Graph Explorer with entity pre-selected for "Explore network" mode. */
+export function getGraphExplorerExploreRoute(entityType: string, id: number, label: string, slug: string): string {
+  const params = new URLSearchParams({
+    explore: `${entityType}:${id}`,
+    label,
+    slug,
+  });
+  return `/graph-explorer?${params.toString()}`;
+}

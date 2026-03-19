@@ -36,7 +36,7 @@ export default function Search() {
   }
 
   return (
-    <Container className="py-12">
+    <Container className="py-12 min-w-0">
       <PageIntro 
         title="Search Results" 
         description={query ? `Showing results for "${query}"` : "Enter a search term to find people, organisations, APPGs, and councils."} 

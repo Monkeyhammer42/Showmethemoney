@@ -1,6 +1,7 @@
 import { db } from "../index";
 import { records } from "../schema/records";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, and, inArray } from "drizzle-orm";
+import { APPROVED_STATUSES } from "./records";
 import { getSharedIntermediaries } from "./graph";
 
 type EntityType = "person" | "organisation" | "appg";
@@ -50,6 +51,7 @@ export async function getCompareEntities(opts: {
   const leftWhere = getEntityFilter(opts.leftType, opts.leftId);
   const rightWhere = getEntityFilter(opts.rightType, opts.rightId);
 
+  const approvedFilter = inArray(records.reviewStatus, APPROVED_STATUSES);
   const [leftRow, rightRow] = await Promise.all([
     db
       .select({
@@ -59,7 +61,7 @@ export async function getCompareEntities(opts: {
         travel: sql<number>`sum(case when ${records.recordType} = 'travel' then 1 else 0 end)`.as("travel"),
       })
       .from(records)
-      .where(leftWhere)
+      .where(and(leftWhere, approvedFilter))
       .limit(1),
     db
       .select({
@@ -69,7 +71,7 @@ export async function getCompareEntities(opts: {
         travel: sql<number>`sum(case when ${records.recordType} = 'travel' then 1 else 0 end)`.as("travel"),
       })
       .from(records)
-      .where(rightWhere)
+      .where(and(rightWhere, approvedFilter))
       .limit(1),
   ]);
 

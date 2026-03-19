@@ -95,7 +95,7 @@ export default function LocalCouncilProfile() {
   const { council, wards, members, committees, planningTeaser } = data;
 
   return (
-    <Container className="py-12 pb-24">
+    <Container className="py-12 pb-24 min-w-0">
       <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6 mb-10">
         <div className="flex items-start gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">

@@ -4,7 +4,8 @@ import { records } from "../schema/records";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
-import { eq } from "drizzle-orm";
+import { eq, and, inArray, sql, count } from "drizzle-orm";
+import { APPROVED_STATUSES } from "./records";
 
 export type LinkedEntity = {
   id: number;
@@ -40,6 +41,7 @@ export type SourcePageData = {
   excerpt: string | null;
   reviewStatus: string;
   linkedRecords: RecordSummaryForSource[];
+  linkedRecordsTotal: number;
   linkedEntities: LinkedEntity[];
 };
 
@@ -48,7 +50,11 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
   if (sourceRows.length === 0) return null;
   const source = sourceRows[0];
 
-  const linkedRecords = await db
+  const SOURCE_RECORDS_LIMIT = 100;
+  const sourceWhere = and(eq(records.sourceId, source.id), inArray(records.reviewStatus, APPROVED_STATUSES));
+  const [totalResult, linkedRecords] = await Promise.all([
+    db.select({ count: count() }).from(records).where(sourceWhere),
+    db
     .select({
       id: records.id,
       title: records.title,
@@ -62,7 +68,11 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
       appgId: records.appgId,
     })
     .from(records)
-    .where(eq(records.sourceId, source.id));
+    .where(sourceWhere)
+    .orderBy(sql`${records.date} DESC NULLS LAST`)
+    .limit(SOURCE_RECORDS_LIMIT),
+  ]);
+  const linkedRecordsTotal = totalResult[0]?.count ?? 0;
 
   const entitySet = new Map<string, LinkedEntity>();
   for (const r of linkedRecords) {
@@ -125,6 +135,7 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
     excerpt: source.excerpt,
     reviewStatus: source.reviewStatus,
     linkedRecords: formattedRecords,
+    linkedRecordsTotal,
     linkedEntities: Array.from(entitySet.values()),
   };
 }
