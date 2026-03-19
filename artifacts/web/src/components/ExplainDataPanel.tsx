@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Card, SectionHeading, SourceLink } from "@/components/shared";
+import { Card, SectionHeading, SourceLink, Badge } from "@/components/shared";
 
 type ExplainDataPanelProps = {
   sources: Array<{
@@ -8,9 +8,25 @@ type ExplainDataPanelProps = {
     url?: string | null;
   }>;
   note?: string;
+  confidenceDecay?: {
+    label: string;
+    level: "Low" | "Medium" | "High";
+    description?: string;
+  };
+  provenance?: {
+    recordId?: number;
+    sourceId?: number;
+    rawSourceRowId?: number | null;
+    rawCreatedAt?: string | null;
+    recordDate?: string | null;
+  };
+  extractionVsSource?: {
+    extractedSummary: string;
+    rawSnippet: string | null;
+  };
 };
 
-export default function ExplainDataPanel({ sources, note }: ExplainDataPanelProps) {
+export default function ExplainDataPanel({ sources, note, confidenceDecay, provenance, extractionVsSource }: ExplainDataPanelProps) {
   if (!sources || sources.length === 0) {
     return null;
   }
@@ -26,10 +42,58 @@ export default function ExplainDataPanel({ sources, note }: ExplainDataPanelProp
         This page is built from public records and documents. Each link below
         points to a source entry you can inspect yourself.
       </p>
+      {confidenceDecay && (
+        <div className="mb-4 flex flex-wrap gap-2 items-center">
+          <Badge
+            variant={confidenceDecay.level === "High" ? "danger" : confidenceDecay.level === "Medium" ? "warning" : "neutral"}
+          >
+            {confidenceDecay.label}
+          </Badge>
+        </div>
+      )}
       {note && (
         <p className="text-xs text-muted-foreground mb-4 italic">
           {note}
         </p>
+      )}
+
+      {(provenance || extractionVsSource?.rawSnippet) && (
+        <div className="mt-4 space-y-4">
+          {provenance && (
+            <div>
+              <div className="text-sm font-semibold text-foreground">Provenance chain</div>
+              <div className="mt-2 text-xs text-muted-foreground space-y-1">
+                <div>1) Source document (linked record source)</div>
+                <div>
+                  2) Raw filing row: {provenance.rawSourceRowId != null ? `#${provenance.rawSourceRowId}` : "not available"}{" "}
+                  {provenance.rawCreatedAt ? `(${provenance.rawCreatedAt})` : ""}
+                </div>
+                <div>
+                  3) Extracted canonical record: {provenance.recordId != null ? `#${provenance.recordId}` : "record"}{" "}
+                  {provenance.recordDate ? `(${provenance.recordDate})` : ""}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {extractionVsSource && (
+            <div>
+              <div className="text-sm font-semibold text-foreground">Extraction vs source (v1)</div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                Extracted fields: <span className="font-medium">{extractionVsSource.extractedSummary}</span>
+              </div>
+              <div className="mt-3">
+                {extractionVsSource.rawSnippet ? (
+                  <pre className="bg-slate-900 text-white text-xs leading-relaxed p-4 rounded-lg overflow-auto max-h-64 whitespace-pre-wrap">
+                    {extractionVsSource.rawSnippet}
+                  </pre>
+                ) : (
+                  <div className="text-sm text-muted-foreground italic">No raw snippet stored for this record.</div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       )}
       <div className="space-y-2">
         {uniqueSources.map((source) => (

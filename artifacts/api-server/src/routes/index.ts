@@ -9,6 +9,12 @@ import organisationsRouter from "./organisations";
 import adminIngestRouter from "./admin-ingest";
 import adminRecordsRouter from "./admin-records";
 import patternsRouter from "./patterns";
+import analyticsRouter from "./analytics";
+import appgsRouter from "./appgs";
+import graphRouter from "./graph";
+import compareRouter from "./compare";
+import operationalRouter from "./operational";
+import localRouter from "./local";
 
 const router: IRouter = Router();
 
@@ -21,6 +27,12 @@ router.use(peopleRouter);
 router.use(organisationsRouter);
 router.use(adminIngestRouter);
 router.use(patternsRouter);
+router.use(analyticsRouter);
+router.use(appgsRouter);
+router.use(graphRouter);
+router.use(compareRouter);
+router.use(operationalRouter);
+router.use(localRouter);
 router.use(adminRecordsRouter);
 
 export default router;

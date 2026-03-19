@@ -186,6 +186,16 @@ type TimelineRecord = {
   sourceName: string;
 };
 
+function getEvidenceBandForRecord(record: TimelineRecord): "High" | "Medium" | "Low" {
+  const rs = record.reviewStatus.toLowerCase();
+  if (record.directness !== "direct") return "Low";
+  if (rs === "human_checked" || rs === "corrected") return "High";
+  if (rs === "auto_ingested") return "Medium";
+  if (rs === "unreviewed") return "Medium";
+  if (rs === "disputed") return "Low";
+  return "Low";
+}
+
 export function TimelineList({ records }: { records: TimelineRecord[] }) {
   if (!records || records.length === 0) {
     return <EmptyState title="No records found" description="There are no public records associated with this profile yet." />;
@@ -216,6 +226,18 @@ export function TimelineList({ records }: { records: TimelineRecord[] }) {
               {record.directness === 'inferred' && (
                 <Badge variant="warning">Inferred Link</Badge>
               )}
+              {(() => {
+                const band = getEvidenceBandForRecord(record);
+                const variant = band === "High" ? "success" : band === "Medium" ? "warning" : "neutral";
+                return (
+                  <Badge
+                    variant={variant as any}
+                    title="Evidence density estimate (computed from directness + review status). Not a legal finding."
+                  >
+                    Evidence: {band}
+                  </Badge>
+                );
+              })()}
             </div>
           </div>
           

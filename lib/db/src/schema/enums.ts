@@ -31,6 +31,10 @@ export const recordTypeEnum = pgEnum("record_type", [
   "travel",
   "appg_officer",
   "appg_support",
+  "local_register_entry",
+  "planning_application",
+  "committee_membership",
+  "ch_officer_snapshot",
 ]);
 
 export const directnessEnum = pgEnum("directness", ["direct", "inferred"]);
@@ -61,8 +65,17 @@ export const relationTypeEnum = pgEnum("relation_type", [
   "received_donation_from",
   "has_interest_in",
   "officer_of",
+  "director_of",
+  "psc_of",
   "supports_appg",
   "sponsored_travel_for",
   "lobbied_by",
   "associated_with",
+]);
+
+/** person_link_suggestions.review_status */
+export const personLinkReviewStatusEnum = pgEnum("person_link_review_status", [
+  "unreviewed",
+  "accepted",
+  "rejected",
 ]);

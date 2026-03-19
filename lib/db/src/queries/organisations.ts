@@ -38,6 +38,8 @@ export type OrganisationProfile = {
       totalAmount: string;
       hasInterest?: boolean;
       relationLabel?: string;
+      volatilityLabel?: string; // v1: single vs recurring (time-distribution)
+      evidenceBand?: "High" | "Medium" | "Low"; // v1: confidence heatmap label
     }>;
   };
   records: OrganisationRecord[];
@@ -96,6 +98,13 @@ export async function getOrganisationProfilePageData(
       personSlug: people.slug,
       donationCount: sql<number>`count(${records.id})`.as("donationCount"),
       totalAmount: sql<string>`coalesce(sum(${records.amount}), 0)::text`.as("totalAmount"),
+      distinctYearCount: sql<number>`count(distinct extract(year from ${records.date}))`.as("distinctYearCount"),
+      evidenceHighCount: sql<number>`sum(case when ${records.confidenceBand} = 'high' and ${records.directness} = 'direct' then 1 else 0 end)`.as(
+        "evidenceHighCount",
+      ),
+      evidenceMediumCount: sql<number>`sum(case when (${records.confidenceBand} = 'medium' and ${records.directness} = 'direct') or (${records.confidenceBand} = 'high' and ${records.directness} = 'inferred') then 1 else 0 end)`.as(
+        "evidenceMediumCount",
+      ),
     })
     .from(records)
     .innerJoin(people, eq(records.personId, people.id))
@@ -124,6 +133,17 @@ export async function getOrganisationProfilePageData(
         const relationLabel = hasInterest
           ? "Donations and declared interests"
           : "Donations";
+        const distinctYearCount = Number((r as any).distinctYearCount || 0);
+        const volatilityLabel = distinctYearCount >= 2 ? "Recurring" : "Single instance";
+        const evidenceHighCount = Number((r as any).evidenceHighCount || 0);
+        const evidenceMediumCount = Number((r as any).evidenceMediumCount || 0);
+        const evidenceLowCount = Math.max(0, r.donationCount - evidenceHighCount - evidenceMediumCount);
+        const evidenceBand =
+          evidenceHighCount >= evidenceMediumCount && evidenceHighCount >= evidenceLowCount
+            ? "High"
+            : evidenceMediumCount >= evidenceLowCount
+              ? "Medium"
+              : "Low";
 
         return {
           personId: r.personId,
@@ -133,6 +153,8 @@ export async function getOrganisationProfilePageData(
           totalAmount: Number(r.totalAmount || 0).toFixed(2),
           hasInterest,
           relationLabel,
+          volatilityLabel,
+          evidenceBand,
         };
       }),
     },

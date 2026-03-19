@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { GetRecordsQueryParams, GetRecordsResponse, GetRecordParams, GetRecordResponse } from "@workspace/api-zod";
-import { getRecordsIndex, getRecordPageData } from "@workspace/db/queries";
+import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawSnippetData } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -35,6 +35,46 @@ router.get("/records/:id", async (req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });
+  }
+});
+
+router.get("/records/:id/lineage", async (req, res) => {
+  try {
+    const id = parseInt(String(req.params.id ?? "0"), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const lineage = await getRecordLineageData(id);
+    if (!lineage) {
+      res.status(404).json({ error: "Record not found" });
+      return;
+    }
+    res.json(lineage);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.get("/records/:id/raw-snippet", async (req, res) => {
+  try {
+    const id = parseInt(String(req.params.id ?? "0"), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const maxCharsRaw = req.query.maxChars;
+    const maxChars = Array.isArray(maxCharsRaw) ? parseInt(String(maxCharsRaw[0]), 10) : parseInt(String(maxCharsRaw ?? ""), 10);
+    const rawSnippet = await getRecordRawSnippetData(id, { maxChars: Number.isFinite(maxChars) ? maxChars : undefined });
+    if (!rawSnippet) {
+      res.status(404).json({ error: "Record not found" });
+      return;
+    }
+    res.json(rawSnippet);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
   }
 });
 

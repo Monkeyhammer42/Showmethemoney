@@ -224,7 +224,17 @@ export async function linkEntityWithRelationship(
   sourceId: number,
   entityRef: EntityRef,
   opts: {
-    relationType: "donated_to" | "received_donation_from" | "has_interest_in" | "officer_of" | "supports_appg" | "sponsored_travel_for" | "lobbied_by" | "associated_with";
+    relationType:
+      | "donated_to"
+      | "received_donation_from"
+      | "has_interest_in"
+      | "officer_of"
+      | "director_of"
+      | "psc_of"
+      | "supports_appg"
+      | "sponsored_travel_for"
+      | "lobbied_by"
+      | "associated_with";
     label?: string;
     directness?: "direct" | "inferred";
     confidenceBand?: "low" | "medium" | "high";

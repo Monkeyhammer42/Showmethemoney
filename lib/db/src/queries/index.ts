@@ -2,7 +2,40 @@ export { globalSearch, getAutocompleteSuggestions } from "./search";
 export { getPersonProfilePageData, getPersonInsights } from "./people";
 export { getOrganisationProfilePageData, getOrganisationAbsenceSignals } from "./organisations";
 export { getSourcePageData } from "./sources";
-export { getRecordPageData, getRecordsIndex, getReviewQueueRecords, updateRecordReviewStatus } from "./records";
+export {
+  getRecordPageData,
+  getRecordsIndex,
+  getReviewQueueRecords,
+  updateRecordReviewStatus,
+  getRecordLineageData,
+  getRecordRawSnippetData,
+} from "./records";
+export {
+  getSameDayClusters,
+  getBurstActivity,
+  getEdgeVolatility,
+  getTimelineCombined,
+  getRoleSwitching,
+  getTemporalGaps,
+  getFilingBehaviour,
+} from "./analytics";
+export { getAppgProfilePageData, getAppgAssociatedOrganisations } from "./appgs";
+export { getGraphPath, getSharedIntermediaries } from "./graph";
+export { getCompareEntities } from "./compare";
+export {
+  getWatchlistDrift,
+  getSourceCoverage,
+  getPossibleDuplicates,
+  getRecordHistory,
+} from "./operational";
+export {
+  listCouncils,
+  getCouncilBySlug,
+  getCouncilById,
+  getCouncilDetailForApi,
+  getCouncilPlanningApplications,
+  getPlanningApplicationById,
+} from "./local";
 export {
   getWatchlistEntries,
   getWatchlistEntry,

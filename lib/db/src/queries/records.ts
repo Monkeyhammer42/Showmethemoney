@@ -9,6 +9,7 @@ import { interestDetails } from "../schema/record-details";
 import { travelDetails } from "../schema/record-details";
 import { relationships } from "../schema/relationships";
 import { eq, sql, and, count, inArray, desc } from "drizzle-orm";
+import { sourceRecordsRaw } from "../schema/sources";
 
 type RecordType = typeof records.recordType.enumValues[number];
 type ReviewStatus = typeof records.reviewStatus.enumValues[number];
@@ -262,6 +263,90 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
   };
 }
 
+export type RecordLineage = {
+  recordId: number;
+  sourceId: number;
+  sourceName: string;
+  rawSourceRowId: number | null;
+  rawCreatedAt: string | null;
+  recordDate: string | null;
+};
+
+export async function getRecordLineageData(id: number): Promise<RecordLineage | null> {
+  const rows = await db
+    .select({
+      recordId: records.id,
+      recordDate: records.date,
+      rawSourceRowId: records.rawSourceRowId,
+      sourceId: sources.id,
+      sourceName: sources.name,
+      rawCreatedAt: sourceRecordsRaw.createdAt,
+    })
+    .from(records)
+    .innerJoin(sources, eq(records.sourceId, sources.id))
+    .leftJoin(sourceRecordsRaw, eq(records.rawSourceRowId, sourceRecordsRaw.id))
+    .where(eq(records.id, id))
+    .limit(1);
+
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    recordId: r.recordId,
+    sourceId: r.sourceId,
+    sourceName: r.sourceName,
+    rawSourceRowId: r.rawSourceRowId ?? null,
+    rawCreatedAt: r.rawCreatedAt ? r.rawCreatedAt.toISOString() : null,
+    recordDate: r.recordDate ? r.recordDate.toISOString() : null,
+  };
+}
+
+export type RecordRawSnippet = {
+  recordId: number;
+  rawSourceRowId: number | null;
+  rawCreatedAt: string | null;
+  rawSnippet: string | null;
+  truncated: boolean;
+};
+
+export async function getRecordRawSnippetData(id: number, opts?: { maxChars?: number }): Promise<RecordRawSnippet | null> {
+  const maxChars = opts?.maxChars ?? 1500;
+  const rows = await db
+    .select({
+      recordId: records.id,
+      rawSourceRowId: records.rawSourceRowId,
+      rawCreatedAt: sourceRecordsRaw.createdAt,
+      rawData: sourceRecordsRaw.rawData,
+    })
+    .from(records)
+    .leftJoin(sourceRecordsRaw, eq(records.rawSourceRowId, sourceRecordsRaw.id))
+    .where(eq(records.id, id))
+    .limit(1);
+
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  if (!r.rawData) {
+    return {
+      recordId: r.recordId,
+      rawSourceRowId: r.rawSourceRowId ?? null,
+      rawCreatedAt: r.rawCreatedAt ? r.rawCreatedAt.toISOString() : null,
+      rawSnippet: null,
+      truncated: false,
+    };
+  }
+
+  const rawText = String(r.rawData);
+  const truncated = rawText.length > maxChars;
+  const rawSnippet = truncated ? `${rawText.slice(0, maxChars)}\n... (truncated)` : rawText;
+
+  return {
+    recordId: r.recordId,
+    rawSourceRowId: r.rawSourceRowId ?? null,
+    rawCreatedAt: r.rawCreatedAt ? r.rawCreatedAt.toISOString() : null,
+    rawSnippet,
+    truncated,
+  };
+}
+
 const REVIEW_QUEUE_STATUSES: ReviewStatus[] = ["unreviewed", "auto_ingested"];
 
 export type ReviewQueueRecord = {
@@ -272,6 +357,7 @@ export type ReviewQueueRecord = {
   amount: string | null;
   reviewStatus: string;
   reviewNote: string | null;
+  evidenceBand?: "High" | "Medium" | "Low";
   sourceId: number;
   sourceName: string;
   entityName: string | null;
@@ -307,6 +393,8 @@ export async function getReviewQueueRecords(opts: {
         amount: records.amount,
         reviewStatus: records.reviewStatus,
         reviewNote: records.reviewNote,
+        directness: records.directness,
+        confidenceBand: records.confidenceBand,
         sourceId: sources.id,
         sourceName: sources.name,
         personId: records.personId,
@@ -337,6 +425,18 @@ export async function getReviewQueueRecords(opts: {
       const a = await db.select({ name: appgs.name, slug: appgs.slug }).from(appgs).where(eq(appgs.id, r.appgId)).limit(1);
       if (a[0]) { entityName = a[0].name; entitySlug = a[0].slug; entityType = "appg"; }
     }
+
+    const directness = String((r as any).directness ?? "direct");
+    const confidenceBand = String((r as any).confidenceBand ?? "medium");
+    const evidenceBand: "High" | "Medium" | "Low" =
+      directness !== "direct"
+        ? "Low"
+        : confidenceBand === "high"
+          ? "High"
+          : confidenceBand === "medium"
+            ? "Medium"
+            : "Low";
+
     formatted.push({
       id: r.id,
       title: r.title,
@@ -345,6 +445,7 @@ export async function getReviewQueueRecords(opts: {
       amount: r.amount,
       reviewStatus: r.reviewStatus,
       reviewNote: r.reviewNote,
+      evidenceBand,
       sourceId: r.sourceId,
       sourceName: r.sourceName,
       entityName,

@@ -10,6 +10,10 @@ import RecordsIndex from "@/pages/RecordsIndex";
 import RecordDetail from "@/pages/RecordDetail";
 import PersonProfile from "@/pages/PersonProfile";
 import OrganisationProfile from "@/pages/OrganisationProfile";
+import AppgProfile from "@/pages/AppgProfile";
+import GraphExplorer from "@/pages/GraphExplorer";
+import CompareEntities from "@/pages/CompareEntities";
+import QueryBuilder from "@/pages/QueryBuilder";
 import SourceDetail from "@/pages/SourceDetail";
 import Methodology from "@/pages/Methodology";
 import Corrections from "@/pages/Corrections";
@@ -40,6 +44,10 @@ function Router() {
         <Route path="/records/:id" component={RecordDetail} />
         <Route path="/person/:slug" component={PersonProfile} />
         <Route path="/organisation/:slug" component={OrganisationProfile} />
+        <Route path="/appg/:slug" component={AppgProfile} />
+        <Route path="/graph-explorer" component={GraphExplorer} />
+        <Route path="/compare" component={CompareEntities} />
+        <Route path="/query-builder" component={QueryBuilder} />
         <Route path="/sources/:id" component={SourceDetail} />
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />

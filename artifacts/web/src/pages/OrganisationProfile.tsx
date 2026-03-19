@@ -8,6 +8,8 @@ import { formatMoney } from "@/lib/format";
 import { getPersonRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
+import { PatternsPanel } from "@/components/PatternsPanel";
+import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 
 type OrganisationProfileResponse = {
   id: number;
@@ -30,6 +32,8 @@ type OrganisationProfileResponse = {
       totalAmount: string;
       hasInterest?: boolean;
       relationLabel?: string;
+        volatilityLabel?: string;
+        evidenceBand?: "High" | "Medium" | "Low";
     }>;
   };
   records: Array<{
@@ -178,6 +182,8 @@ export default function OrganisationProfile() {
               subtitle: r.relationLabel ?? (r.hasInterest ? "Donations and declared interests" : "Donations"),
               relationLabel: undefined,
               amountLabel: `${formatMoney(r.totalAmount)} · ${r.donationCount} record${r.donationCount === 1 ? "" : "s"}`,
+              volatilityLabel: r.volatilityLabel ?? null,
+              evidenceBand: r.evidenceBand ?? null,
               href: getPersonRoute(r.personSlug),
             }))}
           />
@@ -265,6 +271,13 @@ export default function OrganisationProfile() {
           </Card>
         )}
 
+        <PatternsPanel
+          entityType="organisation"
+          entityId={organisation.id}
+          recordTypeFilter={recordTypeFilter}
+          timeWindowFilter={timeWindowFilter}
+        />
+
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-border">
           <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
             <CalendarClock className="w-6 h-6 text-primary" /> Public funds & related records
@@ -317,6 +330,14 @@ export default function OrganisationProfile() {
             </div>
           </div>
         </div>
+
+        <TimelineAnalyticsV2
+          entityType="organisation"
+          entityId={organisation.id}
+          recordTypeFilter={recordTypeFilter}
+          timeWindowFilter={timeWindowFilter}
+        />
+
         <TimelineList records={filteredTimelineRecords} />
 
         <ExplainDataPanel

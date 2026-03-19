@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { Search, Shield, Database, Link as LinkIcon, ArrowRight, Newspaper } from "lucide-react";
+import { Search, Shield, Database, Link as LinkIcon, ArrowRight, Newspaper, Network } from "lucide-react";
 import { Container, Card, Badge } from "@/components/shared";
 
 export default function Home() {
@@ -162,6 +162,20 @@ export default function Home() {
                   </div>
                   <p className="text-sm text-slate-500">
                     Open a filter-heavy workspace designed for deeper pattern-spotting across donations, interests and travel.
+                  </p>
+                </Card>
+              </Link>
+
+              <Link href="/graph-explorer">
+                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group col-span-2 md:col-span-2">
+                  <div className="flex items-center gap-3 mb-2">
+                    <Network className="w-5 h-5 text-blue-600" />
+                    <h4 className="font-bold text-slate-900 group-hover:text-blue-700 transition-colors">
+                      Graph Explorer
+                    </h4>
+                  </div>
+                  <p className="text-sm text-slate-500">
+                    Find multi-step evidence-backed paths between people, organisations, and APPGs.
                   </p>
                 </Card>
               </Link>

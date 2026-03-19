@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Card } from "@/components/shared";
+import { Badge, Card } from "@/components/shared";
 
 type InfluenceNode = {
   id: string;
@@ -13,6 +13,8 @@ type InfluenceChild = {
   subtitle?: string | null;
   relationLabel?: string | null;
   amountLabel?: string | null;
+  volatilityLabel?: string | null;
+  evidenceBand?: "High" | "Medium" | "Low" | null;
   href?: string;
 };
 
@@ -61,7 +63,10 @@ export function InfluenceTree({ root, children, title }: InfluenceTreeProps) {
                     {/* Vertical connector from horizontal line */}
                     <div className="h-3 w-px bg-slate-300 mb-2" />
 
-                    <div className="px-3 py-2 rounded-xl border border-slate-200 bg-white shadow-sm w-full">
+                    <div
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white shadow-sm w-full"
+                      title="Evidence-backed link derived from ingested canonical records (and declared interests where available). Not a legal finding."
+                    >
                       <div className="text-sm font-semibold text-foreground text-center">
                         {child.name}
                       </div>
@@ -70,9 +75,30 @@ export function InfluenceTree({ root, children, title }: InfluenceTreeProps) {
                           {child.subtitle}
                         </div>
                       )}
+                      {child.evidenceBand && (
+                        <div className="mt-1 flex justify-center">
+                          <Badge
+                            variant={
+                              child.evidenceBand === "High"
+                                ? "success"
+                                : child.evidenceBand === "Medium"
+                                  ? "warning"
+                                  : "neutral"
+                            }
+                            title="Confidence heatmap label for this relationship (computed descriptively)."
+                          >
+                            Evidence: {child.evidenceBand}
+                          </Badge>
+                        </div>
+                      )}
                       {child.amountLabel && (
                         <div className="mt-2 text-xs font-semibold text-emerald-700 text-center">
                           {child.amountLabel}
+                        </div>
+                      )}
+                      {child.volatilityLabel && (
+                        <div className="mt-1 text-[11px] text-muted-foreground text-center">
+                          {child.volatilityLabel === "Recurring" ? "Recurring link over time" : "Single instance link"}
                         </div>
                       )}
                       {child.relationLabel && (

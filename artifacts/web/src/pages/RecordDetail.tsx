@@ -12,6 +12,7 @@ import {
 import { getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText } from "lucide-react";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
+import { useQuery } from "@tanstack/react-query";
 
 type DetailItem = { label: string; value: React.ReactNode; fullWidth?: boolean };
 
@@ -22,6 +23,55 @@ export default function RecordDetail() {
   const { data: record, isLoading, isError } = useGetRecord(id, {
     query: { queryKey: getGetRecordQueryKey(id), enabled: id > 0 }
   });
+
+  const { data: lineage } = useQuery({
+    queryKey: ["record-lineage", id],
+    enabled: id > 0 && Boolean(record?.id),
+    queryFn: async () => {
+      const res = await fetch(`/api/records/${id}/lineage`);
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return (await res.json()) as Promise<{
+        recordId: number;
+        sourceId: number;
+        sourceName: string;
+        rawSourceRowId: number | null;
+        rawCreatedAt: string | null;
+        recordDate: string | null;
+      }>;
+    },
+  });
+
+  const { data: rawSnippet } = useQuery({
+    queryKey: ["record-raw-snippet", id],
+    enabled: id > 0 && Boolean(record?.id),
+    queryFn: async () => {
+      const res = await fetch(`/api/records/${id}/raw-snippet?maxChars=2000`);
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return (await res.json()) as Promise<{
+        recordId: number;
+        rawSourceRowId: number | null;
+        rawCreatedAt: string | null;
+        rawSnippet: string | null;
+        truncated: boolean;
+      }>;
+    },
+  });
+
+  const confidenceDecay = React.useMemo(() => {
+    if (!record?.date) return null;
+    const d = new Date(record.date);
+    if (Number.isNaN(d.getTime())) return null;
+    const ageDays = Math.round((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
+    const cb = (record.confidenceBand || "").toLowerCase();
+    if (cb === "high") return null;
+    if (ageDays >= 730) {
+      return { label: "Confidence decay: High", level: "High" as const, description: "Older extracted records may be based on older source snapshots." };
+    }
+    if (ageDays >= 365) {
+      return { label: "Confidence decay: Medium", level: "Medium" as const, description: "Confidence may drift over time as records and interpretation evolve." };
+    }
+    return { label: "Confidence decay: Low", level: "Low" as const };
+  }, [record?.date, record?.confidenceBand]);
 
   if (isLoading) {
     return (
@@ -162,6 +212,18 @@ export default function RecordDetail() {
                 },
               ]}
               note="This specific record is derived from the source below. You can follow the link to inspect the original context."
+              confidenceDecay={confidenceDecay ?? undefined}
+              provenance={{
+                recordId: record.id,
+                sourceId: record.source.id,
+                rawSourceRowId: lineage?.rawSourceRowId ?? null,
+                rawCreatedAt: lineage?.rawCreatedAt ?? null,
+                recordDate: lineage?.recordDate ?? record.date,
+              }}
+              extractionVsSource={{
+                extractedSummary: `Canonical: ${formatRecordTypeLabel(record.recordType)}${record.amount ? ` · ${record.amount}` : ""}`,
+                rawSnippet: rawSnippet?.rawSnippet ?? null,
+              }}
             />
           </div>
         </div>

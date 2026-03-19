@@ -3,22 +3,9 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Card, Badge, EmptyState } from "@/components/shared";
 import { Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Loader2,
-  ClipboardList,
-  AlertCircle,
-  Check,
-  AlertTriangle,
-  Pencil,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { Loader2, ClipboardList, AlertCircle, Check, AlertTriangle, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDate, formatRecordTypeLabel, formatMoney } from "@/lib/format";
-import {
-  getRecordRoute,
-  getEntityRouteFromParts,
-  getSourceRoute,
-} from "@/lib/routes";
+import { getRecordRoute, getEntityRouteFromParts, getSourceRoute } from "@/lib/routes";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -30,6 +17,7 @@ type ReviewQueueRecord = {
   amount: string | null;
   reviewStatus: string;
   reviewNote: string | null;
+  evidenceBand?: "High" | "Medium" | "Low";
   sourceId: number;
   sourceName: string;
   entityName: string | null;
@@ -45,29 +33,50 @@ type ReviewQueueResponse = {
   limit: number;
 };
 
-async function fetchReviewQueue(
-  page: number,
-  limit: number,
-): Promise<ReviewQueueResponse> {
-  const res = await fetch(
-    `${baseUrl}/api/admin/records/review-queue?page=${page}&limit=${limit}`,
-  );
+type WatchlistDriftResponse = {
+  entries: Array<{
+    watchlistId: number;
+    watchlistName: string;
+    sourceType: string;
+    isActive: boolean;
+    lastCheckedAt: string | null;
+    lastRunAt: string | null;
+    daysStale: number | null;
+    lastRecordsCreated: number | null;
+    lastRunStatus: string | null;
+  }>;
+};
+
+type SourceCoverageResponse = {
+  rows: Array<{ sourceType: string; recordType: string; recordCount: number }>;
+};
+
+type PossibleDuplicatesResponse = {
+  duplicates: Array<{
+    recordType: string;
+    title: string;
+    amount: string | null;
+    sourceId: number;
+    count: number;
+    exampleRecordIds: number[];
+  }>;
+};
+
+async function fetchReviewQueue(page: number, limit: number): Promise<ReviewQueueResponse> {
+  const res = await fetch(`${baseUrl}/api/admin/records/review-queue?page=${page}&limit=${limit}`);
   if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
   return res.json();
 }
 
 async function updateReviewStatus(
   recordId: number,
-  body: { status: string; note?: string | null },
+  body: { status: string; note?: string | null }
 ): Promise<void> {
-  const res = await fetch(
-    `${baseUrl}/api/admin/records/${recordId}/review-status`,
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    },
-  );
+  const res = await fetch(`${baseUrl}/api/admin/records/${recordId}/review-status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || "Update failed");
@@ -86,16 +95,39 @@ export default function AdminReviewQueue() {
     queryFn: () => fetchReviewQueue(page, limit),
   });
 
+  const { data: driftData } = useQuery({
+    queryKey: ["admin", "watchlist-drift"],
+    queryFn: async () => {
+      const res = await fetch(`${baseUrl}/api/analytics/watchlist-drift?limit=6`);
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<WatchlistDriftResponse>;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: coverageData } = useQuery({
+    queryKey: ["admin", "source-coverage"],
+    queryFn: async () => {
+      const res = await fetch(`${baseUrl}/api/analytics/source-coverage`);
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<SourceCoverageResponse>;
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+
+  const { data: dupData } = useQuery({
+    queryKey: ["admin", "possible-duplicates"],
+    queryFn: async () => {
+      const res = await fetch(`${baseUrl}/api/analytics/possible-duplicates?limit=8`);
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<PossibleDuplicatesResponse>;
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+
   const updateStatus = useMutation({
-    mutationFn: ({
-      recordId,
-      status,
-      note,
-    }: {
-      recordId: number;
-      status: string;
-      note?: string | null;
-    }) => updateReviewStatus(recordId, { status, note }),
+    mutationFn: ({ recordId, status, note }: { recordId: number; status: string; note?: string | null }) =>
+      updateReviewStatus(recordId, { status, note }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "review-queue"] });
       setDisputeRecordId(null);
@@ -118,9 +150,63 @@ export default function AdminReviewQueue() {
     <AdminLayout>
       <div className="flex items-center gap-2 mb-6">
         <ClipboardList className="w-6 h-6 text-primary" />
-        <h2 className="text-2xl font-serif font-bold text-foreground">
-          Review queue
-        </h2>
+        <h2 className="text-2xl font-serif font-bold text-foreground">Review queue</h2>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-8">
+        <Card className="p-4">
+          <div className="text-sm font-semibold text-foreground">Watchlist drift (v1)</div>
+          <div className="mt-2 text-xs text-muted-foreground">Stale sources with no recent ingestion runs.</div>
+          <div className="mt-3 space-y-2">
+            {driftData?.entries?.length ? (
+              driftData.entries.slice(0, 4).map((e) => (
+                <div key={e.watchlistId} className="text-xs">
+                  <div className="font-medium text-foreground">{e.watchlistName}</div>
+                  <div className="text-muted-foreground mt-1">
+                    Stale: {e.daysStale ?? "?"}d · Last records: {e.lastRecordsCreated ?? "?"}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-sm text-muted-foreground italic">—</div>
+            )}
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="text-sm font-semibold text-foreground">Source coverage (v1)</div>
+          <div className="mt-2 text-xs text-muted-foreground">How many records are linked per source type.</div>
+          <div className="mt-3 space-y-2">
+            {coverageData?.rows?.length ? (
+              coverageData.rows.slice(0, 6).map((r, idx) => (
+                <div key={`${r.sourceType}-${r.recordType}-${idx}`} className="text-xs flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">{r.sourceType}</span>
+                  <span className="font-medium text-foreground">{formatRecordTypeLabel(r.recordType)}</span>
+                  <span className="text-muted-foreground">{r.recordCount}</span>
+                </div>
+              ))
+            ) : (
+              <div className="text-sm text-muted-foreground italic">—</div>
+            )}
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="text-sm font-semibold text-foreground">Possible duplicates (v1)</div>
+          <div className="mt-2 text-xs text-muted-foreground">Exact-match on record title/amount/source.</div>
+          <div className="mt-3 space-y-2">
+            {dupData?.duplicates?.length ? (
+              dupData.duplicates.slice(0, 4).map((d) => (
+                <div key={`${d.recordType}-${d.title}-${d.sourceId}`} className="text-xs">
+                  <div className="font-medium text-foreground">{formatRecordTypeLabel(d.recordType)} · x{d.count}</div>
+                  <div className="text-muted-foreground mt-1 truncate">{d.title}</div>
+                </div>
+              ))
+            ) : (
+              <div className="text-sm text-muted-foreground italic">—</div>
+            )}
+          </div>
+        </Card>
       </div>
 
       {isLoading && (
@@ -158,11 +244,7 @@ export default function AdminReviewQueue() {
               disabled={bulkApprove.isPending}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
             >
-              {bulkApprove.isPending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Check className="w-4 h-4" />
-              )}
+              {bulkApprove.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               Approve all on page
             </button>
           </div>
@@ -179,14 +261,15 @@ export default function AdminReviewQueue() {
                         {record.title}
                       </Link>
                       <div className="flex flex-wrap gap-2 mt-1">
-                        <Badge variant="outline">
-                          {formatRecordTypeLabel(record.recordType)}
-                        </Badge>
+                        <Badge variant="outline">{formatRecordTypeLabel(record.recordType)}</Badge>
                         <Badge variant="neutral">{record.reviewStatus}</Badge>
+                        {record.evidenceBand && (
+                          <Badge variant={record.evidenceBand === "High" ? "success" : record.evidenceBand === "Medium" ? "warning" : "neutral"}>
+                            Evidence: {record.evidenceBand}
+                          </Badge>
+                        )}
                         {record.amount && (
-                          <span className="text-sm font-semibold text-emerald-700">
-                            {formatMoney(record.amount)}
-                          </span>
+                          <span className="text-sm font-semibold text-emerald-700">{formatMoney(record.amount)}</span>
                         )}
                       </div>
                       <div className="text-sm text-muted-foreground mt-1">
@@ -195,10 +278,7 @@ export default function AdminReviewQueue() {
                           <>
                             {" · "}
                             <Link
-                              href={getEntityRouteFromParts(
-                                record.entityType,
-                                record.entitySlug,
-                              )}
+                              href={getEntityRouteFromParts(record.entityType, record.entitySlug)}
                               className="text-primary hover:underline"
                             >
                               {record.entityName}
@@ -206,10 +286,7 @@ export default function AdminReviewQueue() {
                           </>
                         )}
                         {" · "}
-                        <Link
-                          href={getSourceRoute(record.sourceId)}
-                          className="text-primary hover:underline"
-                        >
+                        <Link href={getSourceRoute(record.sourceId)} className="text-primary hover:underline">
                           {record.sourceName}
                         </Link>
                       </div>
@@ -217,12 +294,7 @@ export default function AdminReviewQueue() {
                     <div className="flex flex-wrap gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
-                          updateStatus.mutate({
-                            recordId: record.id,
-                            status: "human_checked",
-                          })
-                        }
+                        onClick={() => updateStatus.mutate({ recordId: record.id, status: "human_checked" })}
                         disabled={updateStatus.isPending}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-sm font-medium hover:bg-emerald-200 disabled:opacity-50"
                       >
@@ -273,16 +345,11 @@ export default function AdminReviewQueue() {
 
       {disputeRecordId !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/30"
-            onClick={() => setDisputeRecordId(null)}
-            aria-hidden
-          />
+          <div className="absolute inset-0 bg-black/30" onClick={() => setDisputeRecordId(null)} aria-hidden />
           <div className="relative bg-white rounded-xl shadow-xl max-w-md w-full p-6">
             <h3 className="text-lg font-semibold mb-2">Dispute record</h3>
             <p className="text-sm text-muted-foreground mb-4">
-              Add a note explaining the dispute. The record will be marked as
-              disputed.
+              Add a note explaining the dispute. The record will be marked as disputed.
             </p>
             <textarea
               value={disputeNote}

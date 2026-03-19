@@ -9,6 +9,8 @@ import { Link } from "wouter";
 import { getOrganisationRoute, getRecordRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
+import { PatternsPanel } from "@/components/PatternsPanel";
+import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 
 export default function PersonProfile() {
   const params = useParams();
@@ -36,6 +38,8 @@ export default function PersonProfile() {
           totalAmount: string;
           hasInterest?: boolean;
           relationLabel?: string;
+          volatilityLabel?: string;
+          evidenceBand?: "High" | "Medium" | "Low";
         }>;
         biggestDonations: Array<{ recordId: number; title: string; amount: string; date: string | null; organisationName: string | null; organisationSlug: string | null; sourceName: string }>;
       }>;
@@ -124,6 +128,8 @@ export default function PersonProfile() {
               subtitle: d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations"),
               relationLabel: undefined,
               amountLabel: `${formatMoney(d.totalAmount)} · ${d.donationCount} record${d.donationCount === 1 ? "" : "s"}`,
+              volatilityLabel: d.volatilityLabel ?? null,
+              evidenceBand: d.evidenceBand ?? null,
               href: getOrganisationRoute(d.organisationSlug),
             }))}
           />
@@ -189,6 +195,13 @@ export default function PersonProfile() {
           </Card>
         )}
 
+        <PatternsPanel
+          entityType="person"
+          entityId={person.id}
+          recordTypeFilter={recordTypeFilter}
+          timeWindowFilter={timeWindowFilter}
+        />
+
         <div className="flex items-center justify-between mb-8 pb-4 border-b border-border">
           <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
             <CalendarClock className="w-6 h-6 text-primary" /> Record Timeline
@@ -241,7 +254,14 @@ export default function PersonProfile() {
             </div>
           </div>
         </div>
-        
+
+        <TimelineAnalyticsV2
+          entityType="person"
+          entityId={person.id}
+          recordTypeFilter={recordTypeFilter}
+          timeWindowFilter={timeWindowFilter}
+        />
+
         <TimelineList records={filteredTimelineRecords} />
 
         <ExplainDataPanel
