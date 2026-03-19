@@ -13,20 +13,9 @@ function entityKey(type: EntityType, id: number) {
   return `${type}:${id}`;
 }
 
-function getEntityTables(type: EntityType) {
-  switch (type) {
-    case "person":
-      return { table: people, idCol: people.id, nameCol: people.name };
-    case "organisation":
-      return { table: organisations, idCol: organisations.id, nameCol: organisations.name };
-    case "appg":
-      return { table: appgs, idCol: appgs.id, nameCol: appgs.name };
-    default:
-      return { table: people, idCol: people.id, nameCol: people.name };
-  }
-}
+type EntityMeta = { name: string; slug: string | null };
 
-async function fetchEntityNames(nodes: Array<{ entityType: EntityType; entityId: number }>) {
+async function fetchEntityMeta(nodes: Array<{ entityType: EntityType; entityId: number }>) {
   const byType = nodes.reduce<Record<EntityType, number[]>>(
     (acc, n) => {
       acc[n.entityType] = acc[n.entityType] ?? [];
@@ -36,16 +25,30 @@ async function fetchEntityNames(nodes: Array<{ entityType: EntityType; entityId:
     { person: [], organisation: [], appg: [] },
   );
 
-  const out = new Map<string, string>();
+  const out = new Map<string, EntityMeta>();
 
   for (const [type, ids] of Object.entries(byType) as Array<[EntityType, number[]]>) {
     if (!ids.length) continue;
-    const { table, idCol, nameCol } = getEntityTables(type);
-    const rows = await db
-      .select({ id: idCol, name: nameCol })
-      .from(table as any)
-      .where(inArray(idCol as any, ids));
-    for (const r of rows) out.set(entityKey(type, r.id as number), r.name as string);
+    if (type === "person") {
+      const rows = await db
+        .select({ id: people.id, name: people.name, slug: people.slug })
+        .from(people)
+        .where(inArray(people.id, ids));
+      for (const r of rows) out.set(entityKey("person", r.id), { name: r.name, slug: r.slug });
+    } else if (type === "organisation") {
+      const rows = await db
+        .select({ id: organisations.id, name: organisations.name, slug: organisations.slug })
+        .from(organisations)
+        .where(inArray(organisations.id, ids));
+      for (const r of rows)
+        out.set(entityKey("organisation", r.id), { name: r.name, slug: r.slug });
+    } else {
+      const rows = await db
+        .select({ id: appgs.id, name: appgs.name, slug: appgs.slug })
+        .from(appgs)
+        .where(inArray(appgs.id, ids));
+      for (const r of rows) out.set(entityKey("appg", r.id), { name: r.name, slug: r.slug });
+    }
   }
 
   return out;
@@ -85,7 +88,7 @@ export type GraphPathResponse = {
   to: { entityType: EntityType; entityId: number };
   maxDepth: number;
   path: null | {
-    nodes: Array<{ entityType: EntityType; entityId: number; name: string }>;
+    nodes: Array<{ entityType: EntityType; entityId: number; name: string; slug: string | null }>;
     edges: Array<{
       from: { entityType: EntityType; entityId: number };
       to: { entityType: EntityType; entityId: number };
@@ -202,18 +205,22 @@ export async function getGraphPath(opts: {
     uniqueNodes.push(n);
   }
 
-  const names = await fetchEntityNames(uniqueNodes);
+  const meta = await fetchEntityMeta(uniqueNodes);
 
   return {
     from: { entityType: opts.fromType, entityId: opts.fromId },
     to: { entityType: opts.toType, entityId: opts.toId },
     maxDepth,
     path: {
-      nodes: nodeList.map((n) => ({
-        entityType: n.entityType,
-        entityId: n.entityId,
-        name: names.get(entityKey(n.entityType, n.entityId)) ?? `${n.entityType} #${n.entityId}`,
-      })),
+      nodes: nodeList.map((n) => {
+        const m = meta.get(entityKey(n.entityType, n.entityId));
+        return {
+          entityType: n.entityType,
+          entityId: n.entityId,
+          name: m?.name ?? `${n.entityType} #${n.entityId}`,
+          slug: m?.slug ?? null,
+        };
+      }),
       edges: bestPathEdges,
     },
   };

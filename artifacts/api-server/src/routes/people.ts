@@ -1,6 +1,11 @@
 import { Router, type IRouter } from "express";
 import { GetPersonBySlugParams, GetPersonBySlugResponse } from "@workspace/api-zod";
-import { getPersonProfilePageData, getPersonInsights } from "@workspace/db/queries";
+import {
+  getPersonProfilePageData,
+  getPersonInsights,
+  getPersonCouncilMemberships,
+  getPersonCommitteeRoles,
+} from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -13,6 +18,49 @@ router.get("/people/:slug/insights", async (req, res) => {
       return;
     }
     res.json(insights);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
+  }
+});
+
+router.get("/people/:slug/local-memberships", async (req, res) => {
+  try {
+    const params = GetPersonBySlugParams.parse(req.params);
+    const person = await getPersonProfilePageData(params.slug);
+    if (!person) {
+      res.status(404).json({ error: "Person not found" });
+      return;
+    }
+    const [councils, committees] = await Promise.all([
+      getPersonCouncilMemberships(person.id),
+      getPersonCommitteeRoles(person.id),
+    ]);
+    res.json({ councils, committees });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
+  }
+});
+
+router.get("/people/:slug/second-hop", async (req, res) => {
+  try {
+    const params = GetPersonBySlugParams.parse(req.params);
+    const limit = Math.min(Math.max(Number(req.query.limit ?? 4), 1), 12);
+    const insights = await getPersonInsights(params.slug);
+    if (!insights) {
+      res.status(404).json({ error: "Person not found" });
+      return;
+    }
+    const items = insights.topDonors.slice(0, limit).map((d) => ({
+      id: d.organisationId,
+      name: d.organisationName,
+      slug: d.organisationSlug,
+      entityType: "organisation" as const,
+      amountLabel: d.totalAmount,
+      relationLabel: d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations"),
+    }));
+    res.json({ items });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });

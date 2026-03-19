@@ -3,9 +3,9 @@ import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { Link } from "wouter";
-import { Loader2, AlertCircle, CalendarClock } from "lucide-react";
+import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText } from "lucide-react";
 import { formatMoney } from "@/lib/format";
-import { getPersonRoute } from "@/lib/routes";
+import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
 import { PatternsPanel } from "@/components/PatternsPanel";
@@ -102,6 +102,28 @@ export default function OrganisationProfile() {
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
       return res.json() as Promise<OrganisationAbsenceSignalsResponse>;
     },
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: planningData } = useQuery({
+    queryKey: ["organisation-planning", slug],
+    queryFn: async () => {
+      const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}/planning`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<{
+        organisation: { slug: string; name: string };
+        applications: Array<{
+          id: number;
+          reference: string | null;
+          title: string | null;
+          status: string | null;
+          councilSlug: string;
+          councilName: string;
+        }>;
+      }>;
+    },
+    enabled: slug.length > 0,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -229,6 +251,33 @@ export default function OrganisationProfile() {
           </div>
         )}
 
+        {planningData && planningData.applications && planningData.applications.length > 0 && (
+          <Card className="p-5 mb-10">
+            <div className="flex items-center gap-2 mb-4">
+              <MapPin className="h-5 w-5 text-primary" aria-hidden />
+              <h2 className="text-lg font-semibold text-foreground">Planning applications</h2>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              This organisation is linked to planning applications in our local council data. Open an application to see council, reference, and status.
+            </p>
+            <ul className="space-y-2">
+              {planningData.applications.map((app) => (
+                <li key={app.id} className="flex flex-wrap items-baseline gap-2">
+                  <Link href={getLocalPlanningDetailRoute(app.id)} className="text-sm font-medium text-primary hover:underline inline-flex items-center gap-1.5">
+                    <FileText className="h-4 w-4 shrink-0" />
+                    {app.title || app.reference || `Application #${app.id}`}
+                  </Link>
+                  <span className="text-sm text-muted-foreground">
+                    {app.reference && `${app.reference} · `}
+                    <Link href={getCouncilRoute(app.councilSlug)} className="text-primary hover:underline">{app.councilName}</Link>
+                    {app.status ? ` · ${app.status}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         {absenceSignals && absenceSignals.peerSetCount > 0 && (
           <Card className="p-5 mb-10 border border-dashed border-blue-200 bg-blue-50/40">
             <div className="flex items-start justify-between gap-4">
@@ -271,6 +320,73 @@ export default function OrganisationProfile() {
           </Card>
         )}
 
+        <div className="mb-10 rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/8 via-background to-amber-50/30 dark:to-amber-950/10 p-6 sm:p-8 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
+              <SlidersHorizontal className="h-6 w-6" aria-hidden />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-xl sm:text-2xl font-bold font-serif text-foreground leading-tight">
+                Filters for patterns, charts &amp; records
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-foreground/85 max-w-3xl">
+                Patterns, timeline analysis, and the list below all respect these filters. Each chart includes plain-English
+                guidance so you never have to guess what “median lag” or a “cluster” means.
+              </p>
+            </div>
+          </div>
+          <div className="mt-6 flex flex-col lg:flex-row lg:flex-wrap gap-4 lg:items-center lg:justify-between pt-6 border-t border-border/60">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground w-full sm:w-auto sm:mr-1">
+                Record type
+              </span>
+              {(["all", "donation", "interest", "travel", "other"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setRecordTypeFilter(t)}
+                  className={
+                    "px-3 py-1.5 rounded-full border-2 text-xs font-semibold transition-all " +
+                    (recordTypeFilter === t
+                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                      : "bg-card text-foreground border-border hover:border-primary/40")
+                  }
+                >
+                  {t === "all"
+                    ? "All types"
+                    : t === "donation"
+                      ? "Donations"
+                      : t === "interest"
+                        ? "Interests"
+                        : t === "travel"
+                          ? "Travel"
+                          : "Other"}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground w-full sm:w-auto sm:mr-1">
+                Time window
+              </span>
+              {(["all", "12m", "3y"] as const).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => setTimeWindowFilter(w)}
+                  className={
+                    "px-3 py-1.5 rounded-full border-2 text-xs font-semibold transition-all " +
+                    (timeWindowFilter === w
+                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                      : "bg-card text-foreground border-border hover:border-primary/40")
+                  }
+                >
+                  {w === "all" ? "All time" : w === "12m" ? "Last 12 months" : "Last 3 years"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <PatternsPanel
           entityType="organisation"
           entityId={organisation.id}
@@ -278,65 +394,20 @@ export default function OrganisationProfile() {
           timeWindowFilter={timeWindowFilter}
         />
 
-        <div className="flex items-center justify-between mb-8 pb-4 border-b border-border">
-          <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
-            <CalendarClock className="w-6 h-6 text-primary" /> Public funds & related records
-          </h2>
-          <div className="flex flex-col items-end gap-2">
-            <span className="text-sm font-medium text-muted-foreground">Sorted chronologically</span>
-            <div className="flex flex-wrap gap-2 justify-end">
-              <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <span className="font-semibold">Type:</span>
-                {(["all", "donation", "interest", "travel", "other"] as const).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setRecordTypeFilter(t)}
-                    className={
-                      "px-2 py-0.5 rounded-full border text-xs transition-colors " +
-                      (recordTypeFilter === t
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-foreground border-border")
-                    }
-                  >
-                    {t === "all"
-                      ? "All"
-                      : t === "donation"
-                      ? "Donations"
-                      : t === "interest"
-                      ? "Interests"
-                      : t === "travel"
-                      ? "Travel"
-                      : "Other"}
-                  </button>
-                ))}
-              </div>
-              <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <span className="font-semibold">Window:</span>
-                {(["all", "12m", "3y"] as const).map((w) => (
-                  <button
-                    key={w}
-                    onClick={() => setTimeWindowFilter(w)}
-                    className={
-                      "px-2 py-0.5 rounded-full border text-xs transition-colors " +
-                      (timeWindowFilter === w
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-foreground border-border")
-                    }
-                  >
-                    {w === "all" ? "All time" : w === "12m" ? "Last 12 months" : "Last 3 years"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
         <TimelineAnalyticsV2
           entityType="organisation"
           entityId={organisation.id}
           recordTypeFilter={recordTypeFilter}
           timeWindowFilter={timeWindowFilter}
         />
+
+        <div className="flex items-center gap-2 mb-4 mt-12">
+          <CalendarClock className="w-6 h-6 text-primary" />
+          <h2 className="text-2xl font-serif font-bold text-foreground">Public funds &amp; related records</h2>
+        </div>
+        <p className="text-sm text-muted-foreground mb-6 max-w-3xl leading-relaxed">
+          Chronological list of disclosures involving this organisation. Open any row for detail and source links.
+        </p>
 
         <TimelineList records={filteredTimelineRecords} />
 

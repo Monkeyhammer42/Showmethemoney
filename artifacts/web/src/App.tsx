@@ -23,6 +23,11 @@ import AdminWatchlist from "./pages/admin/AdminWatchlist";
 import AdminIngestion from "./pages/admin/AdminIngestion";
 import AdminReviewQueue from "./pages/admin/AdminReviewQueue";
 import NotFound from "@/pages/not-found";
+import LocalHome from "@/pages/local/LocalHome";
+import LocalCouncils from "@/pages/local/LocalCouncils";
+import LocalCouncilProfile from "@/pages/local/LocalCouncilProfile";
+import LocalCouncilPlanning from "@/pages/local/LocalCouncilPlanning";
+import LocalPlanningDetail from "@/pages/local/LocalPlanningDetail";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -49,6 +54,11 @@ function Router() {
         <Route path="/compare" component={CompareEntities} />
         <Route path="/query-builder" component={QueryBuilder} />
         <Route path="/sources/:id" component={SourceDetail} />
+        <Route path="/local" component={LocalHome} />
+        <Route path="/local/councils" component={LocalCouncils} />
+        <Route path="/local/council/:slug/planning" component={LocalCouncilPlanning} />
+        <Route path="/local/council/:slug" component={LocalCouncilProfile} />
+        <Route path="/local/planning/:id" component={LocalPlanningDetail} />
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />
         <Route path="/journalist" component={JournalistMode} />

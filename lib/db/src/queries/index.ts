@@ -35,6 +35,9 @@ export {
   getCouncilDetailForApi,
   getCouncilPlanningApplications,
   getPlanningApplicationById,
+  getPersonCouncilMemberships,
+  getPersonCommitteeRoles,
+  getPlanningApplicationsByOrganisationId,
 } from "./local";
 export {
   getWatchlistEntries,

@@ -41,6 +41,7 @@ export function formatEntityTypeLabel(type: string): string {
     person: "Person",
     organisation: "Organisation",
     appg: "APPG",
+    council: "Council",
   };
   return map[type.toLowerCase()] || type;
 }

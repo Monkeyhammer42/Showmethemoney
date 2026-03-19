@@ -1,9 +1,10 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, Badge, EmptyState } from "@/components/shared";
-import { Loader2 } from "lucide-react";
+import { Badge, EmptyState } from "@/components/shared";
+import { Loader2, Heart } from "lucide-react";
 import { Link } from "wouter";
 import { getRecordRoute } from "@/lib/routes";
+import { SupportiveSection } from "@/components/SupportiveSection";
 
 type EntityType = "person" | "organisation";
 type RecordTypeFilter = "all" | "donation" | "interest" | "travel" | "other";
@@ -18,7 +19,6 @@ function getRecordTypes(recordTypeFilter: RecordTypeFilter): string[] | undefine
     case "travel":
       return ["travel"];
     case "other":
-      // appg officer/support are the remaining record types in this schema
       return ["appg_officer", "appg_support"];
     default:
       return undefined;
@@ -30,7 +30,6 @@ function withinTimeWindow(dateKey: string, timeWindowFilter: TimeWindowFilter) {
   const now = new Date();
   const cutoff = new Date(now);
   cutoff.setFullYear(now.getFullYear() - (timeWindowFilter === "12m" ? 1 : 3));
-
   const d = new Date(`${dateKey}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return true;
   return d >= cutoff;
@@ -54,8 +53,6 @@ export function PatternsPanel(props: {
         window.location.origin,
       );
       if (recordTypes) url.searchParams.set("recordTypes", recordTypes.join(","));
-      // Backend parser is tolerant; if it doesn't understand the comma list, it still works for "all"/single.
-      // For now we pass recordTypes as a comma string for compatibility.
       const res = await fetch(url.toString());
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
       return res.json() as Promise<{
@@ -104,105 +101,135 @@ export function PatternsPanel(props: {
 
   if (loading) {
     return (
-      <Card className="p-5 mb-10">
-        <div className="flex items-center gap-3 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <div>Loading patterns...</div>
+      <div className="rounded-2xl border-2 border-violet-200/50 bg-violet-50/40 dark:bg-violet-950/20 p-8 mb-10">
+        <div className="flex flex-col items-center gap-3 text-center text-muted-foreground">
+          <Loader2 className="w-9 h-9 animate-spin text-violet-600" />
+          <p className="font-medium text-foreground">Loading pattern highlights…</p>
+          <p className="text-sm max-w-md leading-relaxed">
+            We’re looking for busy filing days and busy months. This helps you spot when disclosures bunch together—often
+            around register deadlines.
+          </p>
         </div>
-      </Card>
+      </div>
     );
   }
 
   return (
-    <Card className="p-5 mb-10">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="text-sm font-semibold text-foreground">Patterns</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            Same-day clusters and burst activity (descriptive).
-          </div>
-        </div>
-        <Badge variant="neutral">v1</Badge>
+    <div className="space-y-8 mb-12">
+      <SupportiveSection
+        variant="vivid"
+        kicker="Patterns — the story behind the dates"
+        title="When disclosures bunch together"
+        whyWeShowThis="Registers and commissions often see bursts of activity: many people file on the same day after a reminder, or several entries land in the same month. We surface two views: same-day clusters (everything that shares a calendar date) and rolling 30-day peaks (the busiest month-long windows). These are conversation-starters for your own research—not accusations."
+        howToRead="High / medium / low counts describe our internal evidence bands (how tightly each row maps to source material)—not whether someone did something wrong. Follow the Sample links to read the actual records."
+      >
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Tip: cross-check with the timeline above. A big cluster on one day is normal around publication cycles.
+        </p>
+      </SupportiveSection>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+        <SupportiveSection
+          variant="warm"
+          kicker="Same calendar day"
+          title="Same-day clusters"
+          whyWeShowThis="If multiple qualifying records share the exact **publication or filing date**, we group them. Seeing five donations on the same day might mean a batch update, a deadline, or coincidence—we show the fact so you can explore."
+          howToRead="Each card is one date. The count is how many records matched. Open Sample to jump to real record pages."
+        >
+          {!sameDayClusters.length ? (
+            <EmptyState
+              title="No clusters in this window"
+              description="Widen the time filter or include more record types to see same-day groupings."
+            />
+          ) : (
+            <ul className="space-y-4">
+              {sameDayClusters.map((c) => (
+                <li
+                  key={c.dateKey}
+                  className="rounded-2xl border-2 border-amber-100 bg-gradient-to-br from-white to-amber-50/30 dark:from-card dark:to-amber-950/15 p-4 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-lg font-bold text-foreground">
+                        {c.count} record{c.count === 1 ? "" : "s"} on {c.dateKey}
+                      </div>
+                      <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                        On this day, several disclosures landed together.{" "}
+                        <span className="font-medium text-foreground">Evidence mix:</span> {c.evidence.high} marked high
+                        confidence, {c.evidence.medium} medium, {c.evidence.low} lower—based on how well each row ties
+                        back to source extracts, not on guilt or innocence.
+                      </p>
+                    </div>
+                    <Badge className="shrink-0 bg-amber-100 text-amber-900 border-amber-200">Cluster</Badge>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {c.recordIds.slice(0, 5).map((id) => (
+                      <Link
+                        key={id}
+                        href={getRecordRoute(id)}
+                        className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
+                      >
+                        Open record #{id}
+                      </Link>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SupportiveSection>
+
+        <SupportiveSection
+          variant="calm"
+          kicker="Rolling window"
+          title="Busiest 30-day stretches"
+          whyWeShowThis="Imagine a 30-day window sliding along the timeline. We count how many records fall inside each window and show the top peaks. A peak means unusually busy for this profile in that month-ish span—often aligned with reporting seasons or data drops."
+          howToRead="The date range is the window boundaries. Count = records inside. Same evidence legend as clusters: high / medium / low is about data lineage quality in our app."
+        >
+          {!peakWindows.length ? (
+            <EmptyState title="No burst peaks" description="Try all time or a broader record-type filter." />
+          ) : (
+            <ul className="space-y-4">
+              {peakWindows.map((w) => (
+                <li
+                  key={`${w.windowStart}-${w.windowEnd}`}
+                  className="rounded-2xl border-2 border-sky-100 bg-gradient-to-br from-white to-sky-50/40 dark:from-card dark:to-sky-950/20 p-4 shadow-sm"
+                >
+                  <div className="text-lg font-bold text-foreground">
+                    {w.count} records between {w.windowStart} and {w.windowEnd}
+                  </div>
+                  <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                    This was one of the denser month-long stretches we found. Evidence inside that window:{" "}
+                    <strong className="text-foreground">{w.evidence.high}</strong> high,{" "}
+                    <strong className="text-foreground">{w.evidence.medium}</strong> medium,{" "}
+                    <strong className="text-foreground">{w.evidence.low}</strong> low confidence bands.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {w.recordIds.slice(0, 5).map((id) => (
+                      <Link
+                        key={id}
+                        href={getRecordRoute(id)}
+                        className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
+                      >
+                        Open record #{id}
+                      </Link>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SupportiveSection>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div>
-          <div className="text-sm font-medium text-foreground">Same-day clusters</div>
-          <div className="mt-3">
-            {!sameDayClusters.length ? (
-              <EmptyState title="No same-day clusters" description="Nothing matched your current filters." />
-            ) : (
-              <ul className="space-y-3">
-                {sameDayClusters.map((c) => (
-                  <li key={c.dateKey} className="rounded-lg border border-border/50 p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold">
-                          {c.count} record{c.count === 1 ? "" : "s"} on {c.dateKey}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Evidence mix: {c.evidence.high} high · {c.evidence.medium} medium · {c.evidence.low} low
-                        </div>
-                      </div>
-                      <div className="shrink-0">
-                        <Badge variant="outline" className="bg-white">
-                          Cluster
-                        </Badge>
-                      </div>
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {c.recordIds.slice(0, 3).map((id) => (
-                        <Link
-                          key={id}
-                          href={getRecordRoute(id)}
-                          className="text-xs font-medium text-primary hover:underline"
-                        >
-                          Sample
-                        </Link>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <div className="text-sm font-medium text-foreground">Burst activity (rolling 30 days)</div>
-          <div className="mt-3">
-            {!peakWindows.length ? (
-              <EmptyState title="No burst peaks" description="Nothing matched your current filters." />
-            ) : (
-              <ul className="space-y-3">
-                {peakWindows.map((w) => (
-                  <li key={`${w.windowStart}-${w.windowEnd}`} className="rounded-lg border border-border/50 p-3">
-                    <div className="text-sm font-semibold">
-                      Peak: {w.count} records ({w.windowStart} → {w.windowEnd})
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      Evidence mix: {w.evidence.high} high · {w.evidence.medium} medium · {w.evidence.low} low
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {w.recordIds.slice(0, 3).map((id) => (
-                        <Link
-                          key={id}
-                          href={getRecordRoute(id)}
-                          className="text-xs font-medium text-primary hover:underline"
-                        >
-                          Sample
-                        </Link>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
+      <div className="flex items-start gap-3 rounded-2xl border-2 border-violet-200/60 bg-violet-50/50 dark:bg-violet-950/25 p-4">
+        <Heart className="w-5 h-5 text-violet-600 shrink-0 mt-0.5" />
+        <p className="text-sm leading-relaxed text-foreground/90">
+          Patterns can feel intense. They’re only summaries of <strong>public data we’ve already linked</strong>. If
+          something worries you, read the source documents—and remember silence in the data usually just means silence in
+          the register, not proof of anything hidden.
+        </p>
       </div>
-    </Card>
+    </div>
   );
 }
-

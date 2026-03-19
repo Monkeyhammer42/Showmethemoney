@@ -148,6 +148,75 @@ export async function getPlanningApplicationById(id: number) {
   return rows[0] ?? null;
 }
 
+/** Councils and roles for a person (current memberships only). */
+export async function getPersonCouncilMemberships(personId: number) {
+  const rows = await db
+    .select({
+      councilId: councils.id,
+      councilSlug: councils.slug,
+      councilName: councils.name,
+      role: councilMemberships.role,
+      party: councilMemberships.party,
+      wardName: wards.name,
+      wardSlug: wards.slug,
+    })
+    .from(councilMemberships)
+    .innerJoin(councils, eq(councils.id, councilMemberships.councilId))
+    .leftJoin(wards, eq(wards.id, councilMemberships.wardId))
+    .where(and(eq(councilMemberships.personId, personId), membershipActiveCondition()))
+    .orderBy(councils.name);
+
+  return rows;
+}
+
+/** Committee roles for a person (current). */
+export async function getPersonCommitteeRoles(personId: number) {
+  const rows = await db
+    .select({
+      committeeId: committees.id,
+      committeeName: committees.name,
+      committeeSlug: committees.slug,
+      councilId: committees.councilId,
+      councilSlug: councils.slug,
+      councilName: councils.name,
+      role: committeeMemberships.role,
+    })
+    .from(committeeMemberships)
+    .innerJoin(committees, eq(committees.id, committeeMemberships.committeeId))
+    .innerJoin(councils, eq(councils.id, committees.councilId))
+    .where(
+      and(
+        eq(committeeMemberships.personId, personId),
+        or(isNull(committeeMemberships.validTo), sql`${committeeMemberships.validTo} >= CURRENT_DATE`),
+        or(isNull(committeeMemberships.validFrom), sql`${committeeMemberships.validFrom} <= CURRENT_DATE`),
+      ),
+    )
+    .orderBy(councils.name, committees.name);
+
+  return rows;
+}
+
+/** Planning applications where this organisation is the linked applicant. */
+export async function getPlanningApplicationsByOrganisationId(orgId: number, limit = 20) {
+  const rows = await db
+    .select({
+      id: planningApplications.id,
+      reference: planningApplications.reference,
+      title: planningApplications.title,
+      status: planningApplications.status,
+      councilId: councils.id,
+      councilSlug: councils.slug,
+      councilName: councils.name,
+    })
+    .from(planningApplications)
+    .innerJoin(councils, eq(councils.id, planningApplications.councilId))
+    .where(eq(planningApplications.organisationId, orgId))
+    .orderBy(sql`${planningApplications.createdAt} DESC`)
+    .limit(Math.min(limit, 100));
+
+  return rows;
+}
+
 export async function getCouncilDetailForApi(slug: string) {
   const council = await getCouncilBySlug(slug);
   if (!council) return null;

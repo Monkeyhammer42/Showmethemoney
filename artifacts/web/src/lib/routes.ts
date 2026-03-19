@@ -18,15 +18,14 @@ export function getEntityRoute(entityType: string, slug: string): string {
       return getOrganisationRoute(slug);
     case "appg":
       return getAppgRoute(slug);
+    case "council":
+      return getCouncilRoute(slug);
     default:
       return `/search?q=${encodeURIComponent(slug)}`;
   }
 }
 
-export function getEntityRouteFromParts(
-  entityType?: string | null,
-  slug?: string | null,
-): string {
+export function getEntityRouteFromParts(entityType?: string | null, slug?: string | null): string {
   if (!entityType || !slug) return "/search";
   return getEntityRoute(entityType, slug);
 }
@@ -42,4 +41,16 @@ export function getSourceRoute(id: number | string): string {
 export function getSearchRoute(query?: string): string {
   if (!query) return "/search";
   return `/search?q=${encodeURIComponent(query)}`;
+}
+
+export function getCouncilRoute(slug: string): string {
+  return `/local/council/${slug}`;
+}
+
+export function getCouncilPlanningRoute(slug: string): string {
+  return `/local/council/${slug}/planning`;
+}
+
+export function getLocalPlanningDetailRoute(id: number | string): string {
+  return `/local/planning/${id}`;
 }

@@ -2,20 +2,21 @@ import { db } from "../index";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
+import { councils } from "../schema/local-government";
 import { ilike, or, sql } from "drizzle-orm";
 
 export type SearchResultItem = {
   id: number;
   label: string;
   slug: string;
-  entityType: "person" | "organisation" | "appg";
+  entityType: "person" | "organisation" | "appg" | "council";
   subtitle: string | null;
 };
 
 export type AutocompleteSuggestion = {
   label: string;
   slug: string;
-  entityType: "person" | "organisation" | "appg";
+  entityType: "person" | "organisation" | "appg" | "council";
   subtitle: string | null;
 };
 
@@ -55,10 +56,22 @@ export async function globalSearch(query: string): Promise<SearchResultItem[]> {
     .where(or(ilike(appgs.name, pattern), ilike(appgs.category, pattern)))
     .limit(20);
 
+  const councilResults = await db
+    .select({
+      id: councils.id,
+      label: councils.name,
+      slug: councils.slug,
+      subtitle: sql<string | null>`${councils.tier}`.as("subtitle"),
+    })
+    .from(councils)
+    .where(or(ilike(councils.name, pattern), ilike(councils.slug, pattern)))
+    .limit(20);
+
   return [
     ...peopleResults.map((r) => ({ ...r, entityType: "person" as const })),
     ...orgResults.map((r) => ({ ...r, entityType: "organisation" as const })),
     ...appgResults.map((r) => ({ ...r, entityType: "appg" as const })),
+    ...councilResults.map((r) => ({ ...r, entityType: "council" as const })),
   ];
 }
 
@@ -95,9 +108,20 @@ export async function getAutocompleteSuggestions(query: string): Promise<Autocom
     .where(ilike(appgs.name, pattern))
     .limit(5);
 
+  const councilResults = await db
+    .select({
+      label: councils.name,
+      slug: councils.slug,
+      subtitle: sql<string | null>`${councils.tier}`.as("subtitle"),
+    })
+    .from(councils)
+    .where(ilike(councils.name, pattern))
+    .limit(5);
+
   return [
     ...peopleResults.map((r) => ({ ...r, entityType: "person" as const })),
     ...orgResults.map((r) => ({ ...r, entityType: "organisation" as const })),
     ...appgResults.map((r) => ({ ...r, entityType: "appg" as const })),
+    ...councilResults.map((r) => ({ ...r, entityType: "council" as const })),
   ];
 }

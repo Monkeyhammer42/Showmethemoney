@@ -51,6 +51,21 @@ The first phase delivers an end-to-end working slice: person → record → sour
 - [ ] Change detection and alerts
 - [ ] Scheduled import pipelines
 
+## National + local + Companies House
+
+See **[NATIONAL_LOCAL_MASTER_PLAN.md](./NATIONAL_LOCAL_MASTER_PLAN.md)** for the full spec.
+
+**Done so far:**
+
+- [x] **P0** — Schema: `councils`, `wards`, `council_memberships`, `committees`, `committee_memberships`, `planning_applications`, CH tables (`ch_import_runs`, `ch_company_cache`, `ch_officers`, `ch_psc_individuals`, `ch_person_matches`), `person_link_suggestions`; extended `record_type`, `relation_type`, `records` FKs (`council_id`, `planning_application_id`, `committee_id`).
+- [x] **P1** — `lib/db` queries: `listCouncils`, `getCouncilDetailForApi`, planning helpers.
+- [x] **P2 (partial)** — API: `GET /api/local/councils`, `/api/local/councils/:slug`, `/api/local/councils/:slug/planning`, `/api/local/planning/:id`.
+- [x] **Seed** — `SEED_PROFILE=local-demo` adds Riversdale council, members, planning apps, CH cache stub (run after `pnpm --filter @workspace/db push`).
+
+**UX (graph, trees, aesthetics):** see **[UX_INFLUENCE_VISUALIZATION_PLAN.md](./UX_INFLUENCE_VISUALIZATION_PLAN.md)**.
+
+**Copy list (local + UX patches):** **[FILES_TO_COPY_LOCAL_AND_UX.md](./FILES_TO_COPY_LOCAL_AND_UX.md)**.
+
 ## Phase 5: Community Features (Future)
 
 - [ ] User authentication
