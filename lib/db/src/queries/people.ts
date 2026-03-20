@@ -2,9 +2,11 @@ import { db } from "../index";
 import { people } from "../schema/people";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
+import { interestDetails, travelDetails } from "../schema/record-details";
 import { eq, sql, and, desc, inArray, count } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 import { organisations } from "../schema/organisations";
+import { extractAmountFromText } from "../extract-amount";
 
 export type PersonRecord = {
   id: number;
@@ -39,7 +41,8 @@ export type PersonDonationInsight = {
   organisationName: string;
   organisationSlug: string;
   donationCount: number;
-  totalAmount: string; // decimal string
+  recordCount: number; // donations + interests with amounts
+  totalAmount: string; // decimal string (donations + interest amounts)
   hasInterest?: boolean;
   relationLabel?: string;
   volatilityLabel?: string; // v1: single vs recurring (time-distribution)
@@ -90,6 +93,7 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
     .select({
       id: records.id,
       title: records.title,
+      summary: records.summary,
       recordType: records.recordType,
       date: records.date,
       amount: records.amount,
@@ -97,9 +101,13 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
       directness: records.directness,
       sourceId: sources.id,
       sourceName: sources.name,
+      interestDescription: interestDetails.description,
+      travelCost: travelDetails.cost,
     })
     .from(records)
     .innerJoin(sources, eq(records.sourceId, sources.id))
+    .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
+    .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
     .where(personWhere)
     .orderBy(sql`${records.date} DESC NULLS LAST`)
     .limit(PERSON_RECORDS_LIMIT),
@@ -110,6 +118,36 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
   const totalInterests = Number(s?.interests ?? 0);
   const totalTravel = Number(s?.travel ?? 0);
   const totalRecords = Number(s?.total ?? 0);
+
+  const enrichedRecords = personRecords.map((r) => {
+    const row = r as {
+      amount?: string | null;
+      recordType: string;
+      interestDescription?: string | null;
+      summary?: string | null;
+      travelCost?: string | null;
+    };
+    const fromDesc = row.recordType === "interest" && row.interestDescription
+      ? extractAmountFromText(row.interestDescription)
+      : null;
+    const fromSummary = row.recordType === "interest" && row.summary ? extractAmountFromText(row.summary) : null;
+    const fromTravelCost = row.recordType === "travel" && row.travelCost ? row.travelCost : null;
+    const effectiveAmount =
+      row.amount ?? fromDesc ?? fromSummary ?? fromTravelCost;
+    return {
+      id: r.id,
+      title: r.title,
+      recordType: r.recordType,
+      date: r.date ? r.date.toISOString() : null,
+      amount: effectiveAmount,
+      reviewStatus: r.reviewStatus,
+      directness: r.directness,
+      sourceId: r.sourceId,
+      sourceName: r.sourceName,
+      // Include description for client-side amount extraction fallback (when server extraction misses)
+      interestDescription: row.recordType === "interest" ? row.interestDescription ?? row.summary : undefined,
+    };
+  });
 
   return {
     id: person.id,
@@ -124,10 +162,7 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
       totalInterests,
       totalTravel,
     },
-    records: personRecords.map((r) => ({
-      ...r,
-      date: r.date ? r.date.toISOString() : null,
-    })),
+    records: enrichedRecords,
   };
 }
 
@@ -141,24 +176,14 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
   if (personRows.length === 0) return null;
   const personId = personRows[0].id;
 
-  // Find which organisations also have declared interests with this person
-  const interestOrgsRows = await db
-    .select({
-      organisationId: organisations.id,
-    })
-    .from(records)
-    .innerJoin(organisations, eq(records.organisationId, organisations.id))
-    .where(and(eq(records.personId, personId), eq(records.recordType, "interest"), inArray(records.reviewStatus, APPROVED_STATUSES)))
-    .groupBy(organisations.id);
-
-  const interestOrgIds = new Set<number>(interestOrgsRows.map((r) => r.organisationId));
-
+  // Combined financial links: donations + interests with monetary values, per organisation
   const topDonorsRows = await db
     .select({
       organisationId: organisations.id,
       organisationName: organisations.name,
       organisationSlug: organisations.slug,
-      donationCount: sql<number>`count(${records.id})`.as("donationCount"),
+      donationCount: sql<number>`sum(case when ${records.recordType} = 'donation' then 1 else 0 end)`.as("donationCount"),
+      interestCount: sql<number>`sum(case when ${records.recordType} = 'interest' then 1 else 0 end)`.as("interestCount"),
       totalAmount: sql<string>`coalesce(sum(${records.amount}), 0)::text`.as("totalAmount"),
       distinctYearCount: sql<number>`count(distinct extract(year from ${records.date}))`.as("distinctYearCount"),
       evidenceHighCount: sql<number>`sum(case when ${records.confidenceBand} = 'high' and ${records.directness} = 'direct' then 1 else 0 end)`.as(
@@ -170,17 +195,32 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     })
     .from(records)
     .innerJoin(organisations, eq(records.organisationId, organisations.id))
-    .where(and(eq(records.personId, personId), eq(records.recordType, "donation"), inArray(records.reviewStatus, APPROVED_STATUSES)))
+    .where(
+      and(
+        eq(records.personId, personId),
+        sql`${records.recordType} IN ('donation', 'interest')`,
+        inArray(records.reviewStatus, APPROVED_STATUSES),
+        sql`(${records.recordType} = 'donation' OR ${records.amount} IS NOT NULL)`,
+      ),
+    )
     .groupBy(organisations.id, organisations.name, organisations.slug)
+    .having(sql`coalesce(sum(${records.amount}), 0) > 0`)
     .orderBy(desc(sql`sum(${records.amount})`))
     .limit(10);
 
   const totalDonationAmount = topDonorsRows.reduce((acc, r) => acc + Number(r.totalAmount || 0), 0);
 
+  const interestOrgIds = new Set(
+    topDonorsRows
+      .filter((r) => Number((r as { interestCount?: number }).interestCount || 0) > 0)
+      .map((r) => r.organisationId),
+  );
+
   const biggestDonationRows = await db
     .select({
       recordId: records.id,
       title: records.title,
+      recordType: records.recordType,
       amount: sql<string>`coalesce(${records.amount}, 0)::text`.as("amount"),
       date: records.date,
       organisationId: organisations.id,
@@ -192,8 +232,15 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     .from(records)
     .innerJoin(sources, eq(records.sourceId, sources.id))
     .leftJoin(organisations, eq(records.organisationId, organisations.id))
-    .where(and(eq(records.personId, personId), eq(records.recordType, "donation"), inArray(records.reviewStatus, APPROVED_STATUSES)))
-    .orderBy(desc(records.amount))
+    .where(
+      and(
+        eq(records.personId, personId),
+        sql`${records.recordType} IN ('donation', 'interest')`,
+        inArray(records.reviewStatus, APPROVED_STATUSES),
+        sql`${records.amount} IS NOT NULL AND ${records.amount}::numeric > 0`,
+      ),
+    )
+    .orderBy(desc(sql`${records.amount}::numeric`))
     .limit(5);
 
   return {
@@ -208,7 +255,10 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
       const volatilityLabel = distinctYearCount >= 2 ? "Recurring" : "Single instance";
       const evidenceHighCount = Number((r as any).evidenceHighCount || 0);
       const evidenceMediumCount = Number((r as any).evidenceMediumCount || 0);
-      const evidenceLowCount = Math.max(0, r.donationCount - evidenceHighCount - evidenceMediumCount);
+      const donationCount = Number(r.donationCount || 0);
+      const interestCount = Number((r as { interestCount?: number }).interestCount || 0);
+      const recordCount = donationCount + interestCount;
+      const evidenceLowCount = Math.max(0, recordCount - evidenceHighCount - evidenceMediumCount);
       const evidenceBand =
         evidenceHighCount >= evidenceMediumCount && evidenceHighCount >= evidenceLowCount
           ? "High"
@@ -220,9 +270,10 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
         organisationId: r.organisationId,
         organisationName: r.organisationName,
         organisationSlug: r.organisationSlug,
-        donationCount: r.donationCount,
+        donationCount,
+        recordCount,
         totalAmount: Number(r.totalAmount || 0).toFixed(2),
-        hasInterest,
+        hasInterest: interestCount > 0,
         relationLabel,
         volatilityLabel,
         evidenceBand,

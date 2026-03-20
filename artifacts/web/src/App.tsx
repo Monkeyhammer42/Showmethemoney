@@ -28,6 +28,8 @@ import LocalCouncils from "@/pages/local/LocalCouncils";
 import LocalCouncilProfile from "@/pages/local/LocalCouncilProfile";
 import LocalCouncilPlanning from "@/pages/local/LocalCouncilPlanning";
 import LocalPlanningDetail from "@/pages/local/LocalPlanningDetail";
+import PlanningIndex from "@/pages/local/PlanningIndex";
+import WhoRepresentsMe from "@/pages/local/WhoRepresentsMe";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -58,7 +60,9 @@ function Router() {
         <Route path="/local/councils" component={LocalCouncils} />
         <Route path="/local/council/:slug/planning" component={LocalCouncilPlanning} />
         <Route path="/local/council/:slug" component={LocalCouncilProfile} />
+        <Route path="/local/planning" component={PlanningIndex} />
         <Route path="/local/planning/:id" component={LocalPlanningDetail} />
+        <Route path="/local/who-represents-me" component={WhoRepresentsMe} />
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />
         <Route path="/journalist" component={JournalistMode} />

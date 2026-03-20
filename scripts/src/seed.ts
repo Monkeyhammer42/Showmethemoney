@@ -189,6 +189,7 @@ async function ensureInterest(args: {
   date: Date;
   interestType: string;
   description: string;
+  amount?: string | null;
   rawSourceRowId?: number | null;
 }) {
   const conds = [
@@ -211,7 +212,7 @@ async function ensureInterest(args: {
         summary: args.summary,
         recordType: "interest",
         date: args.date,
-        amount: null,
+        amount: args.amount ?? null,
         reviewStatus: "auto_ingested",
         directness: "direct",
         confidenceBand: "medium",
@@ -1801,6 +1802,7 @@ async function seed() {
     date: new Date("2024-02-14"),
     interestType: "Remunerated employment / honoraria",
     description: "Two speaking engagements, fees declared on register.",
+    amount: "1240.00",
   });
 
   /* Travel */

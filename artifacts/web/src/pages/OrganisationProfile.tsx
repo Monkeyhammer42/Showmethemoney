@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { Link } from "wouter";
 import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText, Network } from "lucide-react";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, extractAmountFromText } from "@/lib/format";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
@@ -42,6 +42,7 @@ type OrganisationProfileResponse = {
     recordType: string;
     date: string | null;
     amount: string | null;
+    interestDescription?: string | null;
     reviewStatus: string;
     directness: string;
     sourceId: number;
@@ -175,11 +176,21 @@ export default function OrganisationProfile() {
   }
 
   const subtitle = organisation.orgType ? `Type: ${organisation.orgType}` : null;
+
+  // Total financial amount from records (donations + interests with amounts, including extracted from description)
+  const totalFinancialAmount = organisation.records.reduce((acc, r) => {
+    const amt = r.amount ?? (r.interestDescription ? extractAmountFromText(r.interestDescription) : null);
+    if (!amt) return acc;
+    const n = parseFloat(String(amt).replace(/[^0-9.-]+/g, ""));
+    return acc + (Number.isFinite(n) ? n : 0);
+  }, 0);
+
   const stats = [
     { label: "Total Records", value: organisation.summaryStats.totalRecords },
     { label: "Donations", value: organisation.summaryStats.totalDonations },
     { label: "Interests", value: organisation.summaryStats.totalInterests },
     { label: "Travel", value: organisation.summaryStats.totalTravel },
+    ...(totalFinancialAmount > 0 ? [{ label: "Total financial (known)", value: formatMoney(totalFinancialAmount.toFixed(2)) }] : []),
   ];
 
   return (
@@ -229,7 +240,7 @@ export default function OrganisationProfile() {
           Explore their network
         </Link>
         {organisation.donationInsights && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-10">
+          <div className={`grid grid-cols-1 gap-4 mb-10 ${totalFinancialAmount > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             <Card className="p-5">
               <div className="text-sm text-muted-foreground">Total donated (known)</div>
               <div className="mt-1 text-2xl font-bold text-foreground">
@@ -237,6 +248,14 @@ export default function OrganisationProfile() {
               </div>
               <div className="mt-2 text-xs text-muted-foreground">Based on ingested donation records.</div>
             </Card>
+
+            {totalFinancialAmount > 0 && (
+              <Card className="p-5">
+                <div className="text-sm text-muted-foreground">Total financial (known)</div>
+                <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalFinancialAmount.toFixed(2))}</div>
+                <div className="mt-2 text-xs text-muted-foreground">Donations + interests with amounts (including extracted from descriptions).</div>
+              </Card>
+            )}
 
             <Card className="p-5 lg:col-span-2">
               <div className="flex items-center justify-between">

@@ -6,6 +6,7 @@ import {
   getPlanningApplicationById,
   getCouncilBySlug,
   getCouncilById,
+  listPlanningApplicationsAcrossCouncils,
 } from "@workspace/db/queries";
 
 const router: IRouter = Router();
@@ -20,6 +21,24 @@ function parseId(raw: string | undefined): number | null {
   if (!Number.isInteger(n) || n < 1) return null;
   return n;
 }
+
+router.get("/local/planning", async (req, res) => {
+  try {
+    const councilSlug = req.query.council ? String(req.query.council) : undefined;
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const limitRaw = req.query.limit != null ? Number(req.query.limit) : 50;
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(100, limitRaw) : 50;
+    const applications = await listPlanningApplicationsAcrossCouncils({
+      councilSlug,
+      status,
+      limit,
+    });
+    res.json({ applications });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
+  }
+});
 
 router.get("/local/councils", async (req, res) => {
   try {

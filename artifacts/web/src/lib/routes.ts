@@ -55,6 +55,14 @@ export function getLocalPlanningDetailRoute(id: number | string): string {
   return `/local/planning/${id}`;
 }
 
+export function getPlanningIndexRoute(): string {
+  return "/local/planning";
+}
+
+export function getWhoRepresentsMeRoute(): string {
+  return "/local/who-represents-me";
+}
+
 /** Deep link to Graph Explorer with entity pre-selected for "Explore network" mode. */
 export function getGraphExplorerExploreRoute(entityType: string, id: number, label: string, slug: string): string {
   const params = new URLSearchParams({

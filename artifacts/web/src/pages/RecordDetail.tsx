@@ -7,7 +7,9 @@ import {
   formatDate, 
   formatDirectnessLabel, 
   formatConfidenceBandLabel,
-  formatEntityTypeLabel
+  formatEntityTypeLabel,
+  formatMoney,
+  extractAmountFromText
 } from "@/lib/format";
 import { getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText } from "lucide-react";
@@ -109,8 +111,10 @@ export default function RecordDetail() {
       { label: "Accepted Date", value: formatDate(record.donationDetail.acceptedDate) },
     ];
   } else if (record.interestDetail) {
+    const amountDisplay = record.amount ?? extractAmountFromText(record.interestDetail.description);
     detailItems = [
       { label: "Interest Type", value: record.interestDetail.interestType },
+      ...(amountDisplay ? [{ label: "Amount", value: formatMoney(amountDisplay) }] : []),
       { label: "Registered Date", value: formatDate(record.interestDetail.registeredDate) },
       { label: "Description", value: record.interestDetail.description, fullWidth: true },
     ];
@@ -148,9 +152,10 @@ export default function RecordDetail() {
           <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground leading-tight">
             {record.title}
           </h1>
-          {record.amount && (
-            <div className="mt-4 text-2xl font-bold text-emerald-700">{record.amount}</div>
-          )}
+          {(() => {
+            const amt = record.amount ?? (record.interestDetail && extractAmountFromText(record.interestDetail.description));
+            return amt ? <div className="mt-4 text-2xl font-bold text-emerald-700">{formatMoney(amt)}</div> : null;
+          })()}
           {record.summary && (
             <p className="mt-4 text-lg text-slate-600 max-w-4xl leading-relaxed">{record.summary}</p>
           )}

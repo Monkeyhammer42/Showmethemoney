@@ -15,6 +15,7 @@ import graphRouter from "./graph";
 import compareRouter from "./compare";
 import operationalRouter from "./operational";
 import localRouter from "./local";
+import publicRouter from "./public";
 
 const router: IRouter = Router();
 
@@ -33,6 +34,7 @@ router.use(graphRouter);
 router.use(compareRouter);
 router.use(operationalRouter);
 router.use(localRouter);
+router.use(publicRouter);
 router.use(adminRecordsRouter);
 
 export default router;

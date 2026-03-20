@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { GetPersonBySlugParams, GetPersonBySlugResponse } from "@workspace/api-zod";
+import { GetPersonBySlugParams } from "@workspace/api-zod";
 import {
   getPersonProfilePageData,
   getPersonInsights,
@@ -75,8 +75,8 @@ router.get("/people/:slug", async (req, res) => {
       res.status(404).json({ error: "Person not found" });
       return;
     }
-    const data = GetPersonBySlugResponse.parse(person);
-    res.json(data);
+    // Return raw to preserve enriched record amounts (parse can strip them)
+    res.json(person);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });

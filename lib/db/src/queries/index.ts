@@ -36,6 +36,7 @@ export {
   getCouncilDetailForApi,
   getCouncilPlanningApplications,
   getPlanningApplicationById,
+  listPlanningApplicationsAcrossCouncils,
   getPersonCouncilMemberships,
   getPersonCommitteeRoles,
   getPlanningApplicationsByOrganisationId,

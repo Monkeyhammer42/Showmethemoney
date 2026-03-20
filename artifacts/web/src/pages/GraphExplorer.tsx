@@ -275,7 +275,32 @@ export default function GraphExplorer() {
             Explore connections between people, organisations, and APPGs. Each link is backed by a canonical record.
           </p>
 
-          <div className="mt-6 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Presets:</span>
+            <button
+              type="button"
+              onClick={() => setMode("explore")}
+              className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
+            >
+              Explore MP network
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("path")}
+              className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
+            >
+              Person → donor org
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("path")}
+              className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
+            >
+              Shared intermediaries
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setMode("explore")}
@@ -485,6 +510,31 @@ export default function GraphExplorer() {
           </div>
         )}
       </div>
+
+      {pathResult?.path && pathResult.path.nodes.length > 0 && (
+        <div className="shrink-0 border-t border-border bg-background">
+          <Container className="py-6">
+            <h2 className="text-lg font-semibold mb-2">Path (stepper view)</h2>
+            <div className="flex flex-wrap items-center gap-2 overflow-x-auto py-2">
+              {pathResult.path.nodes.map((n, i) => (
+                <React.Fragment key={`${n.entityType}-${n.entityId}`}>
+                  {i > 0 && (
+                    <span className="text-muted-foreground text-sm">→</span>
+                  )}
+                  <a
+                    href={n.slug ? getEntityRoute(n.entityType, n.slug) : "#"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-2 rounded-lg border border-border bg-card hover:border-primary/40 hover:bg-primary/5 text-sm font-medium"
+                  >
+                    {n.name}
+                  </a>
+                </React.Fragment>
+              ))}
+            </div>
+          </Container>
+        </div>
+      )}
 
       {pathResult && shared?.intermediaries?.length && (
         <div className="shrink-0 border-t border-border bg-background">

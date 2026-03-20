@@ -217,6 +217,36 @@ export async function getPlanningApplicationsByOrganisationId(orgId: number, lim
   return rows;
 }
 
+export async function listPlanningApplicationsAcrossCouncils(opts: {
+  councilSlug?: string;
+  status?: string;
+  limit?: number;
+}) {
+  const lim = Math.min(opts.limit ?? 50, 100);
+  const conditions = [];
+  if (opts.councilSlug) conditions.push(eq(councils.slug, opts.councilSlug));
+  if (opts.status) conditions.push(eq(planningApplications.status, opts.status));
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+  return db
+    .select({
+      id: planningApplications.id,
+      reference: planningApplications.reference,
+      title: planningApplications.title,
+      status: planningApplications.status,
+      applicantRaw: planningApplications.applicantRaw,
+      decidedAt: planningApplications.decidedAt,
+      councilId: councils.id,
+      councilSlug: councils.slug,
+      councilName: councils.name,
+    })
+    .from(planningApplications)
+    .innerJoin(councils, eq(councils.id, planningApplications.councilId))
+    .where(whereClause ?? sql`1=1`)
+    .orderBy(sql`${planningApplications.createdAt} DESC`)
+    .limit(lim);
+}
+
 export async function getCouncilDetailForApi(slug: string) {
   const council = await getCouncilBySlug(slug);
   if (!council) return null;

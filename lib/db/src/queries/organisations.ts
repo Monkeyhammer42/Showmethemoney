@@ -2,9 +2,11 @@ import { db } from "../index";
 import { organisations } from "../schema/organisations";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
+import { interestDetails, travelDetails } from "../schema/record-details";
 import { eq, sql, and, desc, inArray, count } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 import { people } from "../schema/people";
+import { extractAmountFromText } from "../extract-amount";
 
 export type OrganisationRecord = {
   id: number;
@@ -75,6 +77,7 @@ export async function getOrganisationProfilePageData(
       .select({
         id: records.id,
         title: records.title,
+        summary: records.summary,
         recordType: records.recordType,
         date: records.date,
         amount: records.amount,
@@ -82,9 +85,13 @@ export async function getOrganisationProfilePageData(
         directness: records.directness,
         sourceId: sources.id,
         sourceName: sources.name,
+        interestDescription: interestDetails.description,
+        travelCost: travelDetails.cost,
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
+      .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
+      .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
       .where(orgWhere)
       .orderBy(sql`${records.date} DESC NULLS LAST`)
       .limit(ORG_RECORDS_LIMIT),
@@ -95,6 +102,35 @@ export async function getOrganisationProfilePageData(
   const totalInterests = Number(s?.interests ?? 0);
   const totalTravel = Number(s?.travel ?? 0);
   const totalRecords = Number(s?.total ?? 0);
+
+  const enrichedRecords = orgRecords.map((r) => {
+    const row = r as {
+      amount?: string | null;
+      recordType: string;
+      interestDescription?: string | null;
+      summary?: string | null;
+      travelCost?: string | null;
+    };
+    const fromDesc = row.recordType === "interest" && row.interestDescription
+      ? extractAmountFromText(row.interestDescription)
+      : null;
+    const fromSummary = row.recordType === "interest" && row.summary ? extractAmountFromText(row.summary) : null;
+    const fromTravelCost = row.recordType === "travel" && row.travelCost ? row.travelCost : null;
+    const effectiveAmount =
+      row.amount ?? fromDesc ?? fromSummary ?? fromTravelCost;
+    return {
+      id: r.id,
+      title: r.title,
+      recordType: r.recordType,
+      date: r.date ? r.date.toISOString() : null,
+      amount: effectiveAmount,
+      reviewStatus: r.reviewStatus,
+      directness: r.directness,
+      sourceId: r.sourceId,
+      sourceName: r.sourceName,
+      interestDescription: row.recordType === "interest" ? row.interestDescription ?? row.summary : undefined,
+    };
+  });
 
   // Find which people also have declared interests linked to this organisation
   const interestPeopleRows = await db
@@ -175,10 +211,7 @@ export async function getOrganisationProfilePageData(
         };
       }),
     },
-    records: orgRecords.map((r) => ({
-      ...r,
-      date: r.date ? r.date.toISOString() : null,
-    })),
+    records: enrichedRecords,
   };
 }
 

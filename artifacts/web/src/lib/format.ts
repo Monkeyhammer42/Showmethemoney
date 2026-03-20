@@ -23,6 +23,33 @@ export function formatMoney(amount?: string | null): string {
   }).format(numericAmount);
 }
 
+/**
+ * Extract monetary value from interest/travel description text.
+ * Handles: trailing total (e.g. "| 981.00"), multiple £ amounts (summed), or first £ amount.
+ * Returns null if none found.
+ */
+export function extractAmountFromText(text?: string | null): string | null {
+  if (!text || typeof text !== "string") return null;
+  const clean = text.trim();
+
+  // 1. Trailing total: "| 981.00" or "| 981" at end (common in register of interests)
+  const trailingMatch = clean.match(/\|\s*([\d,]+(?:\.\d{2})?)\s*$/);
+  if (trailingMatch) return trailingMatch[1].replace(/,/g, "");
+
+  // 2. All £ amounts: sum them (e.g. "Flights (£435), accommodation (£346)" → 781)
+  const poundMatches = [...clean.matchAll(/£\s*([\d,]+(?:\.\d{2})?)/g)];
+  if (poundMatches.length > 0) {
+    const sum = poundMatches.reduce((acc, m) => acc + parseFloat(m[1].replace(/,/g, "")), 0);
+    return sum.toFixed(2);
+  }
+
+  // 3. First £ amount
+  const firstMatch = clean.match(/£\s*([\d,]+(?:\.\d{2})?)/);
+  if (firstMatch) return firstMatch[1].replace(/,/g, "");
+
+  return null;
+}
+
 export function formatPersonSubtitle(party?: string | null, chamber?: string | null, constituency?: string | null): string {
   const parts = [party, chamber, constituency].filter(Boolean);
   return parts.length > 0 ? parts.join(" • ") : "No political details available";
@@ -65,8 +92,22 @@ export function formatEntityTypeLabel(type: string): string {
   return map[type.toLowerCase()] || type;
 }
 
+const RELATION_LABELS: Record<string, string> = {
+  donated_to: "Donation to",
+  received_donation_from: "Received donation from",
+  has_interest_in: "Declared interest in",
+  officer_of: "Officer of",
+  director_of: "Director of",
+  psc_of: "Person with significant control",
+  supports_appg: "APPG role / support",
+  sponsored_travel_for: "Sponsored travel",
+  lobbied_by: "Lobbied by",
+  associated_with: "Associated with",
+};
+
 export function formatRelationTypeLabel(type: string): string {
-  return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const key = type.toLowerCase();
+  return RELATION_LABELS[key] ?? type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export function formatRecordTypeLabel(type: string): string {

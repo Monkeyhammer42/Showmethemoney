@@ -6,6 +6,8 @@ import {
   formatRecordTypeLabel,
   formatDate,
   formatDirectnessLabel,
+  formatMoney,
+  extractAmountFromText,
 } from "@/lib/format";
 import { getEntityRouteFromParts, getSourceRoute, getRecordRoute } from "@/lib/routes";
 import { ExternalLink, ShieldCheck, ShieldAlert, FileText, ChevronRight } from "lucide-react";
@@ -182,6 +184,7 @@ type TimelineRecord = {
   reviewStatus: string;
   directness: string;
   amount?: string | null;
+  interestDescription?: string | null; // for client-side amount extraction fallback
   sourceId: number;
   sourceName: string;
 };
@@ -217,9 +220,10 @@ export function TimelineList({ records }: { records: TimelineRecord[] }) {
               </Link>
             </h4>
             
-            {record.amount && (
-              <div className="mt-2 text-lg font-semibold text-emerald-700">{record.amount}</div>
-            )}
+            {(() => {
+              const amt = record.amount ?? (record.interestDescription && extractAmountFromText(record.interestDescription));
+              return amt ? <div className="mt-2 text-lg font-semibold text-emerald-700">{formatMoney(amt)}</div> : null;
+            })()}
             
             <div className="mt-3 flex flex-wrap gap-2 items-center">
               <ReviewStatusBadge status={record.reviewStatus} />

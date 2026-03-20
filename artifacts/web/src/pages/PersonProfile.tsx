@@ -2,7 +2,7 @@ import * as React from "react";
 import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
-import { formatPersonSubtitle, formatPersonSubtitleWithLocal, formatMoney } from "@/lib/format";
+import { formatPersonSubtitle, formatPersonSubtitleWithLocal, formatMoney, extractAmountFromText } from "@/lib/format";
 import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, Users, Network } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -35,6 +35,7 @@ export default function PersonProfile() {
           organisationName: string;
           organisationSlug: string;
           donationCount: number;
+          recordCount?: number;
           totalAmount: string;
           hasInterest?: boolean;
           relationLabel?: string;
@@ -125,12 +126,21 @@ export default function PersonProfile() {
       : formatPersonSubtitle(person.party, person.chamber, person.constituency);
   const showOneConnectedGraph = hasNationalRole && hasLocalRole;
 
+  // Total financial amount from records (donations + interests with amounts, including extracted from description)
+  const totalFinancialAmount = person.records.reduce((acc, r) => {
+    const amt = r.amount ?? (r.interestDescription ? extractAmountFromText(r.interestDescription) : null);
+    if (!amt) return acc;
+    const n = parseFloat(String(amt).replace(/[^0-9.-]+/g, ""));
+    return acc + (Number.isFinite(n) ? n : 0);
+  }, 0);
+
   // Calculate stats to display
   const stats = [
     { label: "Total Records", value: person.summaryStats.totalRecords },
     { label: "Donations", value: person.summaryStats.totalDonations },
     { label: "Interests", value: person.summaryStats.totalInterests },
     { label: "Travel", value: person.summaryStats.totalTravel },
+    ...(totalFinancialAmount > 0 ? [{ label: "Total financial (known)", value: formatMoney(totalFinancialAmount.toFixed(2)) }] : []),
   ];
 
   return (
@@ -183,7 +193,7 @@ export default function PersonProfile() {
               name: d.organisationName,
               subtitle: d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations"),
               relationLabel: undefined,
-              amountLabel: `${formatMoney(d.totalAmount)} · ${d.donationCount} record${d.donationCount === 1 ? "" : "s"}`,
+              amountLabel: `${formatMoney(d.totalAmount)} · ${(d.recordCount ?? d.donationCount)} record${(d.recordCount ?? d.donationCount) === 1 ? "" : "s"}`,
               volatilityLabel: d.volatilityLabel ?? null,
               evidenceBand: d.evidenceBand ?? null,
               href: getOrganisationRoute(d.organisationSlug),
@@ -252,12 +262,20 @@ export default function PersonProfile() {
 
         <section id="context" className="scroll-mt-28">
         {insights && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-10">
+          <div className={`grid grid-cols-1 gap-4 mb-10 ${totalFinancialAmount > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             <Card className="p-5">
               <div className="text-sm text-muted-foreground">Total donations (known)</div>
               <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(insights.totalDonationAmount)}</div>
               <div className="mt-2 text-xs text-muted-foreground">Based on ingested Electoral Commission records.</div>
             </Card>
+
+            {totalFinancialAmount > 0 && (
+              <Card className="p-5">
+                <div className="text-sm text-muted-foreground">Total financial (known)</div>
+                <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalFinancialAmount.toFixed(2))}</div>
+                <div className="mt-2 text-xs text-muted-foreground">Donations + interests with amounts (including extracted from descriptions).</div>
+              </Card>
+            )}
 
             <Card className="p-5 lg:col-span-2">
               <div className="flex items-center justify-between">
@@ -276,7 +294,7 @@ export default function PersonProfile() {
                       <div className="text-sm text-muted-foreground">
                         <div>
                           <span className="font-medium">{formatMoney(d.totalAmount)}</span>{" "}
-                          <span className="text-xs">({d.donationCount})</span>
+                          <span className="text-xs">({d.recordCount ?? d.donationCount} records)</span>
                         </div>
                         <div className="text-xs text-muted-foreground mt-0.5">
                           {d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations")}
@@ -292,7 +310,7 @@ export default function PersonProfile() {
 
         {insights && insights.biggestDonations.length > 0 && (
           <Card className="p-5 mb-10">
-            <div className="text-sm font-medium text-foreground">Largest donations (sample)</div>
+            <div className="text-sm font-medium text-foreground">Largest donations and interests (sample)</div>
             <ul className="mt-3 space-y-2">
               {insights.biggestDonations.map((d) => (
                 <li key={d.recordId} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

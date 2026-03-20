@@ -43,4 +43,11 @@ describe.skipIf(!localApiEnabled)("local councils API (schema includes councils)
     const res = await request(app).get("/api/local/councils/__no_such_council_slug__");
     expect(res.status).toBe(404);
   });
+
+  it("GET /api/local/planning returns applications list", async () => {
+    const res = await request(app).get("/api/local/planning");
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("applications");
+    expect(Array.isArray(res.body.applications)).toBe(true);
+  });
 });
