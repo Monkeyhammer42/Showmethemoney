@@ -109,7 +109,7 @@ export default function GraphExplorer() {
   const [fromPick, setFromPick] = React.useState<PickedEntity | null>(null);
   const [toPick, setToPick] = React.useState<PickedEntity | null>(null);
   const [maxDepth, setMaxDepth] = React.useState(5);
-  const [graphDepth, setGraphDepth] = React.useState(3);
+  const [graphDepth, setGraphDepth] = React.useState(5);
   const [egoData, setEgoData] = React.useState<EgoGraphResponse | null>(null);
   const [pathResult, setPathResult] = React.useState<GraphPathResponse | null>(null);
   const [shared, setShared] = React.useState<SharedIntermediariesResponse | null>(null);
@@ -128,9 +128,17 @@ export default function GraphExplorer() {
     sourceName: string;
   } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [hiddenNodeIds, setHiddenNodeIds] = React.useState<Set<string>>(new Set());
+  const [pinnedNodeIds, setPinnedNodeIds] = React.useState<Set<string>>(new Set());
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = React.useState({ width: 800, height: 500 });
   const searchString = useSearch();
+
+  // Reset hide/pin when graph data changes
+  React.useEffect(() => {
+    setHiddenNodeIds(new Set());
+    setPinnedNodeIds(new Set());
+  }, [egoData]);
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -167,7 +175,7 @@ export default function GraphExplorer() {
     setEgoData(null);
     try {
       const res = await fetch(
-        `/api/graph/ego?entity=${encodeURIComponent(toGraphParam(explorePick))}&depth=${graphDepth}&limit=100`
+        `/api/graph/ego?entity=${encodeURIComponent(toGraphParam(explorePick))}&depth=${graphDepth}&limit=500`
       );
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
       const data = (await res.json()) as EgoGraphResponse;
@@ -246,11 +254,13 @@ export default function GraphExplorer() {
 
   const graphData = React.useMemo(() => {
     if (!egoData) return { nodes: [], links: [] };
-    return {
-      nodes: egoData.nodes.map((n) => ({ ...n })),
-      links: egoData.links.map((l) => ({ ...l })),
-    };
-  }, [egoData]);
+    const nodes = egoData.nodes.filter((n) => !hiddenNodeIds.has(n.id));
+    const visibleIds = new Set(nodes.map((n) => n.id));
+    const links = egoData.links.filter(
+      (l) => visibleIds.has(l.source) && visibleIds.has(l.target)
+    );
+    return { nodes, links };
+  }, [egoData, hiddenNodeIds]);
 
 
   const maxSharedAmount = React.useMemo(() => {
@@ -423,6 +433,10 @@ export default function GraphExplorer() {
             <span className="inline-flex items-center gap-1.5">
               <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#e11d48" }} /> Lobbied
             </span>
+            <span className="mx-1">·</span>
+            <span className="font-medium">Hover node:</span>
+            <span>× hide</span>
+            <span>○ pin</span>
           </div>
         </Container>
       </div>
@@ -449,10 +463,19 @@ export default function GraphExplorer() {
 
         {egoData && graphData.nodes.length > 0 && (
           <>
-            <div className="absolute top-4 right-4 z-20">
+            <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
               <span className="text-sm font-medium text-foreground bg-white/95 dark:bg-slate-800/95 border border-border px-3 py-1.5 rounded-lg shadow-sm">
                 {graphData.nodes.length} nodes · {graphData.links.length} connection{graphData.links.length !== 1 ? "s" : ""}
               </span>
+              {hiddenNodeIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHiddenNodeIds(new Set())}
+                  className="text-xs px-2 py-1 rounded-lg border border-border bg-white/95 hover:bg-muted/60"
+                >
+                  Restore {hiddenNodeIds.size} hidden node{hiddenNodeIds.size !== 1 ? "s" : ""}
+                </button>
+              )}
             </div>
             <ConnectionGraph
               center={egoData.center}
@@ -460,6 +483,17 @@ export default function GraphExplorer() {
               links={graphData.links}
               width={dimensions.width}
               height={dimensions.height}
+              hiddenNodeIds={hiddenNodeIds}
+              pinnedNodeIds={pinnedNodeIds}
+              onHideNode={(id) => setHiddenNodeIds((s) => new Set([...s, id]))}
+              onPinNode={(id) =>
+                setPinnedNodeIds((s) => {
+                  const next = new Set(s);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                })
+              }
               onLinkClick={(l) => {
                 setSelectedEdge({
                   relationType: l.relationType,

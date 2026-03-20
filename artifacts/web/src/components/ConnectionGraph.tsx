@@ -75,10 +75,25 @@ type Props = {
   links: LinkData[];
   width: number;
   height: number;
+  hiddenNodeIds?: Set<string>;
+  pinnedNodeIds?: Set<string>;
   onLinkClick?: (link: LinkData) => void;
+  onHideNode?: (nodeId: string) => void;
+  onPinNode?: (nodeId: string) => void;
 };
 
-export function ConnectionGraph({ center, nodes, links, width, height, onLinkClick }: Props) {
+export function ConnectionGraph({
+  center,
+  nodes,
+  links,
+  width,
+  height,
+  hiddenNodeIds,
+  pinnedNodeIds,
+  onLinkClick,
+  onHideNode,
+  onPinNode,
+}: Props) {
   const svgRef = React.useRef<SVGSVGElement>(null);
   const [pan, setPan] = React.useState({ x: 0, y: 0 });
   const [zoom, setZoom] = React.useState(0.8);
@@ -186,41 +201,57 @@ export function ConnectionGraph({ center, nodes, links, width, height, onLinkCli
       onMouseLeave={handleMouseLeave}
     >
       <g transform={`translate(${cx}, ${cy}) scale(${zoom}) translate(0,0)`}>
-        {/* Links first */}
-        {links.map((link) => {
-          const src = positions.get(typeof link.source === "string" ? link.source : (link.source as Node).id);
-          const tgt = positions.get(typeof link.target === "string" ? link.target : (link.target as Node).id);
-          if (!src || !tgt) return null;
-          return (
-            <g
-              key={`${link.source}-${link.target}-${link.recordId}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onLinkClick?.(link);
-              }}
-            >
-              <line
-                x1={src.x}
-                y1={src.y}
-                x2={tgt.x}
-                y2={tgt.y}
-                stroke="transparent"
-                strokeWidth={12}
-                className="cursor-pointer"
-              />
-              <line
-                x1={src.x}
-                y1={src.y}
-                x2={tgt.x}
-                y2={tgt.y}
-                stroke={linkColor(link.relationType)}
-                strokeWidth={2}
-                strokeOpacity={0.7}
-                className="pointer-events-none"
-              />
-            </g>
-          );
-        })}
+        {/* Links first - offset duplicates between same pair for visibility */}
+        {(() => {
+          const pairCounters = new Map<string, number>();
+          return links.map((link) => {
+            const srcId = typeof link.source === "string" ? link.source : (link.source as Node).id;
+            const tgtId = typeof link.target === "string" ? link.target : (link.target as Node).id;
+            const pairKey = srcId < tgtId ? `${srcId}|${tgtId}` : `${tgtId}|${srcId}`;
+            const idx = pairCounters.get(pairKey) ?? 0;
+            pairCounters.set(pairKey, idx + 1);
+            const total = pairCounters.get(pairKey)!;
+
+            const src = positions.get(srcId);
+            const tgt = positions.get(tgtId);
+            if (!src || !tgt) return null;
+            const dx = tgt.x - src.x;
+            const dy = tgt.y - src.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const perpX = (-dy / len) * (idx - (total - 1) / 2) * 3;
+            const perpY = (dx / len) * (idx - (total - 1) / 2) * 3;
+
+            return (
+              <g
+                key={`${link.source}-${link.target}-${link.recordId}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onLinkClick?.(link);
+                }}
+              >
+                <line
+                  x1={src.x + perpX}
+                  y1={src.y + perpY}
+                  x2={tgt.x + perpX}
+                  y2={tgt.y + perpY}
+                  stroke="transparent"
+                  strokeWidth={12}
+                  className="cursor-pointer"
+                />
+                <line
+                  x1={src.x + perpX}
+                  y1={src.y + perpY}
+                  x2={tgt.x + perpX}
+                  y2={tgt.y + perpY}
+                  stroke={linkColor(link.relationType)}
+                  strokeWidth={2}
+                  strokeOpacity={0.7}
+                  className="pointer-events-none"
+                />
+              </g>
+            );
+          });
+        })()}
 
         {/* Nodes */}
         {nodes.map((node) => {
@@ -230,6 +261,7 @@ export function ConnectionGraph({ center, nodes, links, width, height, onLinkCli
           const r = isCenter ? NODE_R + 4 : NODE_R;
           const color = NODE_COLORS[node.entityType] ?? "#94a3b8";
           const href = node.slug ? getEntityRoute(node.entityType, node.slug) : null;
+          const isPinned = pinnedNodeIds?.has(node.id);
 
           return (
             <g
@@ -246,6 +278,9 @@ export function ConnectionGraph({ center, nodes, links, width, height, onLinkCli
             >
               <circle r={r + 2} fill="white" stroke={color} strokeWidth={2} />
               <circle r={r} fill={color} fillOpacity={0.9} />
+              {isPinned && (
+                <circle r={4} cx={r - 2} cy={-r + 2} fill="white" stroke={color} strokeWidth={1} />
+              )}
               <text
                 y={r + 14}
                 textAnchor="middle"
@@ -257,6 +292,32 @@ export function ConnectionGraph({ center, nodes, links, width, height, onLinkCli
                   ? (node.name ?? node.id).slice(0, 12) + "…"
                   : node.name ?? node.id}
               </text>
+              {onHideNode && !isCenter && (
+                <g
+                  className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onHideNode(node.id);
+                  }}
+                >
+                  <circle r={10} cx={r + 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
+                  <text x={r + 4} y={-r + 4} textAnchor="middle" fontSize={10} fill="#64748b">×</text>
+                </g>
+              )}
+              {onPinNode && (
+                <g
+                  className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPinNode(node.id);
+                  }}
+                >
+                  <circle r={8} cx={-r - 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
+                  <text x={-r - 4} y={-r + 3} textAnchor="middle" fontSize={9} fill="#64748b">
+                    {isPinned ? "📌" : "○"}
+                  </text>
+                </g>
+              )}
             </g>
           );
         })}

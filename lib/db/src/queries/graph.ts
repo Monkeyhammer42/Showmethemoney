@@ -148,7 +148,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           ),
         ),
       )
-      .limit(150);
+      .limit(500);
 
     for (const r of rows) {
       const amt = r.amount != null ? String(r.amount) : null;
@@ -219,7 +219,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           or(isNotNull(records.personId), isNotNull(records.appgId)),
         ),
       )
-      .limit(150);
+      .limit(500);
 
     for (const r of rows) {
       const amt = r.amount != null ? String(r.amount) : null;
@@ -290,7 +290,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           or(isNotNull(records.personId), isNotNull(records.organisationId)),
         ),
       )
-      .limit(150);
+      .limit(500);
 
     for (const r of rows) {
       const amt = r.amount != null ? String(r.amount) : null;
@@ -625,8 +625,8 @@ export async function getEgoGraph(opts: {
   depth?: number;
   limit?: number;
 }): Promise<EgoGraphResponse> {
-  const depth = Math.min(8, Math.max(1, opts.depth ?? 2));
-  const limit = Math.min(200, Math.max(20, opts.limit ?? 80));
+  const depth = Math.min(10, Math.max(1, opts.depth ?? 3));
+  const limit = Math.min(2000, Math.max(50, opts.limit ?? 500));
 
   const nodeMap = new Map<string, EgoGraphNode>();
   const linkSet = new Set<string>();
@@ -647,7 +647,7 @@ export async function getEgoGraph(opts: {
       const nextType = e.targetEntityType as EntityType;
       const nextId = e.targetEntityId as number;
       const nextKey = entityKey(nextType, nextId);
-      const linkKey = `${entityKey(cur.entityType, cur.entityId)}->${nextKey}`;
+      const linkKey = `${entityKey(cur.entityType, cur.entityId)}->${nextKey}:${e.recordId}`;
       if (linkSet.has(linkKey)) continue;
       linkSet.add(linkKey);
       totalLinks++;
