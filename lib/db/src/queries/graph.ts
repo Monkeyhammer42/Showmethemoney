@@ -625,7 +625,7 @@ export async function getEgoGraph(opts: {
   depth?: number;
   limit?: number;
 }): Promise<EgoGraphResponse> {
-  const depth = Math.min(3, Math.max(1, opts.depth ?? 2));
+  const depth = Math.min(8, Math.max(1, opts.depth ?? 2));
   const limit = Math.min(200, Math.max(20, opts.limit ?? 80));
 
   const nodeMap = new Map<string, EgoGraphNode>();

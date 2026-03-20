@@ -75,7 +75,6 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "react-force-graph-2d": "^1.29.1",
     "use-debounce": "^10.1.0"
   }
 }

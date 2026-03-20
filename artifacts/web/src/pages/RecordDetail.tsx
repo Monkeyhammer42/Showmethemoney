@@ -12,7 +12,7 @@ import {
   extractAmountFromText
 } from "@/lib/format";
 import { getEntityRouteFromParts } from "@/lib/routes";
-import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText } from "lucide-react";
+import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText, Database } from "lucide-react";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { useQuery } from "@tanstack/react-query";
 
@@ -59,6 +59,20 @@ export default function RecordDetail() {
     },
   });
 
+  const { data: rawFull } = useQuery({
+    queryKey: ["record-raw-full", id],
+    enabled: id > 0 && Boolean(record?.id),
+    queryFn: async () => {
+      const res = await fetch(`/api/records/${id}/raw`);
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return (await res.json()) as Promise<{
+        recordId: number;
+        rawSourceRowId: number | null;
+        rawData: string | null;
+      }>;
+    },
+  });
+
   const confidenceDecay = React.useMemo(() => {
     if (!record?.date) return null;
     const d = new Date(record.date);
@@ -74,6 +88,23 @@ export default function RecordDetail() {
     }
     return { label: "Confidence decay: Low", level: "Low" as const };
   }, [record?.date, record?.confidenceBand]);
+
+  // Parse full raw source data (e.g. Electoral Commission JSON) for display — must be before early returns (hooks rule)
+  const rawSourceItems: DetailItem[] = React.useMemo(() => {
+    if (!rawFull?.rawData) return [];
+    try {
+      const parsed = JSON.parse(rawFull.rawData) as Record<string, unknown>;
+      if (typeof parsed !== "object" || parsed === null) return [];
+      const isEC = "ECRef" in parsed || "RegulatedEntityName" in parsed;
+      if (!isEC) return [];
+      const fmt = (k: string) => k.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase()).trim();
+      return Object.entries(parsed)
+        .filter(([, v]) => v != null && String(v).trim() !== "")
+        .map(([k, v]) => ({ label: fmt(k), value: String(v) }));
+    } catch {
+      return [];
+    }
+  }, [rawFull?.rawData]);
 
   if (isLoading) {
     return (
@@ -175,6 +206,20 @@ export default function RecordDetail() {
                 <p className="mt-6 text-muted-foreground italic">No specific sub-details available for this record type.</p>
               )}
             </section>
+
+            {rawSourceItems.length > 0 && (
+              <section>
+                <SectionHeading className="flex items-center gap-2 border-b border-border pb-3">
+                  <Database className="w-5 h-5 text-primary" /> Source data (Electoral Commission)
+                </SectionHeading>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  All fields from the original Electoral Commission record.
+                </p>
+                <div className="mt-6 bg-slate-50 rounded-xl p-6 border border-slate-100">
+                  <KeyValueList items={rawSourceItems} />
+                </div>
+              </section>
+            )}
 
             <section>
               <SectionHeading className="flex items-center gap-2 border-b border-border pb-3">

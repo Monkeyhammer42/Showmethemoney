@@ -28,7 +28,7 @@ router.get("/graph/ego", async (req, res) => {
     const depth = (() => {
       const v = Array.isArray(req.query.depth) ? req.query.depth[0] : req.query.depth;
       const n = v == null ? NaN : parseInt(String(v), 10);
-      return Number.isFinite(n) ? Math.max(1, Math.min(3, n)) : 2;
+      return Number.isFinite(n) ? Math.max(1, Math.min(8, n)) : 2;
     })();
     const limit = (() => {
       const v = Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit;
@@ -59,7 +59,7 @@ router.get("/graph/path", async (req, res) => {
     const maxDepth = (() => {
       const v = Array.isArray(req.query.maxDepth) ? req.query.maxDepth[0] : req.query.maxDepth;
       const n = v == null ? NaN : parseInt(String(v), 10);
-      return Number.isFinite(n) ? Math.max(1, n) : 3;
+      return Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 5;
     })();
 
     const result = await getGraphPath({

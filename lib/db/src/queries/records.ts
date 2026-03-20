@@ -361,6 +361,34 @@ export async function getRecordRawSnippetData(id: number, opts?: { maxChars?: nu
   };
 }
 
+export type RecordRawFull = {
+  recordId: number;
+  rawSourceRowId: number | null;
+  rawData: string | null;
+};
+
+/** Returns full raw source data (no truncation) for provenance display. */
+export async function getRecordRawFullData(id: number): Promise<RecordRawFull | null> {
+  const rows = await db
+    .select({
+      recordId: records.id,
+      rawSourceRowId: records.rawSourceRowId,
+      rawData: sourceRecordsRaw.rawData,
+    })
+    .from(records)
+    .leftJoin(sourceRecordsRaw, eq(records.rawSourceRowId, sourceRecordsRaw.id))
+    .where(eq(records.id, id))
+    .limit(1);
+
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    recordId: r.recordId,
+    rawSourceRowId: r.rawSourceRowId ?? null,
+    rawData: r.rawData ? String(r.rawData) : null,
+  };
+}
+
 const REVIEW_QUEUE_STATUSES: ReviewStatus[] = ["unreviewed", "auto_ingested"];
 
 /** Statuses that make a record visible on the public site. */

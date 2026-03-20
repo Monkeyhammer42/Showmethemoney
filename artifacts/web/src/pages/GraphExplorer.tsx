@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Container, Card, Badge, EmptyState } from "@/components/shared";
 import { Link, useSearch } from "wouter";
-import { Loader2, Link2, AlertCircle, Network, ExternalLink, ZoomIn, ZoomOut } from "lucide-react";
+import { Loader2, Link2, AlertCircle, Network, ExternalLink } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -14,7 +14,7 @@ import { GraphEntityPicker, type PickedEntity } from "@/components/GraphEntityPi
 import { getRelationVisual } from "@/lib/influenceTokens";
 import { formatMoney } from "@/lib/format";
 import { getEntityRoute, getRecordRoute } from "@/lib/routes";
-import ForceGraph2D from "react-force-graph-2d";
+import { ConnectionGraph } from "@/components/ConnectionGraph";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -97,21 +97,6 @@ const NODE_COLORS: Record<EntityType, string> = {
   appg: "#f59e0b",
 };
 
-const RELATION_COLORS: Record<string, string> = {
-  donated_to: "#14b8a6",
-  received_donation_from: "#14b8a6",
-  has_interest_in: "#6366f1",
-  officer_of: "#64748b",
-  director_of: "#64748b",
-  supports_appg: "#8b5cf6",
-  sponsored_travel_for: "#f59e0b",
-  associated_with: "#94a3b8",
-};
-
-function getEdgeColor(relationType: string): string {
-  return RELATION_COLORS[relationType.toLowerCase()] ?? "#94a3b8";
-}
-
 function evidenceBadgeVariant(band: "High" | "Medium" | "Low") {
   if (band === "High") return "success";
   if (band === "Medium") return "warning";
@@ -123,8 +108,8 @@ export default function GraphExplorer() {
   const [explorePick, setExplorePick] = React.useState<PickedEntity | null>(null);
   const [fromPick, setFromPick] = React.useState<PickedEntity | null>(null);
   const [toPick, setToPick] = React.useState<PickedEntity | null>(null);
-  const [maxDepth, setMaxDepth] = React.useState(3);
-  const [graphDepth, setGraphDepth] = React.useState(2);
+  const [maxDepth, setMaxDepth] = React.useState(5);
+  const [graphDepth, setGraphDepth] = React.useState(3);
   const [egoData, setEgoData] = React.useState<EgoGraphResponse | null>(null);
   const [pathResult, setPathResult] = React.useState<GraphPathResponse | null>(null);
   const [shared, setShared] = React.useState<SharedIntermediariesResponse | null>(null);
@@ -143,10 +128,20 @@ export default function GraphExplorer() {
     sourceName: string;
   } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const graphRef = React.useRef<any>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = React.useState({ width: 800, height: 500 });
   const searchString = useSearch();
+
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const { width, height } = entries[0]?.contentRect ?? { width: 800, height: 500 };
+      setDimensions({ width: Math.max(300, width), height: Math.max(400, height) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Deep link from person/org profile: ?explore=person:123&label=Name&slug=slug
   React.useEffect(() => {
@@ -164,17 +159,6 @@ export default function GraphExplorer() {
       }
     }
   }, [searchString]);
-
-  React.useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const { width, height } = entries[0]?.contentRect ?? { width: 800, height: 500 };
-      setDimensions({ width: Math.max(300, width), height: Math.max(400, height) });
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   const loadEgoGraph = React.useCallback(async () => {
     if (!explorePick) return;
@@ -268,14 +252,6 @@ export default function GraphExplorer() {
     };
   }, [egoData]);
 
-  const totalByLink = React.useCallback((l: { amount?: string | null }) => {
-    const amt = l.amount ? parseFloat(String(l.amount).replace(/[^0-9.-]/g, "")) : 0;
-    return Number.isFinite(amt) ? amt : 0;
-  }, []);
-
-  const handleZoomIn = () => graphRef.current?.zoom(graphRef.current.zoom() * 1.2, 400);
-  const handleZoomOut = () => graphRef.current?.zoom(graphRef.current.zoom() / 1.2, 400);
-  const handleCenter = () => graphRef.current?.centerAt(0, 0, 1000);
 
   const maxSharedAmount = React.useMemo(() => {
     if (!shared?.intermediaries?.length) return 1;
@@ -363,9 +339,9 @@ export default function GraphExplorer() {
                   <input
                     type="number"
                     min={1}
-                    max={3}
+                    max={8}
                     value={graphDepth}
-                    onChange={(e) => setGraphDepth(Math.min(3, Math.max(1, parseInt(e.target.value || "2", 10))))}
+                    onChange={(e) => setGraphDepth(Math.min(8, Math.max(1, parseInt(e.target.value || "3", 10))))}
                     className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
                   />
                 </div>
@@ -389,9 +365,9 @@ export default function GraphExplorer() {
                     <input
                       type="number"
                       min={1}
-                      max={8}
+                      max={10}
                       value={maxDepth}
-                      onChange={(e) => setMaxDepth(Math.min(8, Math.max(1, parseInt(e.target.value || "3", 10))))}
+                      onChange={(e) => setMaxDepth(Math.min(10, Math.max(1, parseInt(e.target.value || "5", 10))))}
                       className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
                     />
                   </div>
@@ -416,7 +392,8 @@ export default function GraphExplorer() {
             )}
           </Card>
 
-          <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
+          <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
+            <span className="font-medium">Nodes:</span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full" style={{ backgroundColor: NODE_COLORS.person }} /> Person
             </span>
@@ -426,19 +403,26 @@ export default function GraphExplorer() {
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full" style={{ backgroundColor: NODE_COLORS.appg }} /> APPG
             </span>
+            <span className="mx-1">·</span>
+            <span className="font-medium">Connections:</span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#0d9488" }} /> Donated
+              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#14b8a6" }} /> Donations
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#14b8a6" }} /> Received
+              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#6366f1" }} /> Interests
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#6366f1" }} /> Interests
+              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#f59e0b" }} /> Travel
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#f59e0b" }} /> Travel
+              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#64748b" }} /> Officer/Director
             </span>
-            <span className="text-muted-foreground/70">· Node pie = Donated / Received / Interests / Travel</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#8b5cf6" }} /> APPG support
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#e11d48" }} /> Lobbied
+            </span>
           </div>
         </Container>
       </div>
@@ -447,10 +431,10 @@ export default function GraphExplorer() {
         {!egoData && !loading && !(pathResult && !pathResult.path) && (
           <div className="absolute inset-0 flex items-center justify-center">
             <EmptyState
-              title="No graph loaded"
+              title="No connections loaded"
               description={
                 mode === "explore"
-                  ? "Pick an entity and click Explore to see its network."
+                  ? "Pick an entity and click Explore to see its connections."
                   : "Pick two entities and click Find path to trace connections."
               }
             />
@@ -465,153 +449,22 @@ export default function GraphExplorer() {
 
         {egoData && graphData.nodes.length > 0 && (
           <>
-            <div className="absolute top-4 right-4 z-20 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-border shadow-sm hover:bg-muted"
-                aria-label="Zoom in"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-border shadow-sm hover:bg-muted"
-                aria-label="Zoom out"
-              >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleCenter}
-                className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-border shadow-sm hover:bg-muted text-xs"
-              >
-                Center
-              </button>
+            <div className="absolute top-4 right-4 z-20">
+              <span className="text-sm font-medium text-foreground bg-white/95 dark:bg-slate-800/95 border border-border px-3 py-1.5 rounded-lg shadow-sm">
+                {graphData.nodes.length} nodes · {graphData.links.length} connection{graphData.links.length !== 1 ? "s" : ""}
+              </span>
             </div>
-
-            <ForceGraph2D
-              ref={graphRef}
-              graphData={graphData}
+            <ConnectionGraph
+              center={egoData.center}
+              nodes={graphData.nodes}
+              links={graphData.links}
               width={dimensions.width}
               height={dimensions.height}
-              nodeLabel={(n: any) => n.name ?? n.id}
-              nodeColor={(n: any) => NODE_COLORS[n.entityType] ?? "#94a3b8"}
-              nodeVal={(n: any) => 12 + (n.id === egoData?.center?.entityType + ":" + egoData?.center?.entityId ? 8 : 0)}
-              nodeCanvasObject={(node: any, ctx, globalScale) => {
-                const label = node.name ?? node.id;
-                const fontSize = 12 / globalScale;
-                ctx.font = `${fontSize}px Sans-Serif`;
-
-                const donated = node.donated ?? 0;
-                const received = node.received ?? 0;
-                const interests = node.interests ?? 0;
-                const travel = node.travel ?? 0;
-                const total = donated + received + interests + travel;
-                const hasPie = total > 0;
-
-                const r = hasPie ? 14 : 10;
-                const x = node.x ?? 0;
-                const y = node.y ?? 0;
-
-                ctx.beginPath();
-                ctx.arc(x, y, r + 2, 0, 2 * Math.PI);
-                ctx.fillStyle = "rgba(255,255,255,0.9)";
-                ctx.fill();
-                ctx.strokeStyle = NODE_COLORS[node.entityType] ?? "#94a3b8";
-                ctx.lineWidth = 2;
-                ctx.stroke();
-
-                if (hasPie) {
-                  let start = -Math.PI / 2;
-                  if (donated > 0) {
-                    const slice = (donated / total) * 2 * Math.PI;
-                    ctx.fillStyle = "#0d9488";
-                    ctx.beginPath();
-                    ctx.moveTo(x, y);
-                    ctx.arc(x, y, r, start, start + slice);
-                    ctx.closePath();
-                    ctx.fill();
-                    start += slice;
-                  }
-                  if (received > 0) {
-                    const slice = (received / total) * 2 * Math.PI;
-                    ctx.fillStyle = "#14b8a6";
-                    ctx.beginPath();
-                    ctx.moveTo(x, y);
-                    ctx.arc(x, y, r, start, start + slice);
-                    ctx.closePath();
-                    ctx.fill();
-                    start += slice;
-                  }
-                  if (interests > 0) {
-                    const slice = (interests / total) * 2 * Math.PI;
-                    ctx.fillStyle = "#6366f1";
-                    ctx.beginPath();
-                    ctx.moveTo(x, y);
-                    ctx.arc(x, y, r, start, start + slice);
-                    ctx.closePath();
-                    ctx.fill();
-                    start += slice;
-                  }
-                  if (travel > 0) {
-                    ctx.fillStyle = "#f59e0b";
-                    ctx.beginPath();
-                    ctx.moveTo(x, y);
-                    ctx.arc(x, y, r, start, start + (travel / total) * 2 * Math.PI);
-                    ctx.closePath();
-                    ctx.fill();
-                  }
-                } else {
-                  ctx.fillStyle = NODE_COLORS[node.entityType] ?? "#94a3b8";
-                  ctx.beginPath();
-                  ctx.arc(x, y, r, 0, 2 * Math.PI);
-                  ctx.fill();
-                }
-
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.fillStyle = "rgba(0,0,0,0.8)";
-                const shortLabel = label.length > 12 ? label.slice(0, 10) + "…" : label;
-                ctx.fillText(shortLabel, x, y + r + fontSize + 2);
-              }}
-              linkColor={(l: any) => getEdgeColor(l.relationType)}
-              linkWidth={(l: any) => {
-                const amt = totalByLink(l);
-                if (amt <= 0) return 1.5;
-                const w = Math.min(6, 1.5 + Math.log10(amt + 1) * 1.2);
-                return w;
-              }}
-              linkLabel={(l: any) => {
-                const amt = l.amount != null ? String(l.amount) : null;
-                const rt = (l.relationType ?? "").toLowerCase();
-                const dir =
-                  rt === "donated_to"
-                    ? "Donated"
-                    : rt === "received_donation_from"
-                      ? "Received"
-                      : rt === "sponsored_travel_for"
-                        ? "Travel"
-                        : "";
-                const label = l.label ?? "";
-                const parts = [dir, label, amt ? formatMoney(amt) : null].filter(Boolean);
-                return parts.length ? parts.join(" · ") : null;
-              }}
-              linkDirectionalArrowLength={4}
-              linkDirectionalArrowRelPos={1}
-              onNodeDragEnd={(node: any) => {
-                node.fx = node.x;
-                node.fy = node.y;
-              }}
-              onNodeClick={(n: any) => {
-                if (n.slug) window.open(getEntityRoute(n.entityType, n.slug), "_blank");
-              }}
-              onLinkClick={(l: any) => {
+              onLinkClick={(l) => {
                 setSelectedEdge({
                   relationType: l.relationType,
                   label: l.label,
-                  directness: l.directness,
+                  directness: "direct",
                   confidenceBand: "medium",
                   reviewStatus: "human_checked",
                   recordId: l.recordId,
@@ -622,9 +475,6 @@ export default function GraphExplorer() {
                 });
                 setSheetOpen(true);
               }}
-              cooldownTicks={100}
-              d3AlphaDecay={0.02}
-              d3VelocityDecay={0.3}
             />
           </>
         )}

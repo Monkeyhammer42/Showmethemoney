@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { GetRecordsQueryParams, GetRecordParams, GetRecordResponse } from "@workspace/api-zod";
-import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawSnippetData } from "@workspace/db/queries";
+import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawSnippetData, getRecordRawFullData } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -72,6 +72,25 @@ router.get("/records/:id/raw-snippet", async (req, res) => {
       return;
     }
     res.json(rawSnippet);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.get("/records/:id/raw", async (req, res) => {
+  try {
+    const id = parseInt(String(req.params.id ?? "0"), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const raw = await getRecordRawFullData(id);
+    if (!raw) {
+      res.status(404).json({ error: "Record not found" });
+      return;
+    }
+    res.json(raw);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });

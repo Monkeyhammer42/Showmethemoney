@@ -67,6 +67,13 @@ function parseCSV(text: string): Record<string, string>[] {
 
 function parseDate(dateStr: string): Date | undefined {
   if (!dateStr) return undefined;
+  // EC uses DD/MM/YYYY; new Date() fails on that format
+  const m = dateStr.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) {
+    const [, day, month, year] = m;
+    const d = new Date(parseInt(year!, 10), parseInt(month!, 10) - 1, parseInt(day!, 10));
+    return isNaN(d.getTime()) ? undefined : d;
+  }
   const d = new Date(dateStr);
   return isNaN(d.getTime()) ? undefined : d;
 }
@@ -96,6 +103,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       excerpt:
         "Bulk import of Electoral Commission donations from the public register (paginated).",
     });
+    console.log("[EC ingest] Source ready, fetching from EC API...");
     const pageSize = parseInt(process.env.EC_PAGE_SIZE || "5000", 10);
     if (!Number.isFinite(pageSize) || pageSize <= 0) {
       throw new Error(`EC_PAGE_SIZE must be a positive integer (got ${String(process.env.EC_PAGE_SIZE)})`);
@@ -121,13 +129,18 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
     let errored = 0;
     const seenPageSignatures = new Set<string>();
 
+    const fetchTimeoutMs = parseInt(process.env.EC_FETCH_TIMEOUT_MS || "60000", 10);
     while (true) {
       const ecQuery = new URLSearchParams(baseParams);
       ecQuery.set("start", String(start));
       ecQuery.set("rows", String(pageSize));
 
       const url = `${EC_API_URL}?${ecQuery.toString()}`;
-      const response = await fetch(url);
+      console.log(`[EC ingest] Fetching page start=${start} (timeout ${fetchTimeoutMs}ms)...`);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), fetchTimeoutMs);
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         throw new Error(`EC API returned ${response.status}: ${response.statusText}`);
@@ -136,6 +149,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       const csvText = await response.text();
       const allRows = parseCSV(csvText);
       const rows = allRows;
+      console.log(`[EC ingest] Page start=${start}: received ${rows.length} rows`);
 
       if (rows.length === 0) break;
 
@@ -153,6 +167,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
         rawData: JSON.stringify(row),
       }));
       const { rawRowIds } = await fetchAndStoreRaw(source.id, rawRows);
+      console.log(`[EC ingest] Stored raw rows, processing ${rows.length} donations...`);
 
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
@@ -245,6 +260,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       // If we got fewer than a full page, we reached the end.
       if (rows.length < pageSize) break;
       start += rows.length;
+      console.log(`[EC ingest] Page done. Total so far: created=${created} updated=${updated} errored=${errored}`);
     }
 
     await updateIngestionRunStatus(runId, {

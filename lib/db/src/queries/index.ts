@@ -10,6 +10,7 @@ export {
   bulkApproveRecords,
   getRecordLineageData,
   getRecordRawSnippetData,
+  getRecordRawFullData,
 } from "./records";
 export {
   getSameDayClusters,
@@ -29,6 +30,13 @@ export {
   getPossibleDuplicates,
   getRecordHistory,
 } from "./operational";
+export {
+  runVerification,
+  mergePeople,
+  mergeOrganisations,
+  deleteDuplicateRecords,
+  deleteOrphanRecord,
+} from "./verification";
 export {
   listCouncils,
   getCouncilBySlug,
