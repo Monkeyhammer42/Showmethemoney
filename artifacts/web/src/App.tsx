@@ -22,6 +22,7 @@ import AdminRedirect from "./pages/admin/AdminRedirect";
 import AdminWatchlist from "./pages/admin/AdminWatchlist";
 import AdminIngestion from "./pages/admin/AdminIngestion";
 import AdminReviewQueue from "./pages/admin/AdminReviewQueue";
+import AdminVerification from "./pages/admin/AdminVerification";
 import NotFound from "@/pages/not-found";
 import LocalHome from "@/pages/local/LocalHome";
 import LocalCouncils from "@/pages/local/LocalCouncils";
@@ -70,6 +71,7 @@ function Router() {
         <Route path="/admin/watchlist" component={AdminWatchlist} />
         <Route path="/admin/ingestion" component={AdminIngestion} />
         <Route path="/admin/review" component={AdminReviewQueue} />
+        <Route path="/admin/verification" component={AdminVerification} />
         <Route component={NotFound} />
       </Switch>
     </AppShell>

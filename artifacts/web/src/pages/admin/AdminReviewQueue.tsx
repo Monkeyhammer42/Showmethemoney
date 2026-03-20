@@ -374,10 +374,36 @@ export default function AdminReviewQueue() {
 
       {data && data.records.length > 0 && (
         <>
-          <div className="mb-4 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">
-              {data.total} record{data.total !== 1 ? "s" : ""} to review
-            </span>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="text-sm text-muted-foreground">
+                {data.total} record{data.total !== 1 ? "s" : ""} to review
+              </span>
+              {(() => {
+                const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = data.records.reduce(
+                  (acc, r) => {
+                    const amt = r.amount ? parseFloat(String(r.amount).replace(/[^0-9.-]+/g, "")) : 0;
+                    if (!Number.isFinite(amt)) return acc;
+                    if (r.recordType === "donation") acc.totalDonationAmount += amt;
+                    else if (r.recordType === "interest") acc.totalInterestAmount += amt;
+                    else if (r.recordType === "travel") acc.totalTravelAmount += amt;
+                    acc.totalFinancialAmount += amt;
+                    return acc;
+                  },
+                  { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
+                );
+                return (totalDonationAmount > 0 || totalInterestAmount > 0 || totalTravelAmount > 0) ? (
+                  <span className="text-sm font-medium text-foreground">
+                    Donations: {formatMoney(totalDonationAmount.toFixed(2))}
+                    {" · "}
+                    Interests: {formatMoney(totalInterestAmount.toFixed(2))}
+                    {" · "}
+                    Travel: {formatMoney(totalTravelAmount.toFixed(2))}
+                    {totalFinancialAmount > 0 && <> · Total: {formatMoney(totalFinancialAmount.toFixed(2))}</>}
+                  </span>
+                ) : null;
+              })()}
+            </div>
             <button
               type="button"
               onClick={() => bulkApprovePage.mutate(data.records.map((r) => r.id))}

@@ -238,6 +238,30 @@ export async function insertTravelDetail(payload: TravelDetailPayload): Promise<
   });
 }
 
+export async function upsertTravelDetail(payload: TravelDetailPayload): Promise<void> {
+  const existing = await db
+    .select({ id: travelDetails.id })
+    .from(travelDetails)
+    .where(eq(travelDetails.recordId, payload.recordId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    await db
+      .update(travelDetails)
+      .set({
+        destination: payload.destination,
+        purpose: payload.purpose ?? null,
+        cost: payload.cost ?? null,
+        sponsor: payload.sponsor ?? null,
+        travelDates: payload.travelDates ?? null,
+      })
+      .where(eq(travelDetails.recordId, payload.recordId));
+    return;
+  }
+
+  await insertTravelDetail(payload);
+}
+
 export async function insertAppgOfficerDetail(payload: AppgOfficerDetailPayload): Promise<void> {
   await db.insert(appgOfficerDetails).values({
     recordId: payload.recordId,

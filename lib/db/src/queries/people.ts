@@ -176,7 +176,7 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
   if (personRows.length === 0) return null;
   const personId = personRows[0].id;
 
-  // Combined financial links: donations + interests with monetary values, per organisation
+  // Combined financial links: donations + interests + travel with monetary values, per organisation
   const topDonorsRows = await db
     .select({
       organisationId: organisations.id,
@@ -184,6 +184,7 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
       organisationSlug: organisations.slug,
       donationCount: sql<number>`sum(case when ${records.recordType} = 'donation' then 1 else 0 end)`.as("donationCount"),
       interestCount: sql<number>`sum(case when ${records.recordType} = 'interest' then 1 else 0 end)`.as("interestCount"),
+      travelCount: sql<number>`sum(case when ${records.recordType} = 'travel' then 1 else 0 end)`.as("travelCount"),
       totalAmount: sql<string>`coalesce(sum(${records.amount}), 0)::text`.as("totalAmount"),
       distinctYearCount: sql<number>`count(distinct extract(year from ${records.date}))`.as("distinctYearCount"),
       evidenceHighCount: sql<number>`sum(case when ${records.confidenceBand} = 'high' and ${records.directness} = 'direct' then 1 else 0 end)`.as(
@@ -198,7 +199,7 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     .where(
       and(
         eq(records.personId, personId),
-        sql`${records.recordType} IN ('donation', 'interest')`,
+        sql`${records.recordType} IN ('donation', 'interest', 'travel')`,
         inArray(records.reviewStatus, APPROVED_STATUSES),
         sql`(${records.recordType} = 'donation' OR ${records.amount} IS NOT NULL)`,
       ),
@@ -213,6 +214,12 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
   const interestOrgIds = new Set(
     topDonorsRows
       .filter((r) => Number((r as { interestCount?: number }).interestCount || 0) > 0)
+      .map((r) => r.organisationId),
+  );
+
+  const travelOrgIds = new Set(
+    topDonorsRows
+      .filter((r) => Number((r as { travelCount?: number }).travelCount || 0) > 0)
       .map((r) => r.organisationId),
   );
 
@@ -235,7 +242,7 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     .where(
       and(
         eq(records.personId, personId),
-        sql`${records.recordType} IN ('donation', 'interest')`,
+        sql`${records.recordType} IN ('donation', 'interest', 'travel')`,
         inArray(records.reviewStatus, APPROVED_STATUSES),
         sql`${records.amount} IS NOT NULL AND ${records.amount}::numeric > 0`,
       ),
@@ -257,7 +264,8 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
       const evidenceMediumCount = Number((r as any).evidenceMediumCount || 0);
       const donationCount = Number(r.donationCount || 0);
       const interestCount = Number((r as { interestCount?: number }).interestCount || 0);
-      const recordCount = donationCount + interestCount;
+      const travelCount = Number((r as { travelCount?: number }).travelCount || 0);
+      const recordCount = donationCount + interestCount + travelCount;
       const evidenceLowCount = Math.max(0, recordCount - evidenceHighCount - evidenceMediumCount);
       const evidenceBand =
         evidenceHighCount >= evidenceMediumCount && evidenceHighCount >= evidenceLowCount

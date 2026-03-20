@@ -231,6 +231,30 @@ export default function QueryBuilder() {
                   <div className="text-sm font-semibold text-foreground">Results</div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     Showing page {data.page} · {data.records.length} results (of {data.total}).
+                    {(() => {
+                      const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = data.records.reduce(
+                        (acc, r) => {
+                          const amt = r.amount ? parseFloat(String(r.amount).replace(/[^0-9.-]+/g, "")) : 0;
+                          if (!Number.isFinite(amt)) return acc;
+                          if (r.recordType === "donation") acc.totalDonationAmount += amt;
+                          else if (r.recordType === "interest") acc.totalInterestAmount += amt;
+                          else if (r.recordType === "travel") acc.totalTravelAmount += amt;
+                          acc.totalFinancialAmount += amt;
+                          return acc;
+                        },
+                        { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
+                      );
+                      return (totalDonationAmount > 0 || totalInterestAmount > 0 || totalTravelAmount > 0) ? (
+                        <span className="block mt-1 font-medium text-foreground">
+                          Donations: {formatMoney(totalDonationAmount.toFixed(2))}
+                          {" · "}
+                          Interests: {formatMoney(totalInterestAmount.toFixed(2))}
+                          {" · "}
+                          Travel: {formatMoney(totalTravelAmount.toFixed(2))}
+                          {totalFinancialAmount > 0 && <> · Total: {formatMoney(totalFinancialAmount.toFixed(2))}</>}
+                        </span>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
                 <Badge variant="neutral">v1</Badge>

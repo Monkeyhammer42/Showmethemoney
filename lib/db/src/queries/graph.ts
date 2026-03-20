@@ -54,6 +54,52 @@ async function fetchEntityMeta(nodes: Array<{ entityType: EntityType; entityId: 
   return out;
 }
 
+/** Per-entity totals for pie charts. Donations split by direction: person gives, org receives. */
+async function fetchEntityFinancialStats(
+  nodeRefs: Array<{ entityType: EntityType; entityId: number }>
+): Promise<Map<string, { donated: number; received: number; interests: number; travel: number }>> {
+  const out = new Map<string, { donated: number; received: number; interests: number; travel: number }>();
+  for (const n of nodeRefs) {
+    const key = entityKey(n.entityType, n.entityId);
+    const matchCol =
+      n.entityType === "person"
+        ? records.personId
+        : n.entityType === "organisation"
+          ? records.organisationId
+          : records.appgId;
+
+    const rows = await db
+      .select({
+        recordType: records.recordType,
+        amount: records.amount,
+      })
+      .from(records)
+      .where(
+        and(
+          eq(matchCol, n.entityId),
+          inArray(records.recordType, ["donation", "interest", "travel"]),
+          inArray(records.reviewStatus, APPROVED_STATUSES),
+        ),
+      );
+
+    let donated = 0;
+    let received = 0;
+    let interests = 0;
+    let travel = 0;
+    for (const r of rows) {
+      const amt = r.amount != null ? parseFloat(String(r.amount).replace(/[^0-9.-]/g, "")) : 0;
+      if (!Number.isFinite(amt)) continue;
+      if (r.recordType === "donation") {
+        if (n.entityType === "person") donated += amt;
+        else received += amt;
+      } else if (r.recordType === "interest") interests += amt;
+      else if (r.recordType === "travel") travel += amt;
+    }
+    out.set(key, { donated, received, interests, travel });
+  }
+  return out;
+}
+
 type OutgoingEdge = {
   relationType: string;
   label: string | null;
@@ -67,6 +113,7 @@ type OutgoingEdge = {
   recordDate: string | null;
   sourceId: number;
   sourceName: string;
+  amount: string | null;
 };
 
 /** Derive graph edges from records (donations, interests, travel, appg). Relationships table is often empty. */
@@ -87,6 +134,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
         sourceName: sources.name,
         organisationId: records.organisationId,
         appgId: records.appgId,
+        amount: records.amount,
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
@@ -103,6 +151,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       .limit(150);
 
     for (const r of rows) {
+      const amt = r.amount != null ? String(r.amount) : null;
       if (r.organisationId) {
         const relType =
           r.recordType === "donation"
@@ -125,6 +174,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
           sourceId: r.sourceId,
           sourceName: r.sourceName,
+          amount: amt,
         });
       }
       if (r.appgId) {
@@ -141,6 +191,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
           sourceId: r.sourceId,
           sourceName: r.sourceName,
+          amount: amt,
         });
       }
     }
@@ -157,6 +208,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
         sourceName: sources.name,
         personId: records.personId,
         appgId: records.appgId,
+        amount: records.amount,
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
@@ -170,6 +222,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       .limit(150);
 
     for (const r of rows) {
+      const amt = r.amount != null ? String(r.amount) : null;
       if (r.personId) {
         const relType =
           r.recordType === "donation"
@@ -192,6 +245,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
           sourceId: r.sourceId,
           sourceName: r.sourceName,
+          amount: amt,
         });
       }
       if (r.appgId) {
@@ -208,6 +262,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
           sourceId: r.sourceId,
           sourceName: r.sourceName,
+          amount: amt,
         });
       }
     }
@@ -224,6 +279,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
         sourceName: sources.name,
         personId: records.personId,
         organisationId: records.organisationId,
+        amount: records.amount,
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
@@ -237,6 +293,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       .limit(150);
 
     for (const r of rows) {
+      const amt = r.amount != null ? String(r.amount) : null;
       if (r.personId) {
         edges.push({
           relationType: "supports_appg",
@@ -251,6 +308,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
           sourceId: r.sourceId,
           sourceName: r.sourceName,
+          amount: amt,
         });
       }
       if (r.organisationId) {
@@ -267,6 +325,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
           recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
           sourceId: r.sourceId,
           sourceName: r.sourceName,
+          amount: amt,
         });
       }
     }
@@ -280,7 +339,16 @@ export type GraphPathResponse = {
   to: { entityType: EntityType; entityId: number };
   maxDepth: number;
   path: null | {
-    nodes: Array<{ entityType: EntityType; entityId: number; name: string; slug: string | null }>;
+    nodes: Array<{
+      entityType: EntityType;
+      entityId: number;
+      name: string;
+      slug: string | null;
+      donated?: number;
+      received?: number;
+      interests?: number;
+      travel?: number;
+    }>;
     edges: Array<{
       from: { entityType: EntityType; entityId: number };
       to: { entityType: EntityType; entityId: number };
@@ -294,6 +362,7 @@ export type GraphPathResponse = {
       recordDate: string | null;
       sourceId: number;
       sourceName: string;
+      amount: string | null;
     }>;
   };
 };
@@ -364,6 +433,7 @@ export async function getGraphPath(opts: {
         recordDate: e.recordDate ? new Date(e.recordDate).toISOString() : null,
         sourceId: e.sourceId as number,
         sourceName: String(e.sourceName),
+        amount: e.amount ?? null,
       };
 
       q.push({
@@ -397,7 +467,10 @@ export async function getGraphPath(opts: {
     uniqueNodes.push(n);
   }
 
-  const meta = await fetchEntityMeta(uniqueNodes);
+  const [meta, financialStats] = await Promise.all([
+    fetchEntityMeta(uniqueNodes),
+    fetchEntityFinancialStats(uniqueNodes),
+  ]);
 
   return {
     from: { entityType: opts.fromType, entityId: opts.fromId },
@@ -405,12 +478,18 @@ export async function getGraphPath(opts: {
     maxDepth,
     path: {
       nodes: nodeList.map((n) => {
-        const m = meta.get(entityKey(n.entityType, n.entityId));
+        const k = entityKey(n.entityType, n.entityId);
+        const m = meta.get(k);
+        const stats = financialStats.get(k);
         return {
           entityType: n.entityType,
           entityId: n.entityId,
           name: m?.name ?? `${n.entityType} #${n.entityId}`,
           slug: m?.slug ?? null,
+          donated: stats?.donated ?? 0,
+          received: stats?.received ?? 0,
+          interests: stats?.interests ?? 0,
+          travel: stats?.travel ?? 0,
         };
       }),
       edges: bestPathEdges,
@@ -509,6 +588,14 @@ export type EgoGraphNode = {
   entityId: number;
   name: string;
   slug: string | null;
+  /** Money given (donations by person) */
+  donated?: number;
+  /** Money received (donations to org) */
+  received?: number;
+  /** Interests total (for pie) */
+  interests?: number;
+  /** Travel total (for pie) */
+  travel?: number;
 };
 
 export type EgoGraphEdge = {
@@ -522,6 +609,7 @@ export type EgoGraphEdge = {
   recordDate: string | null;
   sourceId: number;
   sourceName: string;
+  amount: string | null;
 };
 
 export type EgoGraphResponse = {
@@ -575,6 +663,7 @@ export async function getEgoGraph(opts: {
         recordDate: e.recordDate ? new Date(e.recordDate).toISOString() : null,
         sourceId: e.sourceId as number,
         sourceName: String(e.sourceName),
+        amount: e.amount ?? null,
       });
 
       if (!visited.has(nextKey) && cur.d + 1 < depth) {
@@ -595,19 +684,27 @@ export async function getEgoGraph(opts: {
     const [t, idStr] = k.split(":");
     return { entityType: t as EntityType, entityId: parseInt(idStr!, 10) };
   });
-  const meta = await fetchEntityMeta(nodeRefs);
+  const [meta, financialStats] = await Promise.all([
+    fetchEntityMeta(nodeRefs),
+    fetchEntityFinancialStats(nodeRefs),
+  ]);
 
   const nodes: EgoGraphNode[] = Array.from(allNodeKeys).map((k) => {
     const [t, idStr] = k.split(":");
     const entityType = t as EntityType;
     const entityId = parseInt(idStr!, 10);
     const m = meta.get(k);
+    const stats = financialStats.get(k);
     return {
       id: k,
       entityType,
       entityId,
       name: m?.name ?? `${entityType} #${entityId}`,
       slug: m?.slug ?? null,
+      donated: stats?.donated ?? 0,
+      received: stats?.received ?? 0,
+      interests: stats?.interests ?? 0,
+      travel: stats?.travel ?? 0,
     };
   });
 

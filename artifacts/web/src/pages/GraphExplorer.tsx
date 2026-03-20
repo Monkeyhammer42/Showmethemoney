@@ -12,6 +12,7 @@ import {
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { GraphEntityPicker, type PickedEntity } from "@/components/GraphEntityPicker";
 import { getRelationVisual } from "@/lib/influenceTokens";
+import { formatMoney } from "@/lib/format";
 import { getEntityRoute, getRecordRoute } from "@/lib/routes";
 import ForceGraph2D from "react-force-graph-2d";
 
@@ -22,7 +23,16 @@ type GraphPathResponse = {
   to: { entityType: EntityType; entityId: number };
   maxDepth: number;
   path: null | {
-    nodes: Array<{ entityType: EntityType; entityId: number; name: string; slug: string | null }>;
+    nodes: Array<{
+      entityType: EntityType;
+      entityId: number;
+      name: string;
+      slug: string | null;
+      donated?: number;
+      received?: number;
+      interests?: number;
+      travel?: number;
+    }>;
     edges: Array<{
       from: { entityType: EntityType; entityId: number };
       to: { entityType: EntityType; entityId: number };
@@ -217,8 +227,12 @@ export default function GraphExplorer() {
           entityId: n.entityId,
           name: n.name,
           slug: n.slug,
+          donated: n.donated ?? 0,
+          received: n.received ?? 0,
+          interests: n.interests ?? 0,
+          travel: n.travel ?? 0,
         }));
-        const links = pathData.path.edges.map((e, i) => ({
+        const links = pathData.path.edges.map((e) => ({
           source: `${e.from.entityType}:${e.from.entityId}`,
           target: `${e.to.entityType}:${e.to.entityId}`,
           relationType: e.relationType,
@@ -229,6 +243,7 @@ export default function GraphExplorer() {
           recordDate: e.recordDate,
           sourceId: e.sourceId,
           sourceName: e.sourceName,
+          amount: (e as { amount?: string | null }).amount ?? null,
         }));
         setEgoData({
           center: pathData.path.nodes[0],
@@ -252,6 +267,11 @@ export default function GraphExplorer() {
       links: egoData.links.map((l) => ({ ...l })),
     };
   }, [egoData]);
+
+  const totalByLink = React.useCallback((l: { amount?: string | null }) => {
+    const amt = l.amount ? parseFloat(String(l.amount).replace(/[^0-9.-]/g, "")) : 0;
+    return Number.isFinite(amt) ? amt : 0;
+  }, []);
 
   const handleZoomIn = () => graphRef.current?.zoom(graphRef.current.zoom() * 1.2, 400);
   const handleZoomOut = () => graphRef.current?.zoom(graphRef.current.zoom() / 1.2, 400);
@@ -407,11 +427,18 @@ export default function GraphExplorer() {
               <span className="w-3 h-3 rounded-full" style={{ backgroundColor: NODE_COLORS.appg }} /> APPG
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-6 h-0.5 rounded" style={{ backgroundColor: "#14b8a6" }} /> Donations
+              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#0d9488" }} /> Donated
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-6 h-0.5 rounded" style={{ backgroundColor: "#6366f1" }} /> Interests
+              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#14b8a6" }} /> Received
             </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#6366f1" }} /> Interests
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: "#f59e0b" }} /> Travel
+            </span>
+            <span className="text-muted-foreground/70">· Node pie = Donated / Received / Interests / Travel</span>
           </div>
         </Container>
       </div>
@@ -471,11 +498,112 @@ export default function GraphExplorer() {
               height={dimensions.height}
               nodeLabel={(n: any) => n.name ?? n.id}
               nodeColor={(n: any) => NODE_COLORS[n.entityType] ?? "#94a3b8"}
-              nodeVal={(n: any) => 8 + (n.id === egoData?.center?.entityType + ":" + egoData?.center?.entityId ? 6 : 0)}
+              nodeVal={(n: any) => 12 + (n.id === egoData?.center?.entityType + ":" + egoData?.center?.entityId ? 8 : 0)}
+              nodeCanvasObject={(node: any, ctx, globalScale) => {
+                const label = node.name ?? node.id;
+                const fontSize = 12 / globalScale;
+                ctx.font = `${fontSize}px Sans-Serif`;
+
+                const donated = node.donated ?? 0;
+                const received = node.received ?? 0;
+                const interests = node.interests ?? 0;
+                const travel = node.travel ?? 0;
+                const total = donated + received + interests + travel;
+                const hasPie = total > 0;
+
+                const r = hasPie ? 14 : 10;
+                const x = node.x ?? 0;
+                const y = node.y ?? 0;
+
+                ctx.beginPath();
+                ctx.arc(x, y, r + 2, 0, 2 * Math.PI);
+                ctx.fillStyle = "rgba(255,255,255,0.9)";
+                ctx.fill();
+                ctx.strokeStyle = NODE_COLORS[node.entityType] ?? "#94a3b8";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                if (hasPie) {
+                  let start = -Math.PI / 2;
+                  if (donated > 0) {
+                    const slice = (donated / total) * 2 * Math.PI;
+                    ctx.fillStyle = "#0d9488";
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.arc(x, y, r, start, start + slice);
+                    ctx.closePath();
+                    ctx.fill();
+                    start += slice;
+                  }
+                  if (received > 0) {
+                    const slice = (received / total) * 2 * Math.PI;
+                    ctx.fillStyle = "#14b8a6";
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.arc(x, y, r, start, start + slice);
+                    ctx.closePath();
+                    ctx.fill();
+                    start += slice;
+                  }
+                  if (interests > 0) {
+                    const slice = (interests / total) * 2 * Math.PI;
+                    ctx.fillStyle = "#6366f1";
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.arc(x, y, r, start, start + slice);
+                    ctx.closePath();
+                    ctx.fill();
+                    start += slice;
+                  }
+                  if (travel > 0) {
+                    ctx.fillStyle = "#f59e0b";
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.arc(x, y, r, start, start + (travel / total) * 2 * Math.PI);
+                    ctx.closePath();
+                    ctx.fill();
+                  }
+                } else {
+                  ctx.fillStyle = NODE_COLORS[node.entityType] ?? "#94a3b8";
+                  ctx.beginPath();
+                  ctx.arc(x, y, r, 0, 2 * Math.PI);
+                  ctx.fill();
+                }
+
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = "rgba(0,0,0,0.8)";
+                const shortLabel = label.length > 12 ? label.slice(0, 10) + "…" : label;
+                ctx.fillText(shortLabel, x, y + r + fontSize + 2);
+              }}
               linkColor={(l: any) => getEdgeColor(l.relationType)}
-              linkWidth={1.5}
+              linkWidth={(l: any) => {
+                const amt = totalByLink(l);
+                if (amt <= 0) return 1.5;
+                const w = Math.min(6, 1.5 + Math.log10(amt + 1) * 1.2);
+                return w;
+              }}
+              linkLabel={(l: any) => {
+                const amt = l.amount != null ? String(l.amount) : null;
+                const rt = (l.relationType ?? "").toLowerCase();
+                const dir =
+                  rt === "donated_to"
+                    ? "Donated"
+                    : rt === "received_donation_from"
+                      ? "Received"
+                      : rt === "sponsored_travel_for"
+                        ? "Travel"
+                        : "";
+                const label = l.label ?? "";
+                const parts = [dir, label, amt ? formatMoney(amt) : null].filter(Boolean);
+                return parts.length ? parts.join(" · ") : null;
+              }}
               linkDirectionalArrowLength={4}
               linkDirectionalArrowRelPos={1}
+              onNodeDragEnd={(node: any) => {
+                node.fx = node.x;
+                node.fy = node.y;
+              }}
               onNodeClick={(n: any) => {
                 if (n.slug) window.open(getEntityRoute(n.entityType, n.slug), "_blank");
               }}

@@ -2,7 +2,7 @@ import React from "react";
 import { useSearch, useLocation, Link } from "wouter";
 import { useGetRecords } from "@workspace/api-client-react";
 import { Container, PageIntro, Card, ReviewStatusBadge, EmptyState, Badge } from "@/components/shared";
-import { formatRecordTypeLabel, formatDate, formatDirectnessLabel } from "@/lib/format";
+import { formatRecordTypeLabel, formatDate, formatDirectnessLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, Filter, AlertCircle, Target, Activity } from "lucide-react";
 
@@ -263,19 +263,45 @@ export default function JournalistMode() {
 
           {data && filteredRecords.length > 0 && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between text-sm text-muted-foreground pb-2">
-                <div>
-                  Showing {filteredRecords.length} of {data.records.length} records on this page
-                  {preset !== "none" && (
-                    <span className="ml-1 text-xs text-amber-700">
-                      (preset and entity focus applied client-side)
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs">
-                  Page {data.page} · total approx. {data.total}
-                </div>
-              </div>
+              {(() => {
+                const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = filteredRecords.reduce(
+                  (acc, r) => {
+                    const amt = r.amount ? parseFloat(String(r.amount).replace(/[^0-9.-]+/g, "")) : 0;
+                    if (!Number.isFinite(amt)) return acc;
+                    if (r.recordType === "donation") acc.totalDonationAmount += amt;
+                    else if (r.recordType === "interest") acc.totalInterestAmount += amt;
+                    else if (r.recordType === "travel") acc.totalTravelAmount += amt;
+                    acc.totalFinancialAmount += amt;
+                    return acc;
+                  },
+                  { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
+                );
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
+                    <div className="text-sm text-muted-foreground">
+                      Showing {filteredRecords.length} of {data.records.length} records on this page
+                      {preset !== "none" && (
+                        <span className="ml-1 text-xs text-amber-700">
+                          (preset and entity focus applied client-side)
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-4 text-sm">
+                      <span className="text-muted-foreground">Page {data.page} · total approx. {data.total}</span>
+                      {(totalDonationAmount > 0 || totalInterestAmount > 0 || totalTravelAmount > 0) && (
+                        <span className="font-medium text-foreground">
+                          Donations: {formatMoney(totalDonationAmount.toFixed(2))}
+                          {" · "}
+                          Interests: {formatMoney(totalInterestAmount.toFixed(2))}
+                          {" · "}
+                          Travel: {formatMoney(totalTravelAmount.toFixed(2))}
+                          {totalFinancialAmount > 0 && <> · Total: {formatMoney(totalFinancialAmount.toFixed(2))}</>}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {filteredRecords.map((record) => (
                 <Card
@@ -325,7 +351,7 @@ export default function JournalistMode() {
 
                     <div className="md:text-right shrink-0 min-w-[120px]">
                       {record.amount && (
-                        <div className="text-xl font-bold text-emerald-700 mb-1">{record.amount}</div>
+                        <div className="text-xl font-bold text-emerald-700 mb-1">{formatMoney(record.amount)}</div>
                       )}
                       <div className="text-sm text-muted-foreground">{formatDate(record.date)}</div>
                     </div>

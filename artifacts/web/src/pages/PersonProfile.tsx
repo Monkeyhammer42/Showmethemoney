@@ -126,13 +126,22 @@ export default function PersonProfile() {
       : formatPersonSubtitle(person.party, person.chamber, person.constituency);
   const showOneConnectedGraph = hasNationalRole && hasLocalRole;
 
-  // Total financial amount from records (donations + interests with amounts, including extracted from description)
-  const totalFinancialAmount = person.records.reduce((acc, r) => {
-    const amt = r.amount ?? (r.interestDescription ? extractAmountFromText(r.interestDescription) : null);
-    if (!amt) return acc;
-    const n = parseFloat(String(amt).replace(/[^0-9.-]+/g, ""));
-    return acc + (Number.isFinite(n) ? n : 0);
-  }, 0);
+  // Split totals from records (donations + interests + travel with amounts, including extracted from description)
+  const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = person.records.reduce(
+    (acc, r) => {
+      const rec = r as { amount?: string | null; interestDescription?: string | null; recordType: string };
+      const amt = rec.amount ?? (rec.interestDescription ? extractAmountFromText(rec.interestDescription) : null);
+      if (!amt) return acc;
+      const n = parseFloat(String(amt).replace(/[^0-9.-]+/g, ""));
+      if (!Number.isFinite(n)) return acc;
+      if (rec.recordType === "donation") acc.totalDonationAmount += n;
+      else if (rec.recordType === "interest") acc.totalInterestAmount += n;
+      else if (rec.recordType === "travel") acc.totalTravelAmount += n;
+      acc.totalFinancialAmount += n;
+      return acc;
+    },
+    { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
+  );
 
   // Calculate stats to display
   const stats = [
@@ -262,18 +271,30 @@ export default function PersonProfile() {
 
         <section id="context" className="scroll-mt-28">
         {insights && (
-          <div className={`grid grid-cols-1 gap-4 mb-10 ${totalFinancialAmount > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
             <Card className="p-5">
               <div className="text-sm text-muted-foreground">Total donations (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(insights.totalDonationAmount)}</div>
-              <div className="mt-2 text-xs text-muted-foreground">Based on ingested Electoral Commission records.</div>
+              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalDonationAmount.toFixed(2))}</div>
+              <div className="mt-2 text-xs text-muted-foreground">From ingested donation records.</div>
+            </Card>
+
+            <Card className="p-5">
+              <div className="text-sm text-muted-foreground">Total interests (known)</div>
+              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalInterestAmount.toFixed(2))}</div>
+              <div className="mt-2 text-xs text-muted-foreground">From registered interests with amounts (including extracted).</div>
+            </Card>
+
+            <Card className="p-5">
+              <div className="text-sm text-muted-foreground">Total travel (known)</div>
+              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalTravelAmount.toFixed(2))}</div>
+              <div className="mt-2 text-xs text-muted-foreground">From sponsored travel and hospitality.</div>
             </Card>
 
             {totalFinancialAmount > 0 && (
               <Card className="p-5">
                 <div className="text-sm text-muted-foreground">Total financial (known)</div>
                 <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalFinancialAmount.toFixed(2))}</div>
-                <div className="mt-2 text-xs text-muted-foreground">Donations + interests with amounts (including extracted from descriptions).</div>
+                <div className="mt-2 text-xs text-muted-foreground">Donations + interests + travel combined.</div>
               </Card>
             )}
 

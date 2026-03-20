@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { GetRecordsQueryParams, GetRecordsResponse, GetRecordParams, GetRecordResponse } from "@workspace/api-zod";
+import { GetRecordsQueryParams, GetRecordParams, GetRecordResponse } from "@workspace/api-zod";
 import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawSnippetData } from "@workspace/db/queries";
 
 const router: IRouter = Router();
@@ -14,8 +14,8 @@ router.get("/records", async (req, res) => {
       page: params.page,
       limit: params.limit,
     });
-    const data = GetRecordsResponse.parse(result);
-    res.json(data);
+    // Return raw to preserve enriched amounts (parse can strip them)
+    res.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });

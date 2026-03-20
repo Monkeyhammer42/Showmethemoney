@@ -2,7 +2,7 @@ import React from "react";
 import { useParams, Link } from "wouter";
 import { useGetSource, getGetSourceQueryKey } from "@workspace/api-client-react";
 import { Container, SectionHeading, Card, ReviewStatusBadge, KeyValueList, EmptyState, Badge } from "@/components/shared";
-import { formatSourceTypeLabel, formatDate, formatRecordTypeLabel, formatDirectnessLabel } from "@/lib/format";
+import { formatSourceTypeLabel, formatDate, formatRecordTypeLabel, formatDirectnessLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, ArrowLeft, AlertCircle, ExternalLink, Link as LinkIcon, Database } from "lucide-react";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
@@ -104,7 +104,32 @@ export default function SourceDetail() {
                 </span>
               )}
             </p>
-            
+            {source.linkedRecords.length > 0 && (() => {
+              const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = source.linkedRecords.reduce(
+                (acc, r) => {
+                  const amt = r.amount ? parseFloat(String(r.amount).replace(/[^0-9.-]+/g, "")) : 0;
+                  if (!Number.isFinite(amt)) return acc;
+                  if (r.recordType === "donation") acc.totalDonationAmount += amt;
+                  else if (r.recordType === "interest") acc.totalInterestAmount += amt;
+                  else if (r.recordType === "travel") acc.totalTravelAmount += amt;
+                  acc.totalFinancialAmount += amt;
+                  return acc;
+                },
+                { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
+              );
+              return (totalDonationAmount > 0 || totalInterestAmount > 0 || totalTravelAmount > 0) && (
+                <div className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+                  <span className="font-medium text-foreground">
+                    Donations: {formatMoney(totalDonationAmount.toFixed(2))}
+                    {" · "}
+                    Interests: {formatMoney(totalInterestAmount.toFixed(2))}
+                    {" · "}
+                    Travel: {formatMoney(totalTravelAmount.toFixed(2))}
+                    {totalFinancialAmount > 0 && <> · Total: {formatMoney(totalFinancialAmount.toFixed(2))}</>}
+                  </span>
+                </div>
+              );
+            })()}
             {source.linkedRecords.length > 0 ? (
               <div className="space-y-4">
                 {source.linkedRecords.map((record) => (
@@ -121,7 +146,7 @@ export default function SourceDetail() {
                       </Link>
                     </h4>
                     {record.amount && (
-                      <div className="mt-2 font-bold text-emerald-700">{record.amount}</div>
+                      <div className="mt-2 font-bold text-emerald-700">{formatMoney(record.amount)}</div>
                     )}
                   </Card>
                 ))}

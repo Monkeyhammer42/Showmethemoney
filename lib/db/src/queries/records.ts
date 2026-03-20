@@ -7,6 +7,7 @@ import { appgs } from "../schema/appgs";
 import { donationDetails } from "../schema/record-details";
 import { interestDetails } from "../schema/record-details";
 import { travelDetails } from "../schema/record-details";
+import { extractAmountFromText } from "../extract-amount";
 import { relationships } from "../schema/relationships";
 import { eq, sql, and, count, inArray, desc } from "drizzle-orm";
 import { sourceRecordsRaw } from "../schema/sources";
@@ -65,6 +66,7 @@ export async function getRecordsIndex(opts: {
       .select({
         id: records.id,
         title: records.title,
+        summary: records.summary,
         recordType: records.recordType,
         date: records.date,
         reviewStatus: records.reviewStatus,
@@ -75,9 +77,13 @@ export async function getRecordsIndex(opts: {
         personId: records.personId,
         organisationId: records.organisationId,
         appgId: records.appgId,
+        interestDescription: interestDetails.description,
+        travelCost: travelDetails.cost,
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
+      .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
+      .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
       .where(where)
       .orderBy(sql`${records.date} DESC NULLS LAST`)
       .limit(limit)
@@ -86,6 +92,14 @@ export async function getRecordsIndex(opts: {
 
   const formattedRecords: RecordSummary[] = [];
   for (const r of rows) {
+    const fromDesc = r.recordType === "interest" && (r as { interestDescription?: string | null }).interestDescription
+      ? extractAmountFromText((r as { interestDescription?: string | null }).interestDescription)
+      : null;
+    const fromSummary = r.recordType === "interest" && r.summary ? extractAmountFromText(r.summary) : null;
+    const fromTravelCost = r.recordType === "travel" && (r as { travelCost?: string | null }).travelCost
+      ? (r as { travelCost?: string | null }).travelCost
+      : null;
+    const effectiveAmount = r.amount ?? fromDesc ?? fromSummary ?? fromTravelCost;
     let entityName: string | null = null;
     let entitySlug: string | null = null;
     let entityType: string | null = null;
@@ -108,7 +122,7 @@ export async function getRecordsIndex(opts: {
       date: r.date ? r.date.toISOString() : null,
       reviewStatus: r.reviewStatus,
       directness: r.directness,
-      amount: r.amount,
+      amount: effectiveAmount,
       entityName,
       entitySlug,
       entityType,

@@ -2,12 +2,13 @@ import React, { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { cn } from "@/lib/utils";
-import { ListTodo, History, ClipboardList, ArrowLeft } from "lucide-react";
+import { ListTodo, History, ClipboardList, ArrowLeft, ShieldCheck } from "lucide-react";
 
 const nav = [
   { href: "/admin/watchlist", label: "Watchlist", icon: ListTodo },
   { href: "/admin/ingestion", label: "Ingestion history", icon: History },
   { href: "/admin/review", label: "Review queue", icon: ClipboardList },
+  { href: "/admin/verification", label: "Verification & cleanup", icon: ShieldCheck },
 ];
 
 export function AdminLayout({ children }: { children: ReactNode }) {
@@ -41,7 +42,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                     "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                     location === item.href
                       ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-slate-200 hover:text-foreground",
+                      : "text-muted-foreground hover:bg-slate-200 hover:text-foreground"
                   )}
                 >
                   <item.icon className="w-4 h-4" />

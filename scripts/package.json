@@ -16,6 +16,7 @@
     "import:local-members": "tsx ./src/importers/local-members.ts",
     "bulk-approve": "tsx ./src/bulk-approve.ts",
     "backfill:source-retrieved-at": "tsx ./src/backfill-source-retrieved-at.ts",
+    "backfill:rmfi-travel": "tsx ./src/backfill-rmfi-travel.ts",
     "scout": "tsx ./src/scout.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

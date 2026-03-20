@@ -4,8 +4,10 @@ import { records } from "../schema/records";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
+import { interestDetails, travelDetails } from "../schema/record-details";
 import { eq, and, inArray, sql, count } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
+import { extractAmountFromText } from "../extract-amount";
 
 export type LinkedEntity = {
   id: number;
@@ -58,6 +60,7 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
     .select({
       id: records.id,
       title: records.title,
+      summary: records.summary,
       recordType: records.recordType,
       date: records.date,
       reviewStatus: records.reviewStatus,
@@ -66,8 +69,12 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
       personId: records.personId,
       organisationId: records.organisationId,
       appgId: records.appgId,
+      interestDescription: interestDetails.description,
+      travelCost: travelDetails.cost,
     })
     .from(records)
+    .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
+    .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
     .where(sourceWhere)
     .orderBy(sql`${records.date} DESC NULLS LAST`)
     .limit(SOURCE_RECORDS_LIMIT),
@@ -107,6 +114,15 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
       if (e) { entityName = e.name; entitySlug = e.slug; entityType = "appg"; }
     }
 
+    const fromDesc = r.recordType === "interest" && (r as { interestDescription?: string | null }).interestDescription
+      ? extractAmountFromText((r as { interestDescription?: string | null }).interestDescription)
+      : null;
+    const fromSummary = r.recordType === "interest" && r.summary ? extractAmountFromText(r.summary) : null;
+    const fromTravelCost = r.recordType === "travel" && (r as { travelCost?: string | null }).travelCost
+      ? (r as { travelCost?: string | null }).travelCost
+      : null;
+    const effectiveAmount = r.amount ?? fromDesc ?? fromSummary ?? fromTravelCost;
+
     formattedRecords.push({
       id: r.id,
       title: r.title,
@@ -114,7 +130,7 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
       date: r.date ? r.date.toISOString() : null,
       reviewStatus: r.reviewStatus,
       directness: r.directness,
-      amount: r.amount,
+      amount: effectiveAmount,
       entityName,
       entitySlug,
       entityType,
