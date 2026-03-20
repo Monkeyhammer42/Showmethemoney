@@ -129,6 +129,16 @@ function parseAppgEntriesFromInterests(interests: ApiInterest[]): AppgEntry[] {
       .trim();
     if (!appgName) continue;
 
+    // Reject boilerplate phrases that the regex wrongly captures when the real APPG name is missing
+    const lowerName = appgName.toLowerCase();
+    if (
+      /^of which i am (an? )?(officer|member|chair|secretary|treasurer)/.test(lowerName) ||
+      /^of which (i am|they are)/.test(lowerName) ||
+      /^of whom i am/.test(lowerName)
+    ) {
+      continue;
+    }
+
     const registrationDate =
       interest.registrationDate && typeof interest.registrationDate === "string"
         ? new Date(interest.registrationDate)

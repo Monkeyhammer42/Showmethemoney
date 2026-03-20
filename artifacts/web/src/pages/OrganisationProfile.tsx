@@ -3,7 +3,7 @@ import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { Link } from "wouter";
-import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText } from "lucide-react";
+import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText, Network } from "lucide-react";
 import { formatMoney } from "@/lib/format";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
