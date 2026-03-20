@@ -9,6 +9,8 @@ import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphE
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
 import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
+import { WatchlistButton } from "@/components/WatchlistButton";
+import { AnnotationsSection } from "@/components/AnnotationsSection";
 import { PatternsPanel } from "@/components/PatternsPanel";
 import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 
@@ -129,6 +131,18 @@ export default function OrganisationProfile() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const { data: centrality } = useQuery({
+    queryKey: ["organisation-centrality", slug],
+    queryFn: async () => {
+      const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}/centrality`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<{ highlyConnected: boolean }>;
+    },
+    enabled: slug.length > 0,
+    staleTime: 10 * 60 * 1000,
+  });
+
   const { data: contractsData } = useQuery({
     queryKey: ["organisation-contracts", slug],
     queryFn: async () => {
@@ -229,6 +243,7 @@ export default function OrganisationProfile() {
         title={organisation.name}
         subtitle={subtitle}
         stats={stats}
+        tags={centrality?.highlyConnected ? ["Highly connected"] : undefined}
       />
       <Container className="pb-24">
         <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur">
@@ -238,11 +253,23 @@ export default function OrganisationProfile() {
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
           </div>
-          <SaveInvestigationButton
-            type="entity"
-            payload={{ entityType: "organisation", slug: organisation.slug }}
-            defaultName={organisation.name}
-          />
+          <div className="flex items-center gap-2">
+            <WatchlistButton
+              entityType="organisation"
+              entityId={organisation.id}
+              slug={organisation.slug}
+              name={organisation.name}
+            />
+            <SaveInvestigationButton
+              type="entity"
+              payload={{ entityType: "organisation", slug: organisation.slug }}
+              defaultName={organisation.name}
+            />
+          </div>
+        </div>
+
+        <div className="mb-10">
+          <AnnotationsSection entityType="organisation" entityId={organisation.id} />
         </div>
 
         <section id="connections" className="scroll-mt-28">

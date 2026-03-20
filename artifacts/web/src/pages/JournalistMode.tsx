@@ -4,7 +4,7 @@ import { useGetRecords } from "@workspace/api-client-react";
 import { Container, PageIntro, Card, ReviewStatusBadge, EmptyState, Badge } from "@/components/shared";
 import { formatRecordTypeLabel, formatDate, formatDirectnessLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
-import { Loader2, Filter, AlertCircle, Target, Activity } from "lucide-react";
+import { Loader2, Filter, AlertCircle, Target, Activity, Copy } from "lucide-react";
 
 type JournalistPreset = "none" | "highDonations" | "interestsPlusDonations" | "travelAndGifts";
 type EntityFilter = "all" | "person" | "organisation" | "appg";
@@ -110,9 +110,22 @@ export default function JournalistMode() {
         <div
           className="space-y-8 rounded-xl border border-border bg-card p-4 shadow-sm lg:sticky lg:top-24 lg:self-start lg:z-0 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
         >
-          <div className="flex items-center gap-2 pb-4 border-b border-border">
-            <Filter className="w-5 h-5 text-muted-foreground" />
-            <h3 className="font-semibold text-lg">Base filters</h3>
+          <div className="flex items-center justify-between gap-2 pb-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <Filter className="w-5 h-5 text-muted-foreground" />
+              <h3 className="font-semibold text-lg">Base filters</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const url = `${window.location.origin}${window.location.pathname}${searchString ? `?${searchString}` : ""}`;
+                void navigator.clipboard.writeText(url);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted/60 text-xs"
+              title="Copy shareable link"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copy link
+            </button>
           </div>
 
           <div className="space-y-3">

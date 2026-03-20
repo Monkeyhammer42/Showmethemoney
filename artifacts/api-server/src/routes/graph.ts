@@ -33,13 +33,17 @@ router.get("/graph/ego", async (req, res) => {
     const limit = (() => {
       const v = Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit;
       const n = v == null ? NaN : parseInt(String(v), 10);
-      return Number.isFinite(n) ? Math.max(20, Math.min(200, n)) : 80;
+      return Number.isFinite(n) ? Math.max(50, Math.min(2000, n)) : 500;
     })();
+    const dateFrom = req.query.dateFrom ? String(req.query.dateFrom) : undefined;
+    const dateTo = req.query.dateTo ? String(req.query.dateTo) : undefined;
     const result = await getEgoGraph({
       entityType: parsed.entityType,
       entityId: parsed.entityId,
       depth,
       limit,
+      dateFrom,
+      dateTo,
     });
     res.json(result);
   } catch (err) {
@@ -61,6 +65,8 @@ router.get("/graph/path", async (req, res) => {
       const n = v == null ? NaN : parseInt(String(v), 10);
       return Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 5;
     })();
+    const dateFrom = req.query.dateFrom ? String(req.query.dateFrom) : undefined;
+    const dateTo = req.query.dateTo ? String(req.query.dateTo) : undefined;
 
     const result = await getGraphPath({
       fromType: fromParsed.entityType,
@@ -68,6 +74,8 @@ router.get("/graph/path", async (req, res) => {
       toType: toParsed.entityType,
       toId: toParsed.entityId,
       maxDepth,
+      dateFrom,
+      dateTo,
     });
     res.json(result);
   } catch (err) {

@@ -7,7 +7,11 @@ const router: IRouter = Router();
 router.get("/search", async (req, res) => {
   try {
     const params = GlobalSearchQueryParams.parse(req.query);
-    const results = await globalSearch(params.q);
+    const results = await globalSearch(params.q, {
+      party: params.party,
+      sector: params.sector,
+      chamber: params.chamber,
+    });
     const data = GlobalSearchResponse.parse({ results, query: params.q });
     res.json(data);
   } catch (err) {

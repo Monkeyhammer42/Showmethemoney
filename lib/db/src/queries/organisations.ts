@@ -3,7 +3,7 @@ import { organisations } from "../schema/organisations";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
 import { interestDetails, travelDetails } from "../schema/record-details";
-import { eq, sql, and, desc, inArray, count } from "drizzle-orm";
+import { eq, sql, and, desc, inArray, count, ilike, or } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 import { people } from "../schema/people";
 import { extractAmountFromText } from "../extract-amount";
@@ -47,6 +47,24 @@ export type OrganisationProfile = {
   };
   records: OrganisationRecord[];
 };
+
+export async function listOrganisations(opts: { q?: string; limit?: number }) {
+  const limit = Math.min(100, Math.max(1, opts.limit ?? 50));
+  const where = opts.q
+    ? or(
+        ilike(organisations.name, `%${opts.q}%`),
+        ilike(organisations.orgType, `%${opts.q}%`),
+        ilike(organisations.sector, `%${opts.q}%`),
+      )
+    : undefined;
+  const rows = await db
+    .select({ id: organisations.id, name: organisations.name, slug: organisations.slug, orgType: organisations.orgType, sector: organisations.sector })
+    .from(organisations)
+    .where(where ?? sql`1=1`)
+    .orderBy(organisations.name)
+    .limit(limit);
+  return rows;
+}
 
 export async function getOrganisationProfilePageData(
   slug: string

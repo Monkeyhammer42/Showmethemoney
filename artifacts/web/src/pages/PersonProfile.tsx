@@ -10,6 +10,8 @@ import { getOrganisationRoute, getRecordRoute, getCouncilRoute, getGraphExplorer
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
 import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
+import { WatchlistButton } from "@/components/WatchlistButton";
+import { AnnotationsSection } from "@/components/AnnotationsSection";
 import { PatternsPanel } from "@/components/PatternsPanel";
 import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 
@@ -48,6 +50,18 @@ export default function PersonProfile() {
     },
     enabled: slug.length > 0,
     staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: centrality } = useQuery({
+    queryKey: ["person-centrality", slug],
+    queryFn: async () => {
+      const res = await fetch(`/api/people/${encodeURIComponent(slug)}/centrality`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<{ highlyConnected: boolean }>;
+    },
+    enabled: slug.length > 0,
+    staleTime: 10 * 60 * 1000,
   });
 
   const { data: localMemberships } = useQuery({
@@ -155,10 +169,11 @@ export default function PersonProfile() {
 
   return (
     <>
-      <ProfileHeader 
+      <ProfileHeader
         title={person.name}
         subtitle={subtitle}
         stats={stats}
+        tags={centrality?.highlyConnected ? ["Highly connected"] : undefined}
       />
 
       {showOneConnectedGraph && (
@@ -187,11 +202,23 @@ export default function PersonProfile() {
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
           </div>
-          <SaveInvestigationButton
-            type="entity"
-            payload={{ entityType: "person", slug: person.slug }}
-            defaultName={person.name}
-          />
+          <div className="flex items-center gap-2">
+            <WatchlistButton
+              entityType="person"
+              entityId={person.id}
+              slug={person.slug}
+              name={person.name}
+            />
+            <SaveInvestigationButton
+              type="entity"
+              payload={{ entityType: "person", slug: person.slug }}
+              defaultName={person.name}
+            />
+          </div>
+        </div>
+
+        <div className="mb-10">
+          <AnnotationsSection entityType="person" entityId={person.id} />
         </div>
 
         <section id="connections" className="scroll-mt-28">

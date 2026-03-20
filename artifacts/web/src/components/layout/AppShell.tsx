@@ -2,7 +2,7 @@ import React, { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function SiteHeader() {
@@ -14,6 +14,7 @@ export function SiteHeader() {
     { href: "/graph-explorer", label: "Graph", icon: Network },
     { href: "/local", label: "Local", icon: MapPin },
     { href: "/my-investigations", label: "My investigations", icon: Bookmark },
+    { href: "/my-watchlist", label: "My watchlist", icon: Star },
     { href: "/methodology", label: "Methodology", icon: Scale },
   ];
 

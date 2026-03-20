@@ -4,7 +4,7 @@ import { sources } from "../schema/sources";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
-import { eq, and, desc, inArray, sql, isNotNull, or } from "drizzle-orm";
+import { eq, and, desc, inArray, sql, isNotNull, or, gte, lte } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 
 type EntityType = "person" | "organisation" | "appg";
@@ -116,12 +116,34 @@ type OutgoingEdge = {
   amount: string | null;
 };
 
+type DateFilter = { dateFrom?: string; dateTo?: string };
+
+function dateFilterConditions(filter?: DateFilter) {
+  const conds: ReturnType<typeof and>[] = [];
+  if (filter?.dateFrom) conds.push(gte(records.date, filter.dateFrom));
+  if (filter?.dateTo) conds.push(lte(records.date, filter.dateTo));
+  return conds.length > 0 ? and(...conds) : undefined;
+}
+
 /** Derive graph edges from records (donations, interests, travel, appg). Relationships table is often empty. */
-async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise<OutgoingEdge[]> {
+async function fetchOutgoingEdges(
+  fromType: EntityType,
+  fromId: number,
+  dateFilter?: DateFilter,
+): Promise<OutgoingEdge[]> {
   const approved = inArray(records.reviewStatus, APPROVED_STATUSES);
+  const dateCond = dateFilterConditions(dateFilter);
   const edges: OutgoingEdge[] = [];
 
   if (fromType === "person") {
+    const baseWhere = and(
+      eq(records.personId, fromId),
+      approved,
+      or(
+        isNotNull(records.organisationId),
+        isNotNull(records.appgId),
+      ),
+    );
     const rows = await db
       .select({
         recordId: records.id,
@@ -138,16 +160,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
-      .where(
-        and(
-          eq(records.personId, fromId),
-          approved,
-          or(
-            isNotNull(records.organisationId),
-            isNotNull(records.appgId),
-          ),
-        ),
-      )
+      .where(dateCond ? and(baseWhere, dateCond) : baseWhere)
       .limit(500);
 
     for (const r of rows) {
@@ -196,6 +209,11 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       }
     }
   } else if (fromType === "organisation") {
+    const baseWhere = and(
+      eq(records.organisationId, fromId),
+      approved,
+      or(isNotNull(records.personId), isNotNull(records.appgId)),
+    );
     const rows = await db
       .select({
         recordId: records.id,
@@ -212,13 +230,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
-      .where(
-        and(
-          eq(records.organisationId, fromId),
-          approved,
-          or(isNotNull(records.personId), isNotNull(records.appgId)),
-        ),
-      )
+      .where(dateCond ? and(baseWhere, dateCond) : baseWhere)
       .limit(500);
 
     for (const r of rows) {
@@ -267,6 +279,11 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       }
     }
   } else {
+    const baseWhere = and(
+      eq(records.appgId, fromId),
+      approved,
+      or(isNotNull(records.personId), isNotNull(records.organisationId)),
+    );
     const rows = await db
       .select({
         recordId: records.id,
@@ -283,13 +300,7 @@ async function fetchOutgoingEdges(fromType: EntityType, fromId: number): Promise
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
-      .where(
-        and(
-          eq(records.appgId, fromId),
-          approved,
-          or(isNotNull(records.personId), isNotNull(records.organisationId)),
-        ),
-      )
+      .where(dateCond ? and(baseWhere, dateCond) : baseWhere)
       .limit(500);
 
     for (const r of rows) {
@@ -373,6 +384,8 @@ export async function getGraphPath(opts: {
   toType: EntityType;
   toId: number;
   maxDepth: number;
+  dateFrom?: string;
+  dateTo?: string;
 }) {
   const maxDepth = Math.max(1, opts.maxDepth);
 
@@ -408,7 +421,10 @@ export async function getGraphPath(opts: {
 
     if (cur.depth === maxDepth) continue;
 
-    const outgoing = await fetchOutgoingEdges(cur.nodeType, cur.nodeId);
+    const outgoing = await fetchOutgoingEdges(cur.nodeType, cur.nodeId, {
+      dateFrom: opts.dateFrom,
+      dateTo: opts.dateTo,
+    });
 
     for (const e of outgoing) {
       const nextType = e.targetEntityType as EntityType;
@@ -624,6 +640,8 @@ export async function getEgoGraph(opts: {
   entityId: number;
   depth?: number;
   limit?: number;
+  dateFrom?: string;
+  dateTo?: string;
 }): Promise<EgoGraphResponse> {
   const depth = Math.min(10, Math.max(1, opts.depth ?? 3));
   const limit = Math.min(2000, Math.max(50, opts.limit ?? 500));
@@ -640,7 +658,10 @@ export async function getEgoGraph(opts: {
   let totalLinks = 0;
   while (q.length && totalLinks < limit) {
     const cur = q.shift()!;
-    const outgoing = await fetchOutgoingEdges(cur.entityType, cur.entityId);
+    const outgoing = await fetchOutgoingEdges(cur.entityType, cur.entityId, {
+      dateFrom: opts.dateFrom,
+      dateTo: opts.dateTo,
+    });
 
     for (const e of outgoing) {
       if (totalLinks >= limit) break;

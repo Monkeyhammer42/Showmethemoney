@@ -67,6 +67,24 @@ paths:
           required: true
           schema:
             type: string
+        - name: party
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter people by party (e.g. Labour, Conservative)
+        - name: sector
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter organisations by sector
+        - name: chamber
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter people by chamber (e.g. Commons, Lords)
       responses:
         "200":
           description: Search results

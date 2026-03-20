@@ -3,7 +3,7 @@ import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
 import { councils } from "../schema/local-government";
-import { ilike, or, sql } from "drizzle-orm";
+import { ilike, or, and, sql } from "drizzle-orm";
 
 export type SearchResultItem = {
   id: number;
@@ -20,8 +20,19 @@ export type AutocompleteSuggestion = {
   subtitle: string | null;
 };
 
-export async function globalSearch(query: string): Promise<SearchResultItem[]> {
+export type GlobalSearchOpts = {
+  party?: string;
+  sector?: string;
+  chamber?: string;
+};
+
+export async function globalSearch(query: string, opts?: GlobalSearchOpts): Promise<SearchResultItem[]> {
   const pattern = `%${query}%`;
+  const basePeopleWhere = or(ilike(people.name, pattern), ilike(people.party, pattern), ilike(people.constituency, pattern));
+  const peopleConditions = basePeopleWhere ? [basePeopleWhere] : [];
+  if (opts?.party) peopleConditions.push(ilike(people.party, `%${opts.party}%`));
+  if (opts?.chamber) peopleConditions.push(ilike(people.chamber, `%${opts.chamber}%`));
+  const peopleWhere = peopleConditions.length > 0 ? and(...peopleConditions) : undefined;
 
   const peopleResults = await db
     .select({
@@ -31,8 +42,13 @@ export async function globalSearch(query: string): Promise<SearchResultItem[]> {
       subtitle: sql<string | null>`${people.party}`.as("subtitle"),
     })
     .from(people)
-    .where(or(ilike(people.name, pattern), ilike(people.party, pattern), ilike(people.constituency, pattern)))
+    .where(peopleWhere ?? sql`1=0`)
     .limit(20);
+
+  const baseOrgWhere = or(ilike(organisations.name, pattern), ilike(organisations.orgType, pattern));
+  const orgConditions = baseOrgWhere ? [baseOrgWhere] : [];
+  if (opts?.sector) orgConditions.push(ilike(organisations.sector, `%${opts.sector}%`));
+  const orgWhere = orgConditions.length > 0 ? and(...orgConditions) : undefined;
 
   const orgResults = await db
     .select({
@@ -42,7 +58,7 @@ export async function globalSearch(query: string): Promise<SearchResultItem[]> {
       subtitle: sql<string | null>`${organisations.orgType}`.as("subtitle"),
     })
     .from(organisations)
-    .where(or(ilike(organisations.name, pattern), ilike(organisations.orgType, pattern)))
+    .where(orgWhere ?? sql`1=0`)
     .limit(20);
 
   const appgResults = await db

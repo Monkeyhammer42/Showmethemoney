@@ -4,16 +4,35 @@ import { Container, PageIntro, EntityCard, EmptyState, Badge } from "@/component
 import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
 import { Search as SearchIcon, Loader2, AlertCircle } from "lucide-react";
 
+const PARTY_OPTIONS = ["", "Labour", "Conservative", "Liberal Democrat", "Green Party", "SNP", "Plaid Cymru", "Reform UK"];
+const CHAMBER_OPTIONS = ["", "House of Commons", "House of Lords"];
+const SECTOR_OPTIONS = ["", "Energy", "Finance", "Defence", "Property", "Healthcare", "Technology", "Media", "Other"];
+
 export default function Search() {
   const searchString = useSearch();
   const searchParams = new URLSearchParams(searchString);
   const query = searchParams.get("q") || "";
   const type = (searchParams.get("type") || "all") as "all" | "person" | "organisation" | "appg" | "council";
+  const party = searchParams.get("party") || "";
+  const sector = searchParams.get("sector") || "";
+  const chamber = searchParams.get("chamber") || "";
+
+  const searchParamsObj = React.useMemo(
+    () => ({ q: query, party: party || undefined, sector: sector || undefined, chamber: chamber || undefined }),
+    [query, party, sector, chamber],
+  );
 
   const { data, isLoading, isError } = useGlobalSearch(
-    { q: query },
-    { query: { queryKey: getGlobalSearchQueryKey({ q: query }), enabled: query.length > 0 } }
+    searchParamsObj,
+    { query: { queryKey: getGlobalSearchQueryKey(searchParamsObj), enabled: query.length > 0 } }
   );
+
+  function setFilter(key: "party" | "sector" | "chamber", value: string) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (value) nextParams.set(key, value);
+    else nextParams.delete(key);
+    window.history.replaceState({}, "", `/search${nextParams.toString() ? `?${nextParams.toString()}` : ""}`);
+  }
 
   const results = data?.results ?? [];
   const counts = {
@@ -75,6 +94,41 @@ export default function Search() {
 
       {data && data.results.length > 0 && (
         <>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <span className="text-sm text-muted-foreground">Filter by:</span>
+            <select
+              value={party}
+              onChange={(e) => setFilter("party", e.target.value)}
+              className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+            >
+              {PARTY_OPTIONS.map((p) => (
+                <option key={p || "_"} value={p}>{p || "All parties"}</option>
+              ))}
+            </select>
+            <select
+              value={chamber}
+              onChange={(e) => setFilter("chamber", e.target.value)}
+              className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+            >
+              {CHAMBER_OPTIONS.map((c) => (
+                <option key={c || "_"} value={c}>{c || "All chambers"}</option>
+              ))}
+            </select>
+            <select
+              value={sector}
+              onChange={(e) => setFilter("sector", e.target.value)}
+              className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+            >
+              {SECTOR_OPTIONS.map((s) => (
+                <option key={s || "_"} value={s}>{s || "All sectors"}</option>
+              ))}
+            </select>
+            {(party || sector || chamber) && (
+              <Badge variant="neutral" className="ml-1">
+                Advanced filters
+              </Badge>
+            )}
+          </div>
           <div className="mb-6 flex flex-wrap items-center gap-2">
             <button
               type="button"

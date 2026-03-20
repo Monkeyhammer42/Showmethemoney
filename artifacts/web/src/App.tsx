@@ -14,6 +14,7 @@ import AppgProfile from "@/pages/AppgProfile";
 import GraphExplorer from "@/pages/GraphExplorer";
 import CompareEntities from "@/pages/CompareEntities";
 import MyInvestigations from "@/pages/MyInvestigations";
+import MyWatchlist from "@/pages/MyWatchlist";
 import QueryBuilder from "@/pages/QueryBuilder";
 import SourceDetail from "@/pages/SourceDetail";
 import Methodology from "@/pages/Methodology";
@@ -57,6 +58,7 @@ function Router() {
         <Route path="/graph-explorer" component={GraphExplorer} />
         <Route path="/compare" component={CompareEntities} />
         <Route path="/my-investigations" component={MyInvestigations} />
+        <Route path="/my-watchlist" component={MyWatchlist} />
         <Route path="/query-builder" component={QueryBuilder} />
         <Route path="/sources/:id" component={SourceDetail} />
         <Route path="/local" component={LocalHome} />

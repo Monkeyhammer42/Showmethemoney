@@ -1,6 +1,6 @@
 export { globalSearch, getAutocompleteSuggestions } from "./search";
-export { getPersonProfilePageData, getPersonInsights } from "./people";
-export { getOrganisationProfilePageData, getOrganisationAbsenceSignals } from "./organisations";
+export { getPersonProfilePageData, getPersonInsights, listPeople } from "./people";
+export { getOrganisationProfilePageData, getOrganisationAbsenceSignals, listOrganisations } from "./organisations";
 export { getSourcePageData } from "./sources";
 export {
   getRecordPageData,
@@ -26,6 +26,7 @@ export { getGraphPath, getSharedIntermediaries, getEgoGraph } from "./graph";
 export { getCompareEntities } from "./compare";
 export { getTrendingDonations } from "./trending";
 export { getContractsByOrganisation } from "./government-contracts";
+export { getCentralPeople, getCentralOrganisations, isPersonHighlyConnected, isOrganisationHighlyConnected } from "./network";
 export {
   getWatchlistDrift,
   getSourceCoverage,

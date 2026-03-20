@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Container, Card, Badge, EmptyState } from "@/components/shared";
-import { Link, useSearch } from "wouter";
-import { Loader2, Link2, AlertCircle, Network, ExternalLink } from "lucide-react";
+import { Link, useSearch, useLocation } from "wouter";
+import { Loader2, Link2, AlertCircle, Network, ExternalLink, Copy, Download } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -97,6 +97,12 @@ const NODE_COLORS: Record<EntityType, string> = {
   appg: "#f59e0b",
 };
 
+const DATE_PRESETS: { value: string; label: string; dateFrom?: string; dateTo?: string }[] = [
+  { value: "", label: "All dates" },
+  { value: "before-2020", label: "Before 2020", dateTo: "2019-12-31" },
+  { value: "2020-2024", label: "2020–2024", dateFrom: "2020-01-01", dateTo: "2024-12-31" },
+];
+
 function evidenceBadgeVariant(band: "High" | "Medium" | "Low") {
   if (band === "High") return "success";
   if (band === "Medium") return "warning";
@@ -126,6 +132,9 @@ export default function GraphExplorer() {
     recordDate: string | null;
     sourceId: number;
     sourceName: string;
+    sourceNodeName?: string;
+    targetNodeName?: string;
+    amount?: string | null;
   } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [hiddenNodeIds, setHiddenNodeIds] = React.useState<Set<string>>(new Set());
@@ -133,6 +142,10 @@ export default function GraphExplorer() {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = React.useState({ width: 800, height: 500 });
   const searchString = useSearch();
+  const [datePreset, setDatePreset] = React.useState("");
+  const dateFrom = DATE_PRESETS.find((p) => p.value === datePreset)?.dateFrom;
+  const dateTo = DATE_PRESETS.find((p) => p.value === datePreset)?.dateTo;
+  const [, setLocation] = useLocation();
 
   // Reset hide/pin when graph data changes
   React.useEffect(() => {
@@ -151,12 +164,28 @@ export default function GraphExplorer() {
     return () => ro.disconnect();
   }, []);
 
-  // Deep link from person/org profile: ?explore=person:123&label=Name&slug=slug
+  // Deep link from URL: ?explore=person:123&label=Name&slug=slug or ?from=person:1&to=org:5
   React.useEffect(() => {
     const params = new URLSearchParams(searchString || "");
     const explore = params.get("explore");
     const label = params.get("label");
     const slug = params.get("slug");
+    const from = params.get("from");
+    const to = params.get("to");
+    const depth = params.get("depth");
+    const maxDepthParam = params.get("maxDepth");
+    const datePresetParam = params.get("datePreset");
+    const dateFromParam = params.get("dateFrom");
+    const dateToParam = params.get("dateTo");
+    if (datePresetParam) setDatePreset(datePresetParam);
+    if (dateFromParam || dateToParam) {
+      const preset = DATE_PRESETS.find(
+        (p) => (p.dateFrom ?? null) === (dateFromParam || null) && (p.dateTo ?? null) === (dateToParam || null)
+      );
+      if (preset) setDatePreset(preset.value);
+    }
+    if (depth && Number.isFinite(parseInt(depth, 10))) setGraphDepth(Math.min(8, Math.max(1, parseInt(depth, 10))));
+    if (maxDepthParam && Number.isFinite(parseInt(maxDepthParam, 10))) setMaxDepth(Math.min(10, Math.max(1, parseInt(maxDepthParam, 10))));
     if (explore && label && slug) {
       const [type, idStr] = explore.split(":");
       const id = parseInt(idStr ?? "", 10);
@@ -164,6 +193,20 @@ export default function GraphExplorer() {
       if (Number.isFinite(id)) {
         setExplorePick({ entityType, id, label, slug, subtitle: null });
         setMode("explore");
+      }
+    } else if (from && to) {
+      const parseRef = (s: string) => {
+        const [t, idStr] = s.split(":");
+        const id = parseInt(idStr ?? "", 10);
+        const entityType = (t === "person" || t === "organisation" || t === "appg" ? t : "person") as EntityType;
+        return Number.isFinite(id) ? { entityType, id, label: s, slug: s, subtitle: null } as PickedEntity : null;
+      };
+      const fromP = parseRef(from);
+      const toP = parseRef(to);
+      if (fromP && toP) {
+        setFromPick(fromP);
+        setToPick(toP);
+        setMode("path");
       }
     }
   }, [searchString]);
@@ -174,9 +217,10 @@ export default function GraphExplorer() {
     setLoading(true);
     setEgoData(null);
     try {
-      const res = await fetch(
-        `/api/graph/ego?entity=${encodeURIComponent(toGraphParam(explorePick))}&depth=${graphDepth}&limit=500`
-      );
+      let url = `/api/graph/ego?entity=${encodeURIComponent(toGraphParam(explorePick))}&depth=${graphDepth}&limit=500`;
+      if (dateFrom) url += `&dateFrom=${encodeURIComponent(dateFrom)}`;
+      if (dateTo) url += `&dateTo=${encodeURIComponent(dateTo)}`;
+      const res = await fetch(url);
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
       const data = (await res.json()) as EgoGraphResponse;
       setEgoData(data);
@@ -185,7 +229,7 @@ export default function GraphExplorer() {
     } finally {
       setLoading(false);
     }
-  }, [explorePick, graphDepth]);
+  }, [explorePick, graphDepth, dateFrom, dateTo]);
 
   // Auto-load when explorePick is set (from URL or picker)
   React.useEffect(() => {
@@ -203,8 +247,11 @@ export default function GraphExplorer() {
     try {
       const fromStr = toGraphParam(fromPick);
       const toStr = toGraphParam(toPick);
+      let pathUrl = `/api/graph/path?from=${encodeURIComponent(fromStr)}&to=${encodeURIComponent(toStr)}&maxDepth=${maxDepth}`;
+      if (dateFrom) pathUrl += `&dateFrom=${encodeURIComponent(dateFrom)}`;
+      if (dateTo) pathUrl += `&dateTo=${encodeURIComponent(dateTo)}`;
       const [pathRes, sharedRes] = await Promise.all([
-        fetch(`/api/graph/path?from=${encodeURIComponent(fromStr)}&to=${encodeURIComponent(toStr)}&maxDepth=${maxDepth}`),
+        fetch(pathUrl),
         fetch(`/api/analytics/shared-intermediaries?from=${encodeURIComponent(fromStr)}&to=${encodeURIComponent(toStr)}`),
       ]);
       if (!pathRes.ok) throw new Error(await pathRes.text().catch(() => pathRes.statusText));
@@ -250,7 +297,7 @@ export default function GraphExplorer() {
     } finally {
       setLoading(false);
     }
-  }, [fromPick, toPick, maxDepth]);
+  }, [fromPick, toPick, maxDepth, dateFrom, dateTo]);
 
   const graphData = React.useMemo(() => {
     if (!egoData) return { nodes: [], links: [] };
@@ -355,6 +402,18 @@ export default function GraphExplorer() {
                     className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
                   />
                 </div>
+                <div className="w-32">
+                  <label className="text-xs font-medium text-muted-foreground">Date range</label>
+                  <select
+                    value={datePreset}
+                    onChange={(e) => setDatePreset(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
+                  >
+                    {DATE_PRESETS.map((p) => (
+                      <option key={p.value || "_"} value={p.value}>{p.label}</option>
+                    ))}
+                  </select>
+                </div>
                 <button
                   type="button"
                   onClick={loadEgoGraph}
@@ -381,6 +440,18 @@ export default function GraphExplorer() {
                       className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
                     />
                   </div>
+                  <div className="w-32">
+                    <label className="text-xs font-medium text-muted-foreground">Date range</label>
+                    <select
+                      value={datePreset}
+                      onChange={(e) => setDatePreset(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
+                    >
+                      {DATE_PRESETS.map((p) => (
+                        <option key={p.value || "_"} value={p.value}>{p.label}</option>
+                      ))}
+                    </select>
+                  </div>
                   <button
                     type="button"
                     onClick={loadPath}
@@ -398,6 +469,70 @@ export default function GraphExplorer() {
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800 dark:text-red-100 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 {error}
+              </div>
+            )}
+
+            {egoData && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const params = new URLSearchParams();
+                    params.set("mode", mode);
+                    if (mode === "explore" && explorePick) {
+                      params.set("entity", toGraphParam(explorePick));
+                      params.set("label", explorePick.label);
+                      params.set("slug", explorePick.slug);
+                      params.set("depth", String(graphDepth));
+                    } else if (mode === "path" && fromPick && toPick) {
+                      params.set("from", toGraphParam(fromPick));
+                      params.set("to", toGraphParam(toPick));
+                      params.set("maxDepth", String(maxDepth));
+                    }
+                    if (dateFrom) params.set("dateFrom", dateFrom);
+                    if (dateTo) params.set("dateTo", dateTo);
+                    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+                    void navigator.clipboard.writeText(url);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border hover:bg-muted/60 text-sm"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copy link
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!egoData) return;
+                    const exportData = {
+                      nodes: egoData.nodes.map((n) => ({
+                        id: n.id,
+                        entityType: n.entityType,
+                        entityId: n.entityId,
+                        name: n.name,
+                        slug: n.slug,
+                      })),
+                      edges: egoData.links.map((l) => ({
+                        source: l.source,
+                        target: l.target,
+                        relationType: l.relationType,
+                        label: l.label,
+                        recordId: l.recordId,
+                        recordTitle: l.recordTitle,
+                        recordDate: l.recordDate,
+                      })),
+                    };
+                    const blob = new Blob([JSON.stringify(exportData, null, 2)], {
+                      type: "application/json",
+                    });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = "graph-export.json";
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border hover:bg-muted/60 text-sm"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export graph JSON
+                </button>
               </div>
             )}
           </Card>
@@ -495,6 +630,8 @@ export default function GraphExplorer() {
                 })
               }
               onLinkClick={(l) => {
+                const srcNode = graphData.nodes.find((n) => n.id === l.source);
+                const tgtNode = graphData.nodes.find((n) => n.id === l.target);
                 setSelectedEdge({
                   relationType: l.relationType,
                   label: l.label,
@@ -506,6 +643,9 @@ export default function GraphExplorer() {
                   recordDate: l.recordDate,
                   sourceId: l.sourceId,
                   sourceName: l.sourceName,
+                  sourceNodeName: srcNode?.name,
+                  targetNodeName: tgtNode?.name,
+                  amount: (l as { amount?: string | null }).amount ?? null,
                 });
                 setSheetOpen(true);
               }}
@@ -594,6 +734,16 @@ export default function GraphExplorer() {
           </SheetHeader>
           {selectedEdge && (
             <div className="mt-6 space-y-4">
+              <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 text-sm">
+                <div className="font-semibold text-foreground mb-1">Why am I seeing this?</div>
+                <p className="text-muted-foreground">
+                  {selectedEdge.sourceNodeName && selectedEdge.targetNodeName ? (
+                    <>This connection exists because <strong>{selectedEdge.sourceNodeName}</strong> is linked to <strong>{selectedEdge.targetNodeName}</strong> via the record below. Source: {selectedEdge.sourceName}.</>
+                  ) : (
+                    <>This connection is recorded in the canonical record below. Source: {selectedEdge.sourceName}.</>
+                  )}
+                </p>
+              </div>
               {(() => {
                 const v = getRelationVisual(selectedEdge.relationType);
                 return (

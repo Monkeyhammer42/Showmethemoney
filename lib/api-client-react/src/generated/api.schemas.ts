@@ -223,6 +223,9 @@ export type GetAutocompleteParams = {
 
 export type GlobalSearchParams = {
   q: string;
+  party?: string;
+  sector?: string;
+  chamber?: string;
 };
 
 export type GetRecordsParams = {

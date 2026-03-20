@@ -5,9 +5,26 @@ import {
   getPersonInsights,
   getPersonCouncilMemberships,
   getPersonCommitteeRoles,
+  isPersonHighlyConnected,
 } from "@workspace/db/queries";
 
 const router: IRouter = Router();
+
+router.get("/people/:slug/centrality", async (req, res) => {
+  try {
+    const params = GetPersonBySlugParams.parse(req.params);
+    const person = await getPersonProfilePageData(params.slug);
+    if (!person) {
+      res.status(404).json({ error: "Person not found" });
+      return;
+    }
+    const highlyConnected = await isPersonHighlyConnected(person.id);
+    res.json({ highlyConnected });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
+  }
+});
 
 router.get("/people/:slug/insights", async (req, res) => {
   try {

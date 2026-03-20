@@ -38,6 +38,9 @@ export const GetAutocompleteResponse = zod.object({
  */
 export const GlobalSearchQueryParams = zod.object({
   q: zod.coerce.string(),
+  party: zod.coerce.string().optional(),
+  sector: zod.coerce.string().optional(),
+  chamber: zod.coerce.string().optional(),
 });
 
 export const GlobalSearchResponse = zod.object({

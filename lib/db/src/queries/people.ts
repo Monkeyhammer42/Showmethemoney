@@ -3,7 +3,7 @@ import { people } from "../schema/people";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
 import { interestDetails, travelDetails } from "../schema/record-details";
-import { eq, sql, and, desc, inArray, count } from "drizzle-orm";
+import { eq, sql, and, desc, inArray, count, ilike, or } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 import { organisations } from "../schema/organisations";
 import { extractAmountFromText } from "../extract-amount";
@@ -65,6 +65,24 @@ export type PersonInsights = {
     sourceName: string;
   }>;
 };
+
+export async function listPeople(opts: { q?: string; limit?: number }) {
+  const limit = Math.min(100, Math.max(1, opts.limit ?? 50));
+  const where = opts.q
+    ? or(
+        ilike(people.name, `%${opts.q}%`),
+        ilike(people.party, `%${opts.q}%`),
+        ilike(people.constituency, `%${opts.q}%`),
+      )
+    : undefined;
+  const rows = await db
+    .select({ id: people.id, name: people.name, slug: people.slug, party: people.party, chamber: people.chamber })
+    .from(people)
+    .where(where ?? sql`1=1`)
+    .orderBy(people.name)
+    .limit(limit);
+  return rows;
+}
 
 export async function getPersonProfilePageData(slug: string): Promise<PersonProfile | null> {
   const personRows = await db
