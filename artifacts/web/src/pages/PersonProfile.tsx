@@ -9,6 +9,7 @@ import { Link } from "wouter";
 import { getOrganisationRoute, getRecordRoute, getCouncilRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
+import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
 import { PatternsPanel } from "@/components/PatternsPanel";
 import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 
@@ -179,13 +180,18 @@ export default function PersonProfile() {
       )}
       
       <Container className="pb-24">
-        <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur">
+        <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <a href="#connections" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Connections</a>
             <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
           </div>
+          <SaveInvestigationButton
+            type="entity"
+            payload={{ entityType: "person", slug: person.slug }}
+            defaultName={person.name}
+          />
         </div>
 
         <section id="connections" className="scroll-mt-28">

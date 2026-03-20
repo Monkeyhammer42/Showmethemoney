@@ -85,11 +85,23 @@ router.get("/export/compare", async (req, res) => {
   }
 });
 
+function parseNum(v: unknown): number | undefined {
+  const raw = Array.isArray(v) ? v[0] : v;
+  if (raw == null) return undefined;
+  const n = parseFloat(String(raw));
+  return Number.isFinite(n) ? n : undefined;
+}
+
 router.get("/query/execute", async (req, res) => {
   try {
     const recordTypeRaw = req.query.recordType ? String(req.query.recordType) : undefined;
     const reviewStatusRaw = req.query.reviewStatus ? String(req.query.reviewStatus) : undefined;
     const directnessRaw = req.query.directness ? String(req.query.directness) : undefined;
+    const amountMin = parseNum(req.query.amountMin);
+    const amountMax = parseNum(req.query.amountMax);
+    const dateFrom = req.query.dateFrom ? String(req.query.dateFrom) : undefined;
+    const dateTo = req.query.dateTo ? String(req.query.dateTo) : undefined;
+    const sector = req.query.sector ? String(req.query.sector) : undefined;
     const page = parseNumber(req.query.page, 1);
     const limit = parseNumber(req.query.limit, 20);
 
@@ -97,6 +109,11 @@ router.get("/query/execute", async (req, res) => {
       recordType: recordTypeRaw,
       reviewStatus: reviewStatusRaw,
       directness: directnessRaw,
+      amountMin,
+      amountMax,
+      dateFrom,
+      dateTo,
+      sector,
       page,
       limit,
     });

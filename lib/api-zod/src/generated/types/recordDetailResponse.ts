@@ -18,6 +18,7 @@ export interface RecordDetailResponse {
   recordType: string;
   date?: string | null;
   amount?: string | null;
+  disclosureNote?: string | null;
   reviewStatus: string;
   directness: string;
   confidenceBand: string;

@@ -229,6 +229,11 @@ export type GetRecordsParams = {
   recordType?: string;
   reviewStatus?: string;
   directness?: string;
+  amountMin?: number;
+  amountMax?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  sector?: string;
   page?: number;
   limit?: number;
 };

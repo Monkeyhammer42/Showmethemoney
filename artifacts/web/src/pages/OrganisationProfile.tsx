@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { Link } from "wouter";
 import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText, Network } from "lucide-react";
-import { formatMoney, extractAmountFromText } from "@/lib/format";
+import { formatMoney, extractAmountFromText, formatDate } from "@/lib/format";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
+import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
 import { PatternsPanel } from "@/components/PatternsPanel";
 import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 
@@ -128,6 +129,27 @@ export default function OrganisationProfile() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const { data: contractsData } = useQuery({
+    queryKey: ["organisation-contracts", slug],
+    queryFn: async () => {
+      const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}/contracts`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<{
+        contracts: Array<{
+          id: number;
+          title: string;
+          value: string | null;
+          awardingBody: string | null;
+          awardDate: string | null;
+          sourceUrl: string | null;
+        }>;
+      }>;
+    },
+    enabled: slug.length > 0,
+    staleTime: 5 * 60 * 1000,
+  });
+
   const filteredTimelineRecords = React.useMemo(() => {
     if (!organisation) return [];
     const now = new Date();
@@ -216,6 +238,11 @@ export default function OrganisationProfile() {
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
           </div>
+          <SaveInvestigationButton
+            type="entity"
+            payload={{ entityType: "organisation", slug: organisation.slug }}
+            defaultName={organisation.name}
+          />
         </div>
 
         <section id="connections" className="scroll-mt-28">
@@ -308,6 +335,35 @@ export default function OrganisationProfile() {
         </section>
 
         <section id="context" className="scroll-mt-28">
+        {contractsData && contractsData.contracts && contractsData.contracts.length > 0 && (
+          <Card className="p-5 mb-10">
+            <div className="flex items-center gap-2 mb-4">
+              <FileCheck className="h-5 w-5 text-primary" aria-hidden />
+              <h2 className="text-lg font-semibold text-foreground">Government contracts</h2>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              National government contracts awarded to this organisation. Sourced from Contracts Finder and other public registers.
+            </p>
+            <ul className="space-y-3">
+              {contractsData.contracts.map((c) => (
+                <li key={c.id} className="border-b border-border/50 pb-3 last:border-0 last:pb-0">
+                  <div className="font-medium text-foreground">{c.title}</div>
+                  <div className="text-sm text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                    {c.value && <span>{formatMoney(c.value)}</span>}
+                    {c.awardingBody && <span>Awarded by: {c.awardingBody}</span>}
+                    {c.awardDate && <span>{formatDate(c.awardDate)}</span>}
+                  </div>
+                  {c.sourceUrl && (
+                    <a href={c.sourceUrl} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline mt-1 inline-block">
+                      View source →
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         {planningData && planningData.applications && planningData.applications.length > 0 && (
           <Card className="p-5 mb-10">
             <div className="flex items-center gap-2 mb-4">

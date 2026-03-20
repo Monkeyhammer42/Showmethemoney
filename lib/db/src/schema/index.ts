@@ -10,3 +10,4 @@ export * from "./records";
 export * from "./record-details";
 export * from "./relationships";
 export * from "./ingestion";
+export * from "./government-contracts";

@@ -18,6 +18,7 @@ import compareRouter from "./compare";
 import operationalRouter from "./operational";
 import localRouter from "./local";
 import publicRouter from "./public";
+import trendingRouter from "./trending";
 
 const router: IRouter = Router();
 
@@ -51,6 +52,7 @@ router.use(compareRouter);
 router.use(operationalRouter);
 router.use(localRouter);
 router.use(publicRouter);
+router.use(trendingRouter);
 router.use(adminRecordsRouter);
 router.use(adminVerificationRouter);
 

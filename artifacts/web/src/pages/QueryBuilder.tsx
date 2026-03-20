@@ -34,6 +34,11 @@ export default function QueryBuilder() {
   const [recordType, setRecordType] = React.useState<string>("all");
   const [reviewStatus, setReviewStatus] = React.useState<string>("all");
   const [directness, setDirectness] = React.useState<string>("all");
+  const [amountMin, setAmountMin] = React.useState<string>("");
+  const [amountMax, setAmountMax] = React.useState<string>("");
+  const [dateFrom, setDateFrom] = React.useState<string>("");
+  const [dateTo, setDateTo] = React.useState<string>("");
+  const [sector, setSector] = React.useState<string>("");
   const [limit, setLimit] = React.useState<number>(20);
   const [page, setPage] = React.useState<number>(1);
 
@@ -63,6 +68,11 @@ export default function QueryBuilder() {
       if (recordType !== "all") params.set("recordType", recordType);
       if (reviewStatus !== "all") params.set("reviewStatus", reviewStatus);
       if (directness !== "all") params.set("directness", directness);
+      if (amountMin && parseInt(amountMin, 10)) params.set("amountMin", amountMin);
+      if (amountMax && parseInt(amountMax, 10)) params.set("amountMax", amountMax);
+      if (dateFrom) params.set("dateFrom", dateFrom);
+      if (dateTo) params.set("dateTo", dateTo);
+      if (sector) params.set("sector", sector);
 
       const res = await fetch(`/api/query/execute?${params.toString()}`);
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
@@ -192,6 +202,64 @@ export default function QueryBuilder() {
               onChange={(e) => setPage(Math.max(1, parseInt(e.target.value || "1", 10)))}
               className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
             />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Amount min (£)</label>
+            <input
+              type="number"
+              min={0}
+              value={amountMin}
+              onChange={(e) => setAmountMin(e.target.value)}
+              placeholder="e.g. 10000"
+              className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Amount max (£)</label>
+            <input
+              type="number"
+              min={0}
+              value={amountMax}
+              onChange={(e) => setAmountMax(e.target.value)}
+              placeholder="e.g. 100000"
+              className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Date from</label>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Date to</label>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Sector</label>
+            <select
+              value={sector}
+              onChange={(e) => setSector(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
+            >
+              <option value="">All</option>
+              <option value="Energy">Energy</option>
+              <option value="Finance">Finance</option>
+              <option value="Defence">Defence</option>
+              <option value="Property">Property</option>
+              <option value="Healthcare">Healthcare</option>
+              <option value="Technology">Technology</option>
+              <option value="Media">Media</option>
+              <option value="Other">Other</option>
+            </select>
           </div>
         </div>
 

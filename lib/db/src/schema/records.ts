@@ -14,6 +14,7 @@ export const records = pgTable("records", {
   amount: numeric("amount", { precision: 14, scale: 2 }),
   reviewStatus: reviewStatusEnum("review_status").default("unreviewed").notNull(),
   reviewNote: text("review_note"),
+  disclosureNote: text("disclosure_note"),
   directness: directnessEnum("directness").default("direct").notNull(),
   confidenceBand: confidenceBandEnum("confidence_band").default("medium").notNull(),
   sourceId: integer("source_id").references(() => sources.id).notNull(),

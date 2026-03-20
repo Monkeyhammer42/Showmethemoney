@@ -11,6 +11,11 @@ router.get("/records", async (req, res) => {
       recordType: params.recordType,
       reviewStatus: params.reviewStatus,
       directness: params.directness,
+      amountMin: params.amountMin,
+      amountMax: params.amountMax,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      sector: params.sector,
       page: params.page,
       limit: params.limit,
     });

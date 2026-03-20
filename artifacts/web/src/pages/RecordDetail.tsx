@@ -11,6 +11,7 @@ import {
   formatMoney,
   extractAmountFromText
 } from "@/lib/format";
+import { formatAmountOrGap } from "@/lib/dataGaps";
 import { getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText, Database } from "lucide-react";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
@@ -142,18 +143,22 @@ export default function RecordDetail() {
       { label: "Accepted Date", value: formatDate(record.donationDetail.acceptedDate) },
     ];
   } else if (record.interestDetail) {
-    const amountDisplay = record.amount ?? extractAmountFromText(record.interestDetail.description);
+    const amountRaw = record.amount ?? extractAmountFromText(record.interestDetail.description);
+    const amountDisplay = amountRaw
+      ? formatMoney(amountRaw)
+      : formatAmountOrGap(null, { disclosureNote: record.disclosureNote });
     detailItems = [
       { label: "Interest Type", value: record.interestDetail.interestType },
-      ...(amountDisplay ? [{ label: "Amount", value: formatMoney(amountDisplay) }] : []),
+      { label: "Amount", value: amountDisplay },
       { label: "Registered Date", value: formatDate(record.interestDetail.registeredDate) },
       { label: "Description", value: record.interestDetail.description, fullWidth: true },
     ];
   } else if (record.travelDetail) {
+    const costDisplay = formatAmountOrGap(record.travelDetail.cost, { disclosureNote: record.disclosureNote });
     detailItems = [
       { label: "Destination", value: record.travelDetail.destination },
       { label: "Purpose", value: record.travelDetail.purpose },
-      { label: "Cost", value: record.travelDetail.cost },
+      { label: "Cost", value: costDisplay },
       { label: "Sponsor", value: record.travelDetail.sponsor },
       { label: "Travel Dates", value: record.travelDetail.travelDates },
     ];
@@ -185,7 +190,8 @@ export default function RecordDetail() {
           </h1>
           {(() => {
             const amt = record.amount ?? (record.interestDetail && extractAmountFromText(record.interestDetail.description));
-            return amt ? <div className="mt-4 text-2xl font-bold text-emerald-700">{formatMoney(amt)}</div> : null;
+            const display = amt ? formatMoney(amt) : formatAmountOrGap(null, { disclosureNote: record.disclosureNote });
+            return <div className="mt-4 text-2xl font-bold text-emerald-700">{display}</div>;
           })()}
           {record.summary && (
             <p className="mt-4 text-lg text-slate-600 max-w-4xl leading-relaxed">{record.summary}</p>

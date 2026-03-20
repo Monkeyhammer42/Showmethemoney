@@ -1,10 +1,30 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { Search, Shield, Database, Link as LinkIcon, ArrowRight, Newspaper, Network, MapPin } from "lucide-react";
+import { Search, Shield, Database, Link as LinkIcon, ArrowRight, Newspaper, Network, MapPin, Compass, TrendingUp } from "lucide-react";
 import { Container, Card, Badge } from "@/components/shared";
+import { formatMoney } from "@/lib/format";
+import { getRecordRoute } from "@/lib/routes";
 
 export default function Home() {
   const [, setLocation] = useLocation();
+  const [trending, setTrending] = React.useState<Array<{
+    recordId: number;
+    title: string;
+    amount: string;
+    date: string | null;
+    personName: string | null;
+    personSlug: string | null;
+    organisationName: string | null;
+    organisationSlug: string | null;
+    sourceName: string;
+  }> | null>(null);
+
+  React.useEffect(() => {
+    fetch("/api/trending/donations?days=365&minAmount=10000&limit=5")
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => d?.donations ? setTrending(d.donations) : setTrending([]))
+      .catch(() => setTrending([]));
+  }, []);
 
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -57,6 +77,78 @@ export default function Home() {
           </div>
         </Container>
       </section>
+
+      <section className="py-16 bg-white border-b border-slate-100">
+        <Container>
+          <div className="mb-10">
+            <h2 className="text-2xl font-serif font-bold text-slate-900 flex items-center gap-2">
+              <Compass className="w-6 h-6 text-blue-600" />
+              Start here
+            </h2>
+            <p className="mt-2 text-slate-600">
+              New to the platform? Try these entry points.
+            </p>
+          </div>
+          <div className="grid md:grid-cols-3 gap-6">
+            <Link href="/search">
+              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Explore your MP</h4>
+                <p className="text-sm text-slate-500 mt-1">Search for an MP by name or constituency, then explore their donations and connections.</p>
+              </Card>
+            </Link>
+            <Link href="/journalist?recordType=donation">
+              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">See top donor networks</h4>
+                <p className="text-sm text-slate-500 mt-1">Filter donations by amount and see who gives to whom.</p>
+              </Card>
+            </Link>
+            <Link href="/graph-explorer">
+              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Follow a sample influence path</h4>
+                <p className="text-sm text-slate-500 mt-1">Find connections between people and organisations through donations and interests.</p>
+              </Card>
+            </Link>
+          </div>
+        </Container>
+      </section>
+
+      {trending && trending.length > 0 && (
+        <section className="py-16 bg-slate-50">
+          <Container>
+            <div className="mb-8">
+              <h2 className="text-2xl font-serif font-bold text-slate-900 flex items-center gap-2">
+                <TrendingUp className="w-6 h-6 text-emerald-600" />
+                Notable recent donations
+              </h2>
+              <p className="mt-2 text-slate-600 text-sm">
+                Recent large donations from our records. Descriptive only — we do not imply wrongdoing.
+              </p>
+            </div>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {trending.map((d) => (
+                <Link key={d.recordId} href={getRecordRoute(d.recordId)}>
+                  <Card className="p-4 hover:border-emerald-200 transition-colors cursor-pointer group">
+                    <div className="text-lg font-bold text-emerald-700">{formatMoney(d.amount)}</div>
+                    <div className="text-sm text-slate-700 mt-1">{d.title}</div>
+                    {(d.organisationName || d.personName) && (
+                      <div className="text-xs text-slate-500 mt-2">
+                        {d.organisationName && d.personName
+                          ? `${d.organisationName} → ${d.personName}`
+                          : d.organisationName || d.personName}
+                      </div>
+                    )}
+                  </Card>
+                </Link>
+              ))}
+            </div>
+            <div className="mt-6 text-center">
+              <Link href="/journalist?recordType=donation" className="text-blue-600 font-medium hover:underline text-sm">
+                View more in Journalist Mode →
+              </Link>
+            </div>
+          </Container>
+        </section>
+      )}
 
       <section className="py-20 bg-white">
         <Container>

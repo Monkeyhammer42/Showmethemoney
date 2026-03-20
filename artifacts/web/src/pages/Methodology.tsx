@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "wouter";
 import { Container, PageIntro, SectionHeading, Card } from "@/components/shared";
 
 export default function Methodology() {
@@ -11,7 +12,7 @@ export default function Methodology() {
 
       <div className="prose prose-slate prose-lg max-w-none text-slate-700">
         <p className="lead">
-          The UK Political Influence Tracker operates on a strict evidence-first principle. Every single claim, relationship, and figure displayed on this site is directly traceable to a verifiable public record. We do not editorialize, we do not speculate, and we do not imply wrongdoing.
+          money=influence operates on a strict evidence-first principle. Every single claim, relationship, and figure displayed on this site is directly traceable to a verifiable public record. We do not editorialize, we do not speculate, and we do not imply wrongdoing.
         </p>
 
         <SectionHeading className="mt-12">The Three-Layer Transparency Model</SectionHeading>
@@ -48,6 +49,49 @@ export default function Methodology() {
           <li><strong>Inferred:</strong> A connection logically deduced through a shared entity (e.g., Person Z is a director of Company X, and Company X donated to Politician Y. The link between Person Z and Politician Y is inferred).</li>
         </ul>
         <p>Inferred links are always marked with a warning badge and accompanied by a confidence score.</p>
+
+        <SectionHeading>Data Gaps & Transparency</SectionHeading>
+        <p>
+          When a monetary value or other detail is missing, we show a clear label rather than leaving a blank. These labels help you understand both what we know and what we do not:
+        </p>
+        <ul>
+          <li><strong>Amount not specified:</strong> No amount was recorded for this entry. The source may not have included it.</li>
+          <li><strong>Value not disclosed:</strong> The source explicitly states that the value was withheld.</li>
+          <li><strong>Below reporting threshold:</strong> The amount is below the legal threshold for public disclosure (e.g. Electoral Commission reporting limits).</li>
+          <li><strong>Not publicly available:</strong> We know this data exists but it is not released into the public domain.</li>
+          <li><strong>Spousal interests not disclosed:</strong> Spouse or partner interests are declared separately and may not be linked here.</li>
+        </ul>
+        <p>We distinguish between known data and known gaps so you can assess completeness.</p>
+
+        <SectionHeading>Data Sources</SectionHeading>
+        <p>We ingest from the following public registers and authorities:</p>
+        <ul>
+          <li><strong>Electoral Commission:</strong> Donations to regulated entities. <a href="https://www.electoralcommission.org.uk" className="text-primary underline" target="_blank" rel="noreferrer">electoralcommission.org.uk</a> — updated as parties and candidates file.</li>
+          <li><strong>Register of Members&apos; Financial Interests:</strong> MPs&apos; donations, interests, travel. Parliamentary record — typically updated monthly.</li>
+          <li><strong>Register of All-Party Parliamentary Groups (APPGs):</strong> APPG officers, support, and funding. Parliamentary record.</li>
+          <li><strong>Companies House:</strong> Company directors, officers, persons with significant control. <a href="https://www.gov.uk/government/organisations/companies-house" className="text-primary underline" target="_blank" rel="noreferrer">gov.uk/companies-house</a> — updated continuously.</li>
+          <li><strong>Local councils:</strong> Council memberships, committees, planning applications. Sourced per council.</li>
+        </ul>
+
+        <SectionHeading>How Matching Works</SectionHeading>
+        <p>Raw data uses inconsistent names (e.g. &quot;Acme Ltd&quot; vs &quot;Acme Limited&quot;). We:</p>
+        <ul>
+          <li><strong>Entity resolution:</strong> Map raw donor and recipient names to canonical Person/Organisation records using slugs and admin verification.</li>
+          <li><strong>Merge process:</strong> Duplicate entities are merged via the admin verification panel. Records are reattached to the canonical entity.</li>
+          <li><strong>Inferred links:</strong> When Person A is a director of Company X and Company X donated to Person B, we can show an inferred link A→B. These are always marked and carry a lower confidence.</li>
+          <li><strong>Confidence bands:</strong> High = official record or human-verified; Medium = auto-ingested; Low = inferred or disputed.</li>
+        </ul>
+
+        <SectionHeading>Limitations</SectionHeading>
+        <ul>
+          <li><strong>Coverage gaps:</strong> Spousal interests, some registers, and non-reportable activity are not fully captured.</li>
+          <li><strong>Update lag:</strong> There is a delay between source publication and our ingest. Parliamentary registers can be days to weeks behind.</li>
+          <li><strong>Data quality:</strong> Auto-ingested records may have minor formatting issues. Human-checked records are verified against the source.</li>
+          <li><strong>Known issues:</strong> See our <Link href="/corrections">corrections page</Link> for reported and resolved issues.</li>
+        </ul>
+
+        <SectionHeading>Update Frequency</SectionHeading>
+        <p>Ingestion runs on demand via the admin panel. Electoral Commission and Companies House data can be refreshed when new bulk files are available. There is no fixed schedule; updates are performed periodically by the team.</p>
 
         <SectionHeading>Review Statuses</SectionHeading>
         <p>To provide transparency on the quality of our data, every record has a review status:</p>

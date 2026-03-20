@@ -24,6 +24,8 @@ export {
 export { getAppgProfilePageData, getAppgAssociatedOrganisations } from "./appgs";
 export { getGraphPath, getSharedIntermediaries, getEgoGraph } from "./graph";
 export { getCompareEntities } from "./compare";
+export { getTrendingDonations } from "./trending";
+export { getContractsByOrganisation } from "./government-contracts";
 export {
   getWatchlistDrift,
   getSourceCoverage,

@@ -15,6 +15,11 @@ export default function RecordsIndex() {
   const recordType = searchParams.get("recordType") || undefined;
   const reviewStatus = searchParams.get("reviewStatus") || undefined;
   const directness = searchParams.get("directness") || undefined;
+  const amountMin = searchParams.get("amountMin") ? parseInt(searchParams.get("amountMin")!, 10) : undefined;
+  const amountMax = searchParams.get("amountMax") ? parseInt(searchParams.get("amountMax")!, 10) : undefined;
+  const dateFrom = searchParams.get("dateFrom") || undefined;
+  const dateTo = searchParams.get("dateTo") || undefined;
+  const sector = searchParams.get("sector") || undefined;
   const page = parseInt(searchParams.get("page") || "1", 10);
   const limit = 20;
 
@@ -22,6 +27,11 @@ export default function RecordsIndex() {
     recordType,
     reviewStatus,
     directness,
+    amountMin: Number.isFinite(amountMin) ? amountMin : undefined,
+    amountMax: Number.isFinite(amountMax) ? amountMax : undefined,
+    dateFrom,
+    dateTo,
+    sector,
     page,
     limit,
   });
@@ -87,6 +97,69 @@ export default function RecordsIndex() {
               <option value="unreviewed">Unreviewed</option>
               <option value="disputed">Disputed</option>
               <option value="corrected">Corrected</option>
+            </select>
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Amount min (£)</label>
+            <input
+              type="number"
+              min={0}
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              placeholder="e.g. 10000"
+              value={amountMin ?? ""}
+              onChange={(e) => handleFilterChange("amountMin", e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Amount max (£)</label>
+            <input
+              type="number"
+              min={0}
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              placeholder="e.g. 100000"
+              value={amountMax ?? ""}
+              onChange={(e) => handleFilterChange("amountMax", e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Date from</label>
+            <input
+              type="date"
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              value={dateFrom ?? ""}
+              onChange={(e) => handleFilterChange("dateFrom", e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Date to</label>
+            <input
+              type="date"
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              value={dateTo ?? ""}
+              onChange={(e) => handleFilterChange("dateTo", e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-medium text-foreground block">Organisation sector</label>
+            <select
+              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              value={sector || ""}
+              onChange={(e) => handleFilterChange("sector", e.target.value)}
+            >
+              <option value="">All sectors</option>
+              <option value="Energy">Energy</option>
+              <option value="Finance">Finance</option>
+              <option value="Defence">Defence</option>
+              <option value="Property">Property</option>
+              <option value="Healthcare">Healthcare</option>
+              <option value="Technology">Technology</option>
+              <option value="Media">Media</option>
+              <option value="Other">Other</option>
             </select>
           </div>
 

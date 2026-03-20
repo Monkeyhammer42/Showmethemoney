@@ -2,7 +2,7 @@ import React, { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function SiteHeader() {
@@ -13,6 +13,7 @@ export function SiteHeader() {
     { href: "/records", label: "Records", icon: BookOpen },
     { href: "/graph-explorer", label: "Graph", icon: Network },
     { href: "/local", label: "Local", icon: MapPin },
+    { href: "/my-investigations", label: "My investigations", icon: Bookmark },
     { href: "/methodology", label: "Methodology", icon: Scale },
   ];
 
@@ -77,7 +78,9 @@ export function SiteFooter() {
               <li><Link href="/search" className="hover:text-white transition-colors">Global Search</Link></li>
               <li><Link href="/records" className="hover:text-white transition-colors">Browse Records</Link></li>
               <li><Link href="/graph-explorer" className="hover:text-white transition-colors">Graph Explorer</Link></li>
-              <li><Link href="/local" className="hover:text-white transition-colors">Local councils</Link></li>
+              <li><Link href="/local" className="hover:text-white transition-colors">Local</Link></li>
+              <li><Link href="/local/who-represents-me" className="hover:text-white transition-colors">Who represents me</Link></li>
+              <li><Link href="/local/planning" className="hover:text-white transition-colors">Planning</Link></li>
             </ul>
           </div>
           

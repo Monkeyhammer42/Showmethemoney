@@ -7,6 +7,7 @@ export const organisations = pgTable("organisations", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   orgType: text("org_type"),
+  sector: text("sector"),
   companiesHouseId: text("companies_house_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

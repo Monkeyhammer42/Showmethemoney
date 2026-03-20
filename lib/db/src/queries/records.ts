@@ -9,7 +9,7 @@ import { interestDetails } from "../schema/record-details";
 import { travelDetails } from "../schema/record-details";
 import { extractAmountFromText } from "../extract-amount";
 import { relationships } from "../schema/relationships";
-import { eq, sql, and, count, inArray, desc } from "drizzle-orm";
+import { eq, sql, and, count, inArray, desc, gte, lte } from "drizzle-orm";
 import { sourceRecordsRaw } from "../schema/sources";
 
 type RecordType = typeof records.recordType.enumValues[number];
@@ -46,6 +46,11 @@ export async function getRecordsIndex(opts: {
   recordType?: string;
   reviewStatus?: string;
   directness?: string;
+  amountMin?: number;
+  amountMax?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  sector?: string;
   page?: number;
   limit?: number;
 }): Promise<RecordsIndexResult> {
@@ -57,37 +62,60 @@ export async function getRecordsIndex(opts: {
   if (opts.recordType) conditions.push(eq(records.recordType, opts.recordType as RecordType));
   if (opts.reviewStatus) conditions.push(eq(records.reviewStatus, opts.reviewStatus as ReviewStatus));
   if (opts.directness) conditions.push(eq(records.directness, opts.directness as Directness));
+  if (opts.amountMin != null) conditions.push(sql`(COALESCE(CAST(${records.amount} AS NUMERIC), 0) >= ${opts.amountMin})`);
+  if (opts.amountMax != null) conditions.push(sql`(COALESCE(CAST(${records.amount} AS NUMERIC), 999999999) <= ${opts.amountMax})`);
+  if (opts.dateFrom) conditions.push(gte(records.date, new Date(opts.dateFrom)));
+  if (opts.dateTo) conditions.push(lte(records.date, new Date(opts.dateTo)));
+  if (opts.sector) conditions.push(eq(organisations.sector, opts.sector));
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
+  const baseSelect = {
+    id: records.id,
+    title: records.title,
+    summary: records.summary,
+    recordType: records.recordType,
+    date: records.date,
+    reviewStatus: records.reviewStatus,
+    directness: records.directness,
+    amount: records.amount,
+    sourceId: sources.id,
+    sourceName: sources.name,
+    personId: records.personId,
+    organisationId: records.organisationId,
+    appgId: records.appgId,
+    interestDescription: interestDetails.description,
+    travelCost: travelDetails.cost,
+  };
+
+  const rowsQueryNoSector = db
+    .select(baseSelect)
+    .from(records)
+    .innerJoin(sources, eq(records.sourceId, sources.id))
+    .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
+    .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
+    .where(where ?? sql`1=1`)
+    .orderBy(sql`${records.date} DESC NULLS LAST`)
+    .limit(limit)
+    .offset(offset);
+
+  const rowsQueryWithSector = db
+    .select(baseSelect)
+    .from(records)
+    .innerJoin(organisations, eq(records.organisationId, organisations.id))
+    .innerJoin(sources, eq(records.sourceId, sources.id))
+    .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
+    .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
+    .where(where ?? sql`1=1`)
+    .orderBy(sql`${records.date} DESC NULLS LAST`)
+    .limit(limit)
+    .offset(offset);
+
   const [totalResult, rows] = await Promise.all([
-    db.select({ count: count() }).from(records).where(where),
-    db
-      .select({
-        id: records.id,
-        title: records.title,
-        summary: records.summary,
-        recordType: records.recordType,
-        date: records.date,
-        reviewStatus: records.reviewStatus,
-        directness: records.directness,
-        amount: records.amount,
-        sourceId: sources.id,
-        sourceName: sources.name,
-        personId: records.personId,
-        organisationId: records.organisationId,
-        appgId: records.appgId,
-        interestDescription: interestDetails.description,
-        travelCost: travelDetails.cost,
-      })
-      .from(records)
-      .innerJoin(sources, eq(records.sourceId, sources.id))
-      .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
-      .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
-      .where(where)
-      .orderBy(sql`${records.date} DESC NULLS LAST`)
-      .limit(limit)
-      .offset(offset),
+    opts.sector
+      ? db.select({ count: count() }).from(records).innerJoin(organisations, eq(records.organisationId, organisations.id)).where(where ?? sql`1=1`)
+      : db.select({ count: count() }).from(records).where(where ?? sql`1=1`),
+    opts.sector ? rowsQueryWithSector : rowsQueryNoSector,
   ]);
 
   const formattedRecords: RecordSummary[] = [];
@@ -149,6 +177,7 @@ export type RecordDetail = {
   recordType: string;
   date: string | null;
   amount: string | null;
+  disclosureNote: string | null;
   reviewStatus: string;
   directness: string;
   confidenceBand: string;
@@ -260,6 +289,7 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
     recordType: r.recordType,
     date: r.date ? r.date.toISOString() : null,
     amount: r.amount,
+    disclosureNote: r.disclosureNote,
     reviewStatus: r.reviewStatus,
     directness: r.directness,
     confidenceBand: r.confidenceBand,

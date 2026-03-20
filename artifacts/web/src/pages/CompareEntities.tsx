@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Container, Card, Badge, EmptyState } from "@/components/shared";
-import { Link } from "wouter";
-import { Loader2, Download, ArrowRight, AlertCircle } from "lucide-react";
+import { Link, useSearch } from "wouter";
+import { Loader2, Download, ArrowRight, AlertCircle, Copy } from "lucide-react";
+import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -24,8 +25,10 @@ function evidenceVariant(band: "High" | "Medium" | "Low") {
 }
 
 export default function CompareEntities() {
-  const [left, setLeft] = React.useState("person:1");
-  const [right, setRight] = React.useState("person:2");
+  const searchString = useSearch();
+  const params = new URLSearchParams(searchString);
+  const [left, setLeft] = React.useState(() => params.get("left") || "person:1");
+  const [right, setRight] = React.useState(() => params.get("right") || "person:2");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<CompareResponse | null>(null);
@@ -120,7 +123,7 @@ export default function CompareEntities() {
               placeholder="organisation:456"
             />
           </div>
-          <div className="md:col-span-1 flex justify-end gap-2">
+          <div className="md:col-span-1 flex justify-end gap-2 flex-wrap">
             <button
               onClick={onCompare}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-70"
@@ -128,6 +131,22 @@ export default function CompareEntities() {
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
               Compare
+            </button>
+            <SaveInvestigationButton
+              type="compare"
+              payload={{ left, right }}
+              defaultName={`Compare ${left} vs ${right}`}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const url = `${window.location.origin}${window.location.pathname}?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`;
+                navigator.clipboard.writeText(url);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-sm hover:bg-muted/50"
+              title="Copy shareable link"
+            >
+              <Copy className="w-4 h-4" /> Copy link
             </button>
           </div>
         </div>

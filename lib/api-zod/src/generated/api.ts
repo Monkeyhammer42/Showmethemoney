@@ -63,6 +63,11 @@ export const GetRecordsQueryParams = zod.object({
   recordType: zod.coerce.string().optional(),
   reviewStatus: zod.coerce.string().optional(),
   directness: zod.coerce.string().optional(),
+  amountMin: zod.coerce.number().optional(),
+  amountMax: zod.coerce.number().optional(),
+  dateFrom: zod.coerce.string().optional(),
+  dateTo: zod.coerce.string().optional(),
+  sector: zod.coerce.string().optional(),
   page: zod.coerce.number().default(getRecordsQueryPageDefault),
   limit: zod.coerce.number().default(getRecordsQueryLimitDefault),
 });
@@ -106,6 +111,7 @@ export const GetRecordResponse = zod.object({
   recordType: zod.string(),
   date: zod.string().nullish(),
   amount: zod.string().nullish(),
+  disclosureNote: zod.string().nullish(),
   reviewStatus: zod.string(),
   directness: zod.string(),
   confidenceBand: zod.string(),
@@ -193,6 +199,7 @@ export const GetSourceResponse = zod.object({
       entityType: zod.string(),
     }),
   ),
+  linkedRecordsTotal: zod.number().optional(),
 });
 
 /**
