@@ -46,14 +46,14 @@ export default function MyInvestigations() {
     <Container className="py-12">
       <PageIntro
         title="My investigations"
-        description="Saved entities, queries, and paths. Stored in your browser — no account required."
+        description="Your saved entities, compare views, and filter sets. Stored locally — no account needed."
       />
 
       {investigations.length === 0 ? (
         <EmptyState
           icon={Bookmark}
-          title="No saved investigations"
-          description="Save an entity, compare view, or query from their pages to return to them later."
+          title="Nothing saved yet"
+          description="Save from a profile, compare page, or research workspace. Use the Save button when you find something worth returning to."
         />
       ) : (
         <div className="space-y-3">

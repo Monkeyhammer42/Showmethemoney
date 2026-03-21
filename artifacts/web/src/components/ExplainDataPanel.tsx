@@ -37,10 +37,9 @@ export default function ExplainDataPanel({ sources, note, confidenceDecay, prove
 
   return (
     <Card className="p-6 mt-10 border border-dashed border-blue-200 bg-blue-50/60">
-      <SectionHeading className="mb-3">Where does this come from?</SectionHeading>
+      <SectionHeading className="mb-3">Sources</SectionHeading>
       <p className="text-sm text-muted-foreground mb-4">
-        This page is built from public records and documents. Each link below
-        points to a source entry you can inspect yourself.
+        Built from public records. Each link leads to the original source you can verify.
       </p>
       {confidenceDecay && (
         <div className="mb-4 flex flex-wrap gap-2 items-center">

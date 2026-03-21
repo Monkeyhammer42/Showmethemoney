@@ -205,7 +205,7 @@ export default function OrganisationProfile() {
         <EmptyState
           icon={AlertCircle}
           title="Organisation not found"
-          description={`We couldn't find an organisation with slug "${slug}". It may not be in our database yet.`}
+          description={`No organisation found for "${slug}". Check the URL or search from the homepage.`}
         />
       </Container>
     );
@@ -275,7 +275,7 @@ export default function OrganisationProfile() {
         <section id="connections" className="scroll-mt-28">
         {organisation.donationInsights && organisation.donationInsights.topRecipients.length > 0 && (
           <InfluenceTree
-            title="Donations to people"
+            title="Donations and gifts"
             root={{
               id: String(organisation.id),
               name: organisation.name,

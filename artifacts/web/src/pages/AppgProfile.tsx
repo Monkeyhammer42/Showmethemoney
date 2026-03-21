@@ -79,7 +79,7 @@ export default function AppgProfile() {
         <EmptyState
           icon={AlertCircle}
           title="APPG not found"
-          description={`We couldn't find an APPG with slug "${slug}".`}
+          description={`No APPG found for "${slug}". Check the URL or search from the homepage.`}
         />
       </Container>
     );

@@ -190,14 +190,15 @@ export default function RecordsIndex() {
             <EmptyState 
               icon={AlertCircle}
               title="Failed to load records" 
-              description="There was an error communicating with the database. Please try refreshing the page." 
+              description="Something went wrong. Try refreshing." 
             />
           )}
 
           {data && data.records.length === 0 && (
             <EmptyState 
-              title="No records found" 
-              description="No records match your selected filters. Try broadening your criteria." 
+              icon={Filter}
+              title="No records match" 
+              description="Try relaxing or clearing filters." 
             />
           )}
 

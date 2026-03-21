@@ -21,14 +21,14 @@ export default function MyWatchlist() {
     <Container className="py-12">
       <PageIntro
         title="My Watchlist"
-        description="Entities you've added to your watchlist. Stored in your browser."
+        description="Quick access to people and organisations you're tracking. Stored locally — no account needed."
       />
 
       {entries.length === 0 && (
         <EmptyState
           icon={Star}
-          title="No entities on your watchlist"
-          description="Add people or organisations to your watchlist from their profiles to quickly access them here."
+          title="Your watchlist is empty"
+          description="Click Watch on a person or organisation profile to add them here."
         />
       )}
 

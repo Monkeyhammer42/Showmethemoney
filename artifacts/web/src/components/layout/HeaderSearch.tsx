@@ -54,7 +54,7 @@ export function HeaderSearch() {
         <input
           type="text"
           className="block w-full pl-10 pr-3 py-2 border border-border rounded-full leading-5 bg-muted/50 placeholder-muted-foreground focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors sm:text-sm"
-          placeholder="Search for people, organisations..."
+          placeholder="Search people, orgs, APPGs…"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -102,7 +102,7 @@ export function HeaderSearch() {
             </ul>
           ) : !isLoading ? (
             <div className="px-4 py-4 text-sm text-muted-foreground text-center">
-              No matches found for "{debouncedQuery}". Try a broader search.
+              No matches for "{debouncedQuery}". Try different terms.
             </div>
           ) : null}
         </div>

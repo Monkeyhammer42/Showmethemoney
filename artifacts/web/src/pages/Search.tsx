@@ -57,22 +57,22 @@ export default function Search() {
   return (
     <Container className="py-12 min-w-0">
       <PageIntro 
-        title="Search Results" 
-        description={query ? `Showing results for "${query}"` : "Enter a search term to find people, organisations, APPGs, and councils."} 
+        title="Search" 
+        description={query ? `Results for "${query}"` : "Search people, organisations, APPGs, and councils. Use the filters to narrow by party, sector, or chamber."} 
       />
 
       {!query && (
         <EmptyState 
           icon={SearchIcon}
-          title="Ready to search" 
-          description="Use the search bar in the header to find political entities." 
+          title="What are you looking for?" 
+          description="Type a name, constituency, or organisation in the search bar above. Add party, sector, or chamber filters once you have results." 
         />
       )}
 
       {isLoading && (
         <div className="py-20 flex flex-col items-center justify-center text-muted-foreground">
           <Loader2 className="w-10 h-10 animate-spin mb-4 text-primary" />
-          <p>Searching records...</p>
+          <p>Searching...</p>
         </div>
       )}
 
@@ -80,22 +80,22 @@ export default function Search() {
         <EmptyState 
           icon={AlertCircle}
           title="Search failed" 
-          description="There was an error connecting to the database. Please try again later." 
+          description="Something went wrong. Please try again." 
         />
       )}
 
       {data && data.results.length === 0 && (
         <EmptyState 
           icon={SearchIcon}
-          title="No results found" 
-          description={`We couldn't find any exact matches for "${query}". Try using different keywords or checking your spelling.`} 
+          title="No matches" 
+          description={`Nothing found for "${query}". Try different terms or relax the filters.`} 
         />
       )}
 
       {data && data.results.length > 0 && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <span className="text-sm text-muted-foreground">Filter by:</span>
+            <span className="text-sm font-medium text-muted-foreground">Narrow by</span>
             <select
               value={party}
               onChange={(e) => setFilter("party", e.target.value)}
@@ -175,8 +175,8 @@ export default function Search() {
           {filteredResults.length === 0 ? (
             <EmptyState
               icon={SearchIcon}
-              title="No results for this filter"
-              description="Try a different filter or broaden your search terms."
+              title="No results with these filters"
+              description="Change or clear a filter to see more results."
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

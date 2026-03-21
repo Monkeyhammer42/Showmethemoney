@@ -30,7 +30,7 @@ export function WatchlistButton({ entityType, entityId, slug, name, onToggle }: 
           ? "border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400"
           : "border-border hover:bg-muted/60 text-muted-foreground"
       }`}
-      title={inList ? "Remove from watchlist" : "Add to watchlist"}
+      title={inList ? "Remove from watchlist" : "Add to watchlist for quick access"}
     >
       <Star
         className={`w-4 h-4 ${inList ? "fill-current" : ""}`}

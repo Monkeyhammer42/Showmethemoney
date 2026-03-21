@@ -285,8 +285,8 @@ export default function QueryBuilder() {
 
       {!loading && !data && !error && (
         <EmptyState
-          title="Build and run a query"
-          description="Select filters, click Run query, then choose records to add to a narrative."
+          title="Build a query"
+          description="Select filters and click Run. Add matching records to your narrative."
         />
       )}
 

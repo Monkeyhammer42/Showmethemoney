@@ -29,7 +29,7 @@ export function AnnotationCard({ annotation, onEdit, onDelete }: Props) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="w-full min-h-[60px] rounded-lg border border-border px-3 py-2 text-sm resize-y"
-            placeholder="Your note..."
+            placeholder="Edit your note…"
             autoFocus
           />
           <div className="flex gap-2">

@@ -152,7 +152,7 @@ export default function SourceDetail() {
                 ))}
               </div>
             ) : (
-              <EmptyState title="No records" description="No structured records have been extracted from this source yet." />
+              <EmptyState title="No records" description="No records extracted from this source yet." />
             )}
           </section>
         </div>

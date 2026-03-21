@@ -62,13 +62,13 @@ export function AnnotationsSection({ entityType, entityId }: Props) {
       {expanded && (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">
-            Private notes stored in your browser. Not shared or verified.
+            Private to you. Stored in your browser only. Not shared or verified.
           </p>
           <div className="flex gap-2">
             <textarea
               value={newText}
               onChange={(e) => setNewText(e.target.value)}
-              placeholder="Add a note..."
+              placeholder="Jot a note — e.g. follow up on this, link to article…"
               className="flex-1 min-h-[60px] rounded-lg border border-border px-3 py-2 text-sm resize-y"
             />
             <button
@@ -91,7 +91,7 @@ export function AnnotationsSection({ entityType, entityId }: Props) {
             ))}
             {annotations.length === 0 && (
               <p className="text-sm text-muted-foreground italic">
-                No notes yet. Add one above.
+                No notes yet. Add one to keep track of your research.
               </p>
             )}
           </div>

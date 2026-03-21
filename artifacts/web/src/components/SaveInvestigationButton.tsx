@@ -23,7 +23,7 @@ export function SaveInvestigationButton({ type, payload, defaultName, className 
       type="button"
       onClick={handleClick}
       className={className ?? "inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-sm text-muted-foreground hover:text-primary hover:bg-primary/5 border border-transparent hover:border-primary/20"}
-      title="Save to My investigations"
+      title="Save to My investigations for quick access later"
     >
       <Bookmark className="w-4 h-4" />
       {saved ? "Saved" : "Save"}

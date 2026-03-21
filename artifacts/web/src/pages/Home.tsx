@@ -55,7 +55,7 @@ export default function Home() {
             Mapping <span className="text-blue-400">influence</span> in UK politics.
           </h1>
           <p className="mt-6 text-lg md:text-xl text-slate-300 max-w-2xl leading-relaxed">
-            Explore politicians, organisations, APPGs, donations, interests, and sponsored travel — all sourced directly from verifiable public records.
+            Trace donations, interests, and sponsored travel to their source. Every link leads to verifiable public records.
           </p>
           
           <div className="w-full max-w-2xl mt-10">
@@ -64,7 +64,7 @@ export default function Home() {
               <input 
                 name="q"
                 type="text" 
-                placeholder="Search for an MP, company, or APPG..." 
+                placeholder="Search by name, constituency, or organisation..." 
                 className="w-full pl-14 pr-32 py-4 md:py-5 rounded-2xl bg-white text-slate-900 text-lg border-2 border-transparent focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all shadow-xl"
               />
               <button 
@@ -86,26 +86,26 @@ export default function Home() {
               Start here
             </h2>
             <p className="mt-2 text-slate-600">
-              New to the platform? Try these entry points.
+              Three ways to explore the data.
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-6">
             <Link href="/search">
               <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Explore your MP</h4>
-                <p className="text-sm text-slate-500 mt-1">Search for an MP by name or constituency, then explore their donations and connections.</p>
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Find your MP</h4>
+                <p className="text-sm text-slate-500 mt-1">Search by name or constituency. View their donations, interests, and financial links in one place.</p>
               </Card>
             </Link>
             <Link href="/journalist?recordType=donation">
               <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">See top donor networks</h4>
-                <p className="text-sm text-slate-500 mt-1">Filter donations by amount and see who gives to whom.</p>
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Dig into donor networks</h4>
+                <p className="text-sm text-slate-500 mt-1">Filter by amount, sector, party, and date. Share your filter with a copyable link.</p>
               </Card>
             </Link>
             <Link href="/graph-explorer">
               <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Follow a sample influence path</h4>
-                <p className="text-sm text-slate-500 mt-1">Find connections between people and organisations through donations and interests.</p>
+                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Trace influence paths</h4>
+                <p className="text-sm text-slate-500 mt-1">See how people and organisations connect through donations and interests. Filter by date for historical views.</p>
               </Card>
             </Link>
           </div>
@@ -121,7 +121,7 @@ export default function Home() {
                 Notable recent donations
               </h2>
               <p className="mt-2 text-slate-600 text-sm">
-                Recent large donations from our records. Descriptive only — we do not imply wrongdoing.
+                Large donations from the public record. We present the data; you draw the conclusions.
               </p>
             </div>
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -143,7 +143,7 @@ export default function Home() {
             </div>
             <div className="mt-6 text-center">
               <Link href="/journalist?recordType=donation" className="text-blue-600 font-medium hover:underline text-sm">
-                View more in Journalist Mode →
+                Browse all donations →
               </Link>
             </div>
           </Container>
@@ -155,7 +155,7 @@ export default function Home() {
           <div className="text-center mb-16">
             <h2 className="text-3xl font-serif font-bold text-slate-900">How the Tracker Works</h2>
             <p className="mt-4 text-slate-600 max-w-2xl mx-auto">
-              Our methodology ensures absolute transparency. We do not imply wrongdoing — we simply map the verifiable public record.
+              Source documents become structured records. Records become a graph of connections. Every claim traces back to evidence.
             </p>
           </div>
 
@@ -205,7 +205,7 @@ export default function Home() {
             <div>
               <h2 className="text-3xl font-serif font-bold text-slate-900 mb-6">Explore the Database</h2>
               <p className="text-slate-600 text-lg mb-8 leading-relaxed">
-                Dive directly into our categorized public records. Filter by donation sizes, review status, and directness of relationships.
+                Browse donations, interests, travel, and APPG links. Filter by amount, sector, date range, and more.
               </p>
               <Link 
                 href="/records" 
@@ -253,7 +253,7 @@ export default function Home() {
                     </h4>
                   </div>
                   <p className="text-sm text-slate-500">
-                    Open a filter-heavy workspace designed for deeper pattern-spotting across donations, interests and travel.
+                    Power filters for amount, sector, party, and date. Share your view with a copyable link. Built for research.
                   </p>
                 </Card>
               </Link>
@@ -267,7 +267,7 @@ export default function Home() {
                     </h4>
                   </div>
                   <p className="text-sm text-slate-500">
-                    Find multi-step evidence-backed paths between people, organisations, and APPGs.
+                    Find multi-step evidence-backed paths. Filter by date range for historical snapshots. Export graph as JSON.
                   </p>
                 </Card>
               </Link>
@@ -281,7 +281,7 @@ export default function Home() {
                     </h4>
                   </div>
                   <p className="text-sm text-slate-500">
-                    Browse councils, councillors, committees, and planning applications—linked to the same people and organisations.
+                    Councils, councillors, committees, and planning applications—all linked to the same people and organisations.
                   </p>
                 </Card>
               </Link>
@@ -294,7 +294,7 @@ export default function Home() {
         <Container>
           <p className="text-sm text-yellow-800 flex items-center justify-center gap-2">
             <Shield className="w-4 h-4" />
-            If you believe any information is inaccurate or requires correction, please <Link href="/corrections" className="font-medium underline hover:text-yellow-900">visit our Corrections page</Link>.
+            Spot an error? <Link href="/corrections" className="font-medium underline hover:text-yellow-900">Report it on our Corrections page</Link>.
           </p>
         </Container>
       </div>

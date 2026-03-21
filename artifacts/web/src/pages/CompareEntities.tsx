@@ -97,9 +97,9 @@ export default function CompareEntities() {
   return (
     <Container className="pb-24">
       <div className="py-10">
-        <h1 className="text-4xl font-serif font-bold text-foreground">Compare Entities</h1>
+        <h1 className="text-4xl font-serif font-bold text-foreground">Compare</h1>
         <p className="mt-3 text-sm text-muted-foreground max-w-3xl">
-          Compare two people/organisations/APPGs via descriptive summaries and shared connections.
+          Side-by-side totals and shared connections. Use entity refs like <code className="text-xs bg-muted px-1 rounded">person:123</code> or <code className="text-xs bg-muted px-1 rounded">organisation:456</code>.
         </p>
       </div>
 
@@ -179,8 +179,8 @@ export default function CompareEntities() {
 
       {!loading && !result && !error && (
         <EmptyState
-          title="Run a comparison"
-          description="Enter two entity refs and click Compare."
+          title="Choose two entities"
+          description="Enter refs (e.g. person:1 and organisation:5) and click Compare."
         />
       )}
 
@@ -237,7 +237,7 @@ export default function CompareEntities() {
             </div>
 
             {!result.sharedOrganisations.length ? (
-              <EmptyState title="No shared organisations" description="No shared intermediate organisations found for this pair." />
+              <EmptyState title="No shared organisations" description="No shared intermediaries between these two entities." />
             ) : (
               <ul className="mt-4 space-y-3">
                 {result.sharedOrganisations.map((o) => (

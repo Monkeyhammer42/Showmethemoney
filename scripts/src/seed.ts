@@ -79,7 +79,14 @@ async function ensureOrg(
   values: Omit<typeof organisations.$inferInsert, "slug">,
 ): Promise<OrgRow> {
   const found = await db.select().from(organisations).where(eq(organisations.slug, slug)).limit(1);
-  if (found[0]) return found[0];
+  if (found[0]) {
+    const existing = found[0];
+    if ("sector" in values && values.sector != null && existing.sector == null) {
+      await db.update(organisations).set({ sector: values.sector }).where(eq(organisations.id, existing.id));
+      return { ...existing, sector: values.sector } as OrgRow;
+    }
+    return existing;
+  }
   const [o] = await db.insert(organisations).values({ slug, ...values }).returning();
   console.log(`  Created organisation: ${o.id} (${o.name})`);
   return o;
@@ -730,6 +737,7 @@ async function seedFeatureCoverage(opts: {
     name: "FC Central Organisation Ltd",
     slug: "fc-org-central",
     orgType: "Private company",
+    sector: "Finance",
     companiesHouseId: "11111111",
   });
 
@@ -737,6 +745,7 @@ async function seedFeatureCoverage(opts: {
     name: "FC Absence Comparator Org Ltd",
     slug: "fc-org-absence",
     orgType: "Private company",
+    sector: "Finance",
     companiesHouseId: "22222222",
   });
 
@@ -744,6 +753,7 @@ async function seedFeatureCoverage(opts: {
     name: "FC Graph Mid Organisation Ltd",
     slug: "fc-org-mid",
     orgType: "Private company",
+    sector: "Technology",
     companiesHouseId: "33333333",
   });
 
@@ -751,18 +761,21 @@ async function seedFeatureCoverage(opts: {
     name: "FC Donor Org A Ltd",
     slug: "fc-org-donor-a",
     orgType: "Private company",
+    sector: "Energy",
     companiesHouseId: "44444444",
   });
   const orgDonorB = await ensureOrg("fc-org-donor-b", {
     name: "FC Donor Org B Ltd",
     slug: "fc-org-donor-b",
     orgType: "Private company",
+    sector: "Defence",
     companiesHouseId: "55555555",
   });
   const orgDonorC = await ensureOrg("fc-org-donor-c", {
     name: "FC Donor Org C Ltd",
     slug: "fc-org-donor-c",
     orgType: "Private company",
+    sector: "Property",
     companiesHouseId: "66666666",
   });
 
@@ -770,6 +783,7 @@ async function seedFeatureCoverage(opts: {
     name: "FC Shared Intermediary Org Ltd",
     slug: "fc-org-shared",
     orgType: "Private company",
+    sector: "Finance",
     companiesHouseId: "77777777",
   });
 
@@ -1662,30 +1676,35 @@ async function seed() {
   const orgWhitfield = await ensureOrg("whitfield-industrial-holdings", {
     name: "Whitfield Industrial Holdings Ltd",
     orgType: "Private company",
+    sector: "Property",
     companiesHouseId: "12345678",
   });
 
   const orgTrust = await ensureOrg("north-wiltshire-charitable-trust", {
     name: "North Wiltshire Charitable Trust",
     orgType: "Charity",
+    sector: "Healthcare",
     companiesHouseId: null,
   });
 
   const orgCenturion = await ensureOrg("centurion-policy-forum", {
     name: "Centurion Policy Forum Ltd",
     orgType: "Private company",
+    sector: "Finance",
     companiesHouseId: "22334455",
   });
 
   const orgSummit = await ensureOrg("summit-travel-hospitality", {
     name: "Summit Travel & Hospitality Group Ltd",
     orgType: "Private company",
+    sector: "Property",
     companiesHouseId: "33445566",
   });
 
   const orgClarity = await ensureOrg("clarity-digital-advocacy", {
     name: "Clarity Digital Advocacy Ltd",
     orgType: "Private company",
+    sector: "Technology",
     companiesHouseId: "44556677",
   });
 
@@ -1732,6 +1751,18 @@ async function seed() {
     date: new Date("2024-08-15"),
     donorName: "North Wiltshire Charitable Trust",
     donorType: "Trust",
+  });
+
+  await ensureDonation({
+    title: "Donation from Whitfield Industrial Holdings (pre-2020 demo)",
+    summary: "Historical donation for date filter testing (demo).",
+    person: eleanor,
+    org: orgWhitfield,
+    source: srcEc,
+    amount: "12000.00",
+    date: new Date("2019-05-15"),
+    donorName: "Whitfield Industrial Holdings Ltd",
+    donorType: "Company",
   });
 
   await ensureDonation({

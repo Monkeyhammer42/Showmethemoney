@@ -96,13 +96,8 @@ export default function JournalistMode() {
   return (
     <Container className="py-12">
       <PageIntro
-        title="Journalist / Research Mode"
-        description={
-          <>
-            A workspace for structured digging. Combine record-type filters with descriptive presets to surface
-            patterns. All results are neutral descriptions of public records and do not imply wrongdoing.
-          </>
-        }
+        title="Research workspace"
+        description="Filter donations, interests, and travel by amount, sector, date, and more. Save queries, share links. All data from verifiable public records."
       />
 
       <div className="grid lg:grid-cols-[18rem,minmax(0,1fr)] gap-8 items-start">
@@ -113,7 +108,7 @@ export default function JournalistMode() {
           <div className="flex items-center justify-between gap-2 pb-4 border-b border-border">
             <div className="flex items-center gap-2">
               <Filter className="w-5 h-5 text-muted-foreground" />
-              <h3 className="font-semibold text-lg">Base filters</h3>
+              <h3 className="font-semibold text-lg">Filters</h3>
             </div>
             <button
               type="button"
@@ -122,9 +117,9 @@ export default function JournalistMode() {
                 void navigator.clipboard.writeText(url);
               }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted/60 text-xs"
-              title="Copy shareable link"
+              title="Copy link with current filters"
             >
-              <Copy className="w-3.5 h-3.5" /> Copy link
+              <Copy className="w-3.5 h-3.5" /> Share link
             </button>
           </div>
 
@@ -331,14 +326,15 @@ export default function JournalistMode() {
             <EmptyState
               icon={AlertCircle}
               title="Failed to load records"
-              description="There was an error talking to the database. Try refreshing or narrowing your filters."
+              description="Something went wrong. Try refreshing."
             />
           )}
 
           {data && filteredRecords.length === 0 && !isError && !isLoading && (
             <EmptyState
-              title="Nothing matches this view"
-              description="Try relaxing the presets or entity focus. Remember you can still click through to individual records for full context."
+              icon={Filter}
+              title="No records match"
+              description="Relax filters or try a different preset."
             />
           )}
 

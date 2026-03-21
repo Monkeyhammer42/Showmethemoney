@@ -325,24 +325,24 @@ export default function GraphExplorer() {
         <Container className="py-6">
           <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground">Graph Explorer</h1>
           <p className="mt-2 text-sm text-muted-foreground max-w-3xl">
-            Explore connections between people, organisations, and APPGs. Each link is backed by a canonical record.
+            Map connections between people, organisations, and APPGs. Every link points to a verifiable record. Filter by date for historical snapshots.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Presets:</span>
+            <span className="text-xs font-medium text-muted-foreground">Quick start</span>
             <button
               type="button"
               onClick={() => setMode("explore")}
               className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
             >
-              Explore MP network
+              Explore one person's network
             </button>
             <button
               type="button"
               onClick={() => setMode("path")}
               className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
             >
-              Person → donor org
+              Find path between two entities
             </button>
             <button
               type="button"
@@ -388,7 +388,7 @@ export default function GraphExplorer() {
                     label="Start from"
                     value={explorePick}
                     onChange={setExplorePick}
-                    placeholder="Search person, organisation, or APPG…"
+                    placeholder="Type a name to search…"
                   />
                 </div>
                 <div className="w-24">
@@ -530,8 +530,9 @@ export default function GraphExplorer() {
                     URL.revokeObjectURL(a.href);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border hover:bg-muted/60 text-sm"
+                  title="Download nodes and edges as JSON"
                 >
-                  <Download className="w-3.5 h-3.5" /> Export graph JSON
+                  <Download className="w-3.5 h-3.5" /> Export JSON
                 </button>
               </div>
             )}
@@ -580,7 +581,7 @@ export default function GraphExplorer() {
         {!egoData && !loading && !(pathResult && !pathResult.path) && (
           <div className="absolute inset-0 flex items-center justify-center">
             <EmptyState
-              title="No connections loaded"
+              title="No graph loaded"
               description={
                 mode === "explore"
                   ? "Pick an entity and click Explore to see its connections."

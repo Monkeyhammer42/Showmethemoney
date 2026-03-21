@@ -120,7 +120,7 @@ export default function PersonProfile() {
         <EmptyState 
           icon={AlertCircle}
           title="Profile not found" 
-          description={`We couldn't find a record for the person slug: "${slug}". They may not be in our database.`} 
+          description={`No person found for "${slug}". Check the URL or search from the homepage.`} 
         />
       </Container>
     );
@@ -224,7 +224,7 @@ export default function PersonProfile() {
         <section id="connections" className="scroll-mt-28">
         {insights && insights.topDonors.length > 0 && (
           <InfluenceTree
-            title="Financial links to organisations"
+            title="Donations and interests"
             root={{
               id: String(person.id),
               name: person.name,

@@ -122,7 +122,7 @@ export default function RecordDetail() {
         <EmptyState 
           icon={AlertCircle}
           title="Record not found" 
-          description="The requested record could not be found or there was an error communicating with the database." 
+          description="This record may have been removed or the link is invalid." 
         />
         <div className="mt-6 text-center">
           <Link href="/records" className="text-primary font-medium hover:underline inline-flex items-center">
