@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { getOrganisationProfilePageData, getPlanningApplicationsByOrganisationId, getContractsByOrganisation, isOrganisationHighlyConnected } from "@workspace/db/queries";
+import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
 const router: IRouter = Router();
 
@@ -86,6 +87,59 @@ router.get("/organisations/:slug/planning", async (req, res) => {
     }
     const applications = await getPlanningApplicationsByOrganisationId(organisation.id);
     res.json({ organisation: { slug: organisation.slug, name: organisation.name }, applications });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.get("/organisations/:slug/parliament", async (req, res) => {
+  try {
+    const slug = req.params.slug as string;
+    if (!slug) {
+      res.status(400).json({ error: "Slug is required" });
+      return;
+    }
+    const organisation = await getOrganisationProfilePageData(slug);
+    if (!organisation) {
+      res.status(404).json({ error: "Organisation not found" });
+      return;
+    }
+
+    const linkedMembers = (organisation.donationInsights?.topRecipients ?? [])
+      .filter((r) => r.parliamentMemberId != null)
+      .slice(0, 6);
+
+    if (linkedMembers.length === 0) {
+      res.json({ configuredCount: 0, members: [] });
+      return;
+    }
+
+    const members = await Promise.all(
+      linkedMembers.map(async (m) => {
+        const memberId = m.parliamentMemberId!;
+        const [summary, activity] = await Promise.all([
+          fetchParliamentMemberSummary(memberId),
+          fetchParliamentMemberActivity(memberId, 1),
+        ]);
+        return {
+          personId: m.personId,
+          personName: m.personName,
+          personSlug: m.personSlug,
+          parliamentMemberId: memberId,
+          summary,
+          activity: {
+            presence: activity.presence,
+            votes: activity.votes.slice(0, 3),
+            writtenQuestions: activity.writtenQuestions.slice(0, 3),
+            contributions: activity.contributions.slice(0, 3),
+            edms: activity.edms.slice(0, 2),
+          },
+        };
+      }),
+    );
+
+    res.json({ configuredCount: members.length, members });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });

@@ -2,6 +2,7 @@ import { db } from "../index";
 import { appgs } from "../schema/appgs";
 import { records } from "../schema/records";
 import { organisations } from "../schema/organisations";
+import { people } from "../schema/people";
 import { eq, sql, and, desc, inArray, isNotNull } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 
@@ -23,6 +24,22 @@ export type AssociatedOrganisation = {
   relationLabel: string;
   evidenceBand: "High" | "Medium" | "Low";
 };
+
+export type AppgLinkedPersonParliament = {
+  personId: number;
+  personName: string;
+  personSlug: string;
+  parliamentMemberId: number;
+};
+
+function normalizePersonNameKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\b(rt|hon|honourable|mr|mrs|ms|miss|dr|prof|sir|dame|lord|lady|baroness|baron|mp)\b/g, " ")
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export async function getAppgProfilePageData(slug: string): Promise<AppgProfile | null> {
   const rows = await db.select().from(appgs).where(eq(appgs.slug, slug)).limit(1);
@@ -145,5 +162,91 @@ export async function getAppgAssociatedOrganisations(slug: string): Promise<{
   });
 
   return { appgId: appg.id, appgName: appg.name, organisations: organisationsOut };
+}
+
+export async function getAppgLinkedPeopleParliament(slug: string): Promise<{
+  appgId: number;
+  appgName: string;
+  people: AppgLinkedPersonParliament[];
+} | null> {
+  const appg = await getAppgProfilePageData(slug);
+  if (!appg) return null;
+
+  const rows = await db
+    .select({
+      personId: people.id,
+      personName: people.name,
+      personSlug: people.slug,
+      parliamentMemberId: people.parliamentMemberId,
+    })
+    .from(records)
+    .innerJoin(people, eq(records.personId, people.id))
+    .where(
+      and(
+        eq(records.appgId, appg.id),
+        inArray(records.recordType, ["appg_officer", "appg_support"]),
+        isNotNull(records.personId),
+        inArray(records.reviewStatus, APPROVED_STATUSES),
+      ),
+    )
+    .groupBy(people.id, people.name, people.slug, people.parliamentMemberId);
+
+  const resolved = rows
+    .filter((r) => r.parliamentMemberId != null)
+    .map((r) => ({
+      personId: r.personId,
+      personName: r.personName,
+      personSlug: r.personSlug,
+      parliamentMemberId: r.parliamentMemberId!,
+    }));
+
+  const unresolved = rows.filter((r) => r.parliamentMemberId == null);
+  if (unresolved.length > 0) {
+    const parliamentPeople = await db
+      .select({
+        personId: people.id,
+        personName: people.name,
+        personSlug: people.slug,
+        parliamentMemberId: people.parliamentMemberId,
+      })
+      .from(people)
+      .where(isNotNull(people.parliamentMemberId));
+
+    const byNameKey = new Map<
+      string,
+      { personId: number; personName: string; personSlug: string; parliamentMemberId: number }
+    >();
+    for (const p of parliamentPeople) {
+      if (p.parliamentMemberId == null) continue;
+      const key = normalizePersonNameKey(p.personName);
+      if (key && !byNameKey.has(key)) {
+        byNameKey.set(key, {
+          personId: p.personId,
+          personName: p.personName,
+          personSlug: p.personSlug,
+          parliamentMemberId: p.parliamentMemberId,
+        });
+      }
+    }
+
+    for (const r of unresolved) {
+      const key = normalizePersonNameKey(r.personName);
+      const matched = key ? byNameKey.get(key) : undefined;
+      if (matched) resolved.push(matched);
+    }
+  }
+
+  const dedupedByParliamentId = new Map<number, AppgLinkedPersonParliament>();
+  for (const p of resolved) {
+    if (!dedupedByParliamentId.has(p.parliamentMemberId)) {
+      dedupedByParliamentId.set(p.parliamentMemberId, p);
+    }
+  }
+
+  return {
+    appgId: appg.id,
+    appgName: appg.name,
+    people: [...dedupedByParliamentId.values()],
+  };
 }
 

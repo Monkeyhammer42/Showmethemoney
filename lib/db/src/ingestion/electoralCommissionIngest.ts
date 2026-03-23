@@ -78,6 +78,19 @@ function parseDate(dateStr: string): Date | undefined {
   return isNaN(d.getTime()) ? undefined : d;
 }
 
+function formatDateDDMMYYYY(d: Date): string {
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function dateMinusOneDay(d: Date): Date {
+  const x = new Date(d);
+  x.setDate(x.getDate() - 1);
+  return x;
+}
+
 function normKey(k: string): string {
   return k.trim().toLowerCase().replace(/\s+/g, "");
 }
@@ -128,12 +141,19 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
     let updated = 0;
     let errored = 0;
     const seenPageSignatures = new Set<string>();
+    const seenDonationKeys = new Set<string>();
+    const seenDateCursors = new Set<string>();
+    let repeatedPageBreak = false;
+    let dateCursorTo: string | null = null;
+    let dateCursorShifts = 0;
 
     const fetchTimeoutMs = parseInt(process.env.EC_FETCH_TIMEOUT_MS || "60000", 10);
+    const maxDateCursorShifts = parseInt(process.env.EC_MAX_DATE_CURSOR_SHIFTS || "3650", 10);
     while (true) {
       const ecQuery = new URLSearchParams(baseParams);
       ecQuery.set("start", String(start));
       ecQuery.set("rows", String(pageSize));
+      if (dateCursorTo) ecQuery.set("to", dateCursorTo);
 
       const url = `${EC_API_URL}?${ecQuery.toString()}`;
       console.log(`[EC ingest] Fetching page start=${start} (timeout ${fetchTimeoutMs}ms)...`);
@@ -155,10 +175,35 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
 
       const signature = pageSignature(rows);
       if (seenPageSignatures.has(signature)) {
+        // EC API sometimes repeats pages for large offsets. Fallback to date-cursor pagination.
+        const minAcceptedDate = rows
+          .map((r) => parseDate((r["AcceptedDate"] ?? r["accepteddate"] ?? "").trim()))
+          .filter((d): d is Date => !!d)
+          .sort((a, b) => a.getTime() - b.getTime())[0];
+        if (!minAcceptedDate) {
+          repeatedPageBreak = true;
+          console.warn(
+            `[EC ingest] repeated page detected at start=${start} and no accepted date found; stopping.`,
+          );
+          break;
+        }
+        const nextCursor = formatDateDDMMYYYY(dateMinusOneDay(minAcceptedDate));
+        if (seenDateCursors.has(nextCursor) || dateCursorShifts >= maxDateCursorShifts) {
+          repeatedPageBreak = true;
+          console.warn(
+            `[EC ingest] repeated page cursor loop detected (to=${nextCursor}); stopping.`,
+          );
+          break;
+        }
+        seenDateCursors.add(nextCursor);
+        dateCursorTo = nextCursor;
+        dateCursorShifts += 1;
+        start = 0;
+        seenPageSignatures.clear();
         console.warn(
-          `[EC ingest] repeated page detected at start=${start}; stopping pagination to avoid infinite loop`,
+          `[EC ingest] repeated page detected at start=${start}; switching to date cursor: to=${dateCursorTo}`,
         );
-        break;
+        continue;
       }
       seenPageSignatures.add(signature);
 
@@ -197,6 +242,18 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
           }
 
           const amount = parseFloat(valueStr.replace(/[£,]/g, "")) || 0;
+          const donationKey = [
+            recipientName.toLowerCase(),
+            donorName.toLowerCase(),
+            amount.toFixed(2),
+            acceptedDateStr,
+            receivedDateStr,
+            donationType.toLowerCase(),
+          ].join("|");
+          if (seenDonationKeys.has(donationKey)) {
+            continue;
+          }
+          seenDonationKeys.add(donationKey);
           const person = await findOrCreatePerson({ name: recipientName });
           const org = await findOrCreateOrganisation({
             name: donorName,
@@ -244,6 +301,11 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
 
           if (record.isNew) created++;
           else updated++;
+          if ((i + 1) % 1000 === 0) {
+            console.log(
+              `[EC ingest] Progress ${i + 1}/${rows.length} on page(start=${start}) created=${created} updated=${updated} errored=${errored}`,
+            );
+          }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           await createIngestionRunItem({
@@ -269,6 +331,9 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       recordsCreated: created,
       recordsUpdated: updated,
       recordsErrored: errored,
+      errorMessage: repeatedPageBreak
+        ? "Warning: pagination repeated pages; import completed with date-cursor fallback/early stop."
+        : null,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

@@ -3,7 +3,7 @@ import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { Link } from "wouter";
-import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText, Network } from "lucide-react";
+import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText, FileCheck, Network, ExternalLink } from "lucide-react";
 import { formatMoney, extractAmountFromText, formatDate } from "@/lib/format";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
@@ -31,6 +31,7 @@ type OrganisationProfileResponse = {
       personId: number;
       personName: string;
       personSlug: string;
+      parliamentMemberId?: number | null;
       donationCount: number;
       totalAmount: string;
       hasInterest?: boolean;
@@ -143,6 +144,61 @@ export default function OrganisationProfile() {
     staleTime: 10 * 60 * 1000,
   });
 
+  const { data: parliamentOrg } = useQuery({
+    queryKey: ["organisation-parliament", slug],
+    queryFn: async () => {
+      const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}/parliament`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<{
+        configuredCount: number;
+        members: Array<{
+          personId: number;
+          personName: string;
+          personSlug: string;
+          parliamentMemberId: number;
+          summary: {
+            displayName?: string;
+            party?: string | null;
+            house?: string | null;
+            constituency?: string | null;
+            webUrl?: string | null;
+          } | null;
+          activity: {
+            presence: {
+              votesSampleCount: number;
+              ayeCount: number;
+              noCount: number;
+              tellerCount: number;
+              contributionsSampleCount: number;
+              interventionsSampleCount: number;
+              questionsSampleCount: number;
+              statementsSampleCount: number;
+            };
+            votes: Array<{ id: number; date: string | null; title: string; voted: string; linkUrl: string | null }>;
+            writtenQuestions: Array<{
+              id: number;
+              heading: string | null;
+              uin: string | null;
+              questionText?: string | null;
+              answerText?: string | null;
+              linkUrl: string | null;
+            }>;
+            contributions: Array<{
+              debateId: number | null;
+              debateTitle: string | null;
+              contributionText?: string | null;
+              linkUrl: string | null;
+            }>;
+            edms: Array<{ id: number; number: string | null; title: string | null; linkUrl: string | null }>;
+          };
+        }>;
+      }>;
+    },
+    enabled: slug.length > 0,
+    staleTime: 30 * 60 * 1000,
+  });
+
   const { data: contractsData } = useQuery({
     queryKey: ["organisation-contracts", slug],
     queryFn: async () => {
@@ -189,6 +245,51 @@ export default function OrganisationProfile() {
       return true;
     });
   }, [organisation, recordTypeFilter, timeWindowFilter]);
+
+  const organisationNameForMentions = organisation?.name?.trim().toLowerCase() ?? "";
+  const parliamentMentions = React.useMemo(() => {
+    if (!parliamentOrg?.members?.length) return [];
+    if (!organisationNameForMentions) return [];
+
+    const mentions: Array<{
+      memberKey: string;
+      memberName: string;
+      type: "question" | "contribution";
+      label: string;
+      linkUrl: string | null;
+    }> = [];
+
+    for (const member of parliamentOrg.members) {
+      const memberName = member.summary?.displayName ?? member.personName;
+      const memberKey = `${member.personId}-${member.parliamentMemberId}`;
+      for (const q of member.activity.writtenQuestions) {
+        const haystack = [q.heading, q.questionText, q.answerText].filter(Boolean).join(" ").toLowerCase();
+        if (haystack.includes(organisationNameForMentions)) {
+          mentions.push({
+            memberKey,
+            memberName,
+            type: "question",
+            label: q.heading || q.uin || "Written question",
+            linkUrl: q.linkUrl,
+          });
+        }
+      }
+      for (const c of member.activity.contributions) {
+        const haystack = [c.debateTitle, c.contributionText].filter(Boolean).join(" ").toLowerCase();
+        if (haystack.includes(organisationNameForMentions)) {
+          mentions.push({
+            memberKey,
+            memberName,
+            type: "contribution",
+            label: c.debateTitle || "Debate contribution",
+            linkUrl: c.linkUrl,
+          });
+        }
+      }
+    }
+
+    return mentions.slice(0, 12);
+  }, [parliamentOrg, organisationNameForMentions]);
 
   if (isLoading) {
     return (
@@ -252,6 +353,9 @@ export default function OrganisationProfile() {
             <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
+            {parliamentOrg && parliamentOrg.configuredCount > 0 && (
+              <a href="#parliament" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Parliament.uk</a>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <WatchlistButton
@@ -360,6 +464,118 @@ export default function OrganisationProfile() {
           </div>
         )}
         </section>
+
+        {parliamentOrg && parliamentOrg.configuredCount > 0 && (
+          <section id="parliament" className="scroll-mt-28 mb-10">
+            <Card className="p-5 sm:p-6 border-primary/25 bg-gradient-to-br from-primary/5 to-background">
+              <h2 className="text-lg font-semibold text-foreground mb-1">Parliament activity for linked members</h2>
+              <p className="text-sm text-muted-foreground mb-4">
+                Live voting, questions, and contribution signals for members linked to this organisation in our records.
+              </p>
+              <div className="mb-4 rounded-lg border border-border/60 bg-background/70 p-3">
+                <div className="text-xs font-semibold text-foreground">Mentions of {organisation.name} in sampled activity</div>
+                {parliamentMentions.length === 0 ? (
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    No direct mention found in this sampled set. This is a partial window, not full parliamentary history.
+                  </div>
+                ) : (
+                  <ul className="mt-2 space-y-1">
+                    {parliamentMentions.map((mention, i) => (
+                      <li key={`${mention.memberKey}-${mention.type}-${i}`} className="text-xs text-foreground">
+                        <span className="font-medium">{mention.memberName}</span>
+                        {" · "}
+                        {mention.type === "question" ? "Question" : "Contribution"}
+                        {" · "}
+                        {mention.linkUrl ? (
+                          <a href={mention.linkUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                            {mention.label}
+                          </a>
+                        ) : (
+                          mention.label
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="space-y-4">
+                {parliamentOrg.members.map((m) => (
+                  <div key={`${m.personId}-${m.parliamentMemberId}`} className="rounded-xl border border-border/70 p-4 bg-muted/20">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <Link href={getPersonRoute(m.personSlug)} className="text-base font-semibold text-primary hover:underline">
+                          {m.summary?.displayName ?? m.personName}
+                        </Link>
+                        <div className="text-xs text-muted-foreground mt-1">
+                          {[m.summary?.party, m.summary?.house, m.summary?.constituency].filter(Boolean).join(" · ")}
+                        </div>
+                      </div>
+                      {m.summary?.webUrl && (
+                        <a href={m.summary.webUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                          Parliament profile <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+                      <div className="rounded-lg border border-border/60 p-2 bg-background">
+                        <div className="text-[11px] text-muted-foreground">Votes</div>
+                        <div className="text-sm font-semibold text-foreground">{m.activity.presence.votesSampleCount}</div>
+                      </div>
+                      <div className="rounded-lg border border-border/60 p-2 bg-background">
+                        <div className="text-[11px] text-muted-foreground">Aye / No / Teller</div>
+                        <div className="text-sm font-semibold text-foreground">
+                          {m.activity.presence.ayeCount} / {m.activity.presence.noCount} / {m.activity.presence.tellerCount}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-border/60 p-2 bg-background">
+                        <div className="text-[11px] text-muted-foreground">Contributions</div>
+                        <div className="text-sm font-semibold text-foreground">{m.activity.presence.contributionsSampleCount}</div>
+                      </div>
+                      <div className="rounded-lg border border-border/60 p-2 bg-background">
+                        <div className="text-[11px] text-muted-foreground">Questions</div>
+                        <div className="text-sm font-semibold text-foreground">{m.activity.presence.questionsSampleCount}</div>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-1 lg:grid-cols-3 gap-3">
+                      <div>
+                        <h3 className="text-xs font-semibold text-foreground mb-1">Recent votes</h3>
+                        <ul className="space-y-1">
+                          {m.activity.votes.map((v) => (
+                            <li key={v.id} className="text-xs text-foreground">
+                              {v.date ? new Date(v.date).toLocaleDateString("en-GB") : "Unknown"} · {v.voted}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h3 className="text-xs font-semibold text-foreground mb-1">Written questions</h3>
+                        <ul className="space-y-1">
+                          {m.activity.writtenQuestions.map((q) => (
+                            <li key={q.id} className="text-xs text-foreground">
+                              {q.heading || `UIN ${q.uin ?? q.id}`}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h3 className="text-xs font-semibold text-foreground mb-1">Contributions</h3>
+                        <ul className="space-y-1">
+                          {m.activity.contributions.map((c, i) => (
+                            <li key={`${c.debateId ?? "d"}-${i}`} className="text-xs text-foreground">
+                              {c.debateTitle ?? "Debate contribution"}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </section>
+        )}
 
         <section id="context" className="scroll-mt-28">
         {contractsData && contractsData.contracts && contractsData.contracts.length > 0 && (

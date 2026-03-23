@@ -23,8 +23,93 @@ export type ParliamentMemberSummary = {
   contacts: Array<{ type: string; text: string }>;
 };
 
+export type ParliamentVote = {
+  id: number;
+  date: string | null;
+  title: string;
+  divisionNumber: number | null;
+  numberInFavour: number | null;
+  numberAgainst: number | null;
+  voted: "Aye" | "No" | "Teller" | "Unknown";
+  linkUrl: string | null;
+};
+
+export type ParliamentWrittenQuestion = {
+  id: number;
+  uin: string | null;
+  heading: string | null;
+  dateTabled: string | null;
+  dateAnswered: string | null;
+  answeringBody: string | null;
+  questionText: string | null;
+  answerText: string | null;
+  linkUrl: string | null;
+};
+
+export type ParliamentContribution = {
+  debateId: number | null;
+  debateTitle: string | null;
+  sittingDate: string | null;
+  section: string | null;
+  house: string | null;
+  speechCount: number;
+  questionCount: number;
+  interventionCount: number;
+  statementsCount: number;
+  totalContributions: number;
+  linkUrl: string | null;
+};
+
+export type ParliamentEdm = {
+  id: number;
+  number: string | null;
+  title: string | null;
+  dateTabled: string | null;
+  sponsorsCount: number;
+  linkUrl: string | null;
+};
+
+export type ParliamentPresenceMetrics = {
+  votesSampleCount: number;
+  ayeCount: number;
+  noCount: number;
+  tellerCount: number;
+  contributionsSampleCount: number;
+  interventionsSampleCount: number;
+  questionsSampleCount: number;
+  statementsSampleCount: number;
+  mostRecentVoteDate: string | null;
+  mostRecentContributionDate: string | null;
+};
+
+export type ParliamentMemberActivity = {
+  synopsis: string | null;
+  votes: ParliamentVote[];
+  writtenQuestions: ParliamentWrittenQuestion[];
+  contributions: ParliamentContribution[];
+  edms: ParliamentEdm[];
+  presence: ParliamentPresenceMetrics;
+};
+
 function pickString(v: unknown): string | null {
   if (typeof v === "string" && v.trim()) return v.trim();
+  return null;
+}
+
+function pickNumber(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  return null;
+}
+
+function asArray<T>(v: unknown): T[] {
+  return Array.isArray(v) ? (v as T[]) : [];
+}
+
+async function fetchMembersEndpointJson(path: string): Promise<Record<string, unknown> | null> {
+  const res = await fetch(`${BASE}${path}`, { headers: { Accept: "application/json" } });
+  if (!res.ok) return null;
+  const json = (await res.json()) as unknown;
+  if (json && typeof json === "object") return json as Record<string, unknown>;
   return null;
 }
 
@@ -126,5 +211,115 @@ export async function fetchParliamentMemberSummary(memberId: number): Promise<Pa
     webUrl,
     biography,
     contacts,
+  };
+}
+
+export async function fetchParliamentMemberActivity(
+  memberId: number,
+  house: 1 | 2,
+): Promise<ParliamentMemberActivity> {
+  const [synopsisRes, votesRes, questionsRes, contribRes, edmsRes] = await Promise.all([
+    fetchMembersEndpointJson(`/Members/${memberId}/Synopsis`),
+    fetchMembersEndpointJson(`/Members/${memberId}/Voting?house=${house}&page=1`),
+    fetchMembersEndpointJson(`/Members/${memberId}/WrittenQuestions?page=1`),
+    fetchMembersEndpointJson(`/Members/${memberId}/ContributionSummary?page=1`),
+    fetchMembersEndpointJson(`/Members/${memberId}/Edms?page=1`),
+  ]);
+
+  const synopsisRaw =
+    typeof synopsisRes === "string"
+      ? synopsisRes
+      : synopsisRes != null && typeof synopsisRes.value === "string"
+        ? synopsisRes.value
+        : null;
+  const synopsis = pickString(synopsisRaw);
+
+  const votes = asArray<Record<string, unknown>>(votesRes?.items).map((item) => {
+    const value = (item.value ?? {}) as Record<string, unknown>;
+    const linkUrl = asArray<Record<string, unknown>>(item.links).find((l) => l.rel === "self")?.href;
+    const inAye = Boolean(value.inAffirmativeLobby);
+    const inNo = Boolean(value.inNegativeLobby);
+    const isTeller = Boolean(value.actedAsTeller);
+    const voted: ParliamentVote["voted"] = isTeller ? "Teller" : inAye ? "Aye" : inNo ? "No" : "Unknown";
+    return {
+      id: pickNumber(value.id) ?? 0,
+      date: pickString(value.date),
+      title: pickString(value.title) ?? "Division",
+      divisionNumber: pickNumber(value.divisionNumber),
+      numberInFavour: pickNumber(value.numberInFavour),
+      numberAgainst: pickNumber(value.numberAgainst),
+      voted,
+      linkUrl: pickString(linkUrl),
+    };
+  });
+
+  const writtenQuestions = asArray<Record<string, unknown>>(questionsRes?.items).map((item) => {
+    const value = (item.value ?? {}) as Record<string, unknown>;
+    const answeringBody = (value.answeringBody ?? {}) as Record<string, unknown>;
+    const linkUrl = asArray<Record<string, unknown>>(item.links).find((l) => l.rel === "self")?.href;
+    return {
+      id: pickNumber(value.id) ?? 0,
+      uin: pickString(value.uin),
+      heading: pickString(value.heading),
+      dateTabled: pickString(value.dateTabled),
+      dateAnswered: pickString(value.dateAnswered),
+      answeringBody: pickString(answeringBody.name) ?? pickString(answeringBody.shortName),
+      questionText: pickString(value.questionText),
+      answerText: pickString(value.answerText),
+      linkUrl: pickString(linkUrl),
+    };
+  });
+
+  const contributions = asArray<Record<string, unknown>>(contribRes?.items).map((item) => {
+    const value = (item.value ?? {}) as Record<string, unknown>;
+    const linkUrl = asArray<Record<string, unknown>>(item.links).find((l) => l.rel === "self")?.href;
+    return {
+      debateId: pickNumber(value.debateId),
+      debateTitle: pickString(value.debateTitle),
+      sittingDate: pickString(value.sittingDate),
+      section: pickString(value.section),
+      house: pickString(value.house),
+      speechCount: pickNumber(value.speechCount) ?? 0,
+      questionCount: pickNumber(value.questionCount) ?? 0,
+      interventionCount: pickNumber(value.interventionCount) ?? 0,
+      statementsCount: pickNumber(value.statementsCount) ?? 0,
+      totalContributions: pickNumber(value.totalContributions) ?? 0,
+      linkUrl: pickString(linkUrl),
+    };
+  });
+
+  const edms = asArray<Record<string, unknown>>(edmsRes?.items).map((item) => {
+    const value = (item.value ?? {}) as Record<string, unknown>;
+    const linkUrl = asArray<Record<string, unknown>>(item.links).find((l) => l.rel === "self")?.href;
+    return {
+      id: pickNumber(value.id) ?? 0,
+      number: pickString(value.number),
+      title: pickString(value.title),
+      dateTabled: pickString(value.dateTabled),
+      sponsorsCount: pickNumber(value.sponsorsCount) ?? 0,
+      linkUrl: pickString(linkUrl),
+    };
+  });
+
+  const presence: ParliamentPresenceMetrics = {
+    votesSampleCount: votes.length,
+    ayeCount: votes.filter((v) => v.voted === "Aye").length,
+    noCount: votes.filter((v) => v.voted === "No").length,
+    tellerCount: votes.filter((v) => v.voted === "Teller").length,
+    contributionsSampleCount: contributions.reduce((acc, c) => acc + c.totalContributions, 0),
+    interventionsSampleCount: contributions.reduce((acc, c) => acc + c.interventionCount, 0),
+    questionsSampleCount: contributions.reduce((acc, c) => acc + c.questionCount, 0),
+    statementsSampleCount: contributions.reduce((acc, c) => acc + c.statementsCount, 0),
+    mostRecentVoteDate: votes[0]?.date ?? null,
+    mostRecentContributionDate: contributions[0]?.sittingDate ?? null,
+  };
+
+  return {
+    synopsis,
+    votes,
+    writtenQuestions,
+    contributions,
+    edms,
+    presence,
   };
 }

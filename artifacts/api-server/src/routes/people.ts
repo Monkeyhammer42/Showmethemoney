@@ -7,7 +7,7 @@ import {
   getPersonCommitteeRoles,
   isPersonHighlyConnected,
 } from "@workspace/db/queries";
-import { fetchParliamentMemberSummary } from "../services/parliament-members-api";
+import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
 const router: IRouter = Router();
 
@@ -73,16 +73,25 @@ router.get("/people/:slug/parliament", async (req, res) => {
       res.json({ configured: false });
       return;
     }
-    const summary = await fetchParliamentMemberSummary(person.parliamentMemberId);
+    const house: 1 | 2 =
+      person.chamber?.toLowerCase().includes("lords")
+        ? 2
+        : 1;
+
+    const [summary, activity] = await Promise.all([
+      fetchParliamentMemberSummary(person.parliamentMemberId),
+      fetchParliamentMemberActivity(person.parliamentMemberId, house),
+    ]);
     if (!summary) {
       res.json({
         configured: true,
         parliamentMemberId: person.parliamentMemberId,
         unavailable: true,
+        activity,
       });
       return;
     }
-    res.json({ configured: true, ...summary });
+    res.json({ configured: true, ...summary, activity });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });

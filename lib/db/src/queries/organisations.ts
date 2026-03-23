@@ -37,6 +37,7 @@ export type OrganisationProfile = {
       personId: number;
       personName: string;
       personSlug: string;
+      parliamentMemberId?: number | null;
       donationCount: number;
       totalAmount: string;
       hasInterest?: boolean;
@@ -167,6 +168,7 @@ export async function getOrganisationProfilePageData(
       personId: people.id,
       personName: people.name,
       personSlug: people.slug,
+      parliamentMemberId: people.parliamentMemberId,
       donationCount: sql<number>`count(${records.id})`.as("donationCount"),
       totalAmount: sql<string>`coalesce(sum(${records.amount}), 0)::text`.as("totalAmount"),
       distinctYearCount: sql<number>`count(distinct extract(year from ${records.date}))`.as("distinctYearCount"),
@@ -180,7 +182,7 @@ export async function getOrganisationProfilePageData(
     .from(records)
     .innerJoin(people, eq(records.personId, people.id))
     .where(and(eq(records.organisationId, org.id), eq(records.recordType, "donation"), inArray(records.reviewStatus, APPROVED_STATUSES)))
-    .groupBy(people.id, people.name, people.slug)
+    .groupBy(people.id, people.name, people.slug, people.parliamentMemberId)
     .orderBy(desc(sql`sum(${records.amount})`))
     .limit(10);
 
@@ -220,6 +222,7 @@ export async function getOrganisationProfilePageData(
           personId: r.personId,
           personName: r.personName,
           personSlug: r.personSlug,
+          parliamentMemberId: r.parliamentMemberId ?? null,
           donationCount: r.donationCount,
           totalAmount: Number(r.totalAmount || 0).toFixed(2),
           hasInterest,

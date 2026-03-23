@@ -21,7 +21,7 @@ export {
   getTemporalGaps,
   getFilingBehaviour,
 } from "./analytics";
-export { getAppgProfilePageData, getAppgAssociatedOrganisations } from "./appgs";
+export { getAppgProfilePageData, getAppgAssociatedOrganisations, getAppgLinkedPeopleParliament } from "./appgs";
 export { getGraphPath, getSharedIntermediaries, getEgoGraph } from "./graph";
 export { getCompareEntities } from "./compare";
 export { getTrendingDonations } from "./trending";

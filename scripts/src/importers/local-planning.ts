@@ -152,6 +152,43 @@ async function buildOrgEntityToCouncilMap(): Promise<Map<string, number>> {
   return byOrgEntity;
 }
 
+function planningRefPrefix(reference: string): string | null {
+  const r = reference.trim().toUpperCase();
+  if (!r) return null;
+  // Common format: "ABC/2024/1234" -> prefix "ABC"
+  const slash = r.indexOf("/");
+  if (slash > 0) return r.slice(0, slash);
+  // Fallback: leading alpha chunk
+  const m = r.match(/^[A-Z]{2,6}/);
+  return m?.[0] ?? null;
+}
+
+async function buildReferencePrefixToCouncilMap(): Promise<Map<string, number>> {
+  const rows = await db
+    .select({
+      councilId: planningApplications.councilId,
+      reference: planningApplications.reference,
+    })
+    .from(planningApplications);
+
+  const counts = new Map<string, Map<number, number>>();
+  for (const row of rows) {
+    if (!row.reference) continue;
+    const p = planningRefPrefix(row.reference);
+    if (!p) continue;
+    const byCouncil = counts.get(p) ?? new Map<number, number>();
+    byCouncil.set(row.councilId, (byCouncil.get(row.councilId) ?? 0) + 1);
+    counts.set(p, byCouncil);
+  }
+
+  const out = new Map<string, number>();
+  for (const [p, byCouncil] of counts.entries()) {
+    const sorted = [...byCouncil.entries()].sort((a, b) => b[1] - a[1]);
+    if (sorted.length > 0) out.set(p, sorted[0][0]);
+  }
+  return out;
+}
+
 async function main() {
   console.log("Local Planning Applications Importer (Planning Data)");
   console.log("====================================================");
@@ -168,7 +205,9 @@ async function main() {
     console.log(`Fetched ${entries.length} planning applications`);
 
     const orgEntityToCouncilId = await buildOrgEntityToCouncilMap();
+    const refPrefixToCouncilId = await buildReferencePrefixToCouncilMap();
     console.log(`Mapped ${orgEntityToCouncilId.size} planning authorities to councils`);
+    console.log(`Reference-prefix fallback map size: ${refPrefixToCouncilId.size}`);
 
     const entryOrgCounts = new Map<string, number>();
     for (const e of entries) {
@@ -182,12 +221,20 @@ async function main() {
     );
 
     let mappedEntries = 0;
+    let mappedByPrefix = 0;
     for (const e of entries) {
       const orgEntity = e["organisation-entity"];
-      if (orgEntity == null || orgEntity === "") continue;
-      if (orgEntityToCouncilId.has(String(orgEntity))) mappedEntries++;
+      const refPrefix = e.reference ? planningRefPrefix(e.reference) : null;
+      if (orgEntity != null && orgEntity !== "" && orgEntityToCouncilId.has(String(orgEntity))) {
+        mappedEntries++;
+      } else if (refPrefix && refPrefixToCouncilId.has(refPrefix)) {
+        mappedEntries++;
+        mappedByPrefix++;
+      }
     }
-    console.log(`Planning entries mapped by orgEntity: ${mappedEntries}/${entries.length}`);
+    console.log(
+      `Planning entries mapped: ${mappedEntries}/${entries.length} (by orgEntity=${mappedEntries - mappedByPrefix}, by prefix fallback=${mappedByPrefix})`,
+    );
 
     if (mappedEntries === 0) {
       console.error(
@@ -231,7 +278,11 @@ async function main() {
           continue;
         }
 
-        const councilId = orgEntityToCouncilId.get(String(orgEntity));
+        let councilId = orgEntity ? orgEntityToCouncilId.get(String(orgEntity)) : undefined;
+        if (!councilId) {
+          const prefix = planningRefPrefix(reference);
+          if (prefix) councilId = refPrefixToCouncilId.get(prefix);
+        }
         if (!councilId) {
           skipped++;
           continue;

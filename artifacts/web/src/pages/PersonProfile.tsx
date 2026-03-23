@@ -88,6 +88,63 @@ export default function PersonProfile() {
             webUrl?: string | null;
             biography?: string | null;
             contacts?: Array<{ type: string; text: string }>;
+            activity?: {
+              synopsis?: string | null;
+              presence?: {
+                votesSampleCount?: number;
+                ayeCount?: number;
+                noCount?: number;
+                tellerCount?: number;
+                contributionsSampleCount?: number;
+                interventionsSampleCount?: number;
+                questionsSampleCount?: number;
+                statementsSampleCount?: number;
+                mostRecentVoteDate?: string | null;
+                mostRecentContributionDate?: string | null;
+              };
+              votes?: Array<{
+                id: number;
+                date?: string | null;
+                title: string;
+                divisionNumber?: number | null;
+                numberInFavour?: number | null;
+                numberAgainst?: number | null;
+                voted: "Aye" | "No" | "Teller" | "Unknown";
+                linkUrl?: string | null;
+              }>;
+              writtenQuestions?: Array<{
+                id: number;
+                uin?: string | null;
+                heading?: string | null;
+                dateTabled?: string | null;
+                dateAnswered?: string | null;
+                answeringBody?: string | null;
+                questionText?: string | null;
+                answerText?: string | null;
+                linkUrl?: string | null;
+              }>;
+              contributions?: Array<{
+                debateId?: number | null;
+                debateTitle?: string | null;
+                sittingDate?: string | null;
+                section?: string | null;
+                house?: string | null;
+                speechCount: number;
+                questionCount: number;
+                interventionCount: number;
+                statementsCount: number;
+                totalContributions: number;
+                linkUrl?: string | null;
+              }>;
+              edms?: Array<{
+                id: number;
+                number?: string | null;
+                title?: string | null;
+                dateTabled?: string | null;
+                sponsorsCount: number;
+                linkUrl?: string | null;
+              }>;
+            };
           }
       >;
     },
@@ -173,6 +230,9 @@ export default function PersonProfile() {
   const showOneConnectedGraph = hasNationalRole && hasLocalRole;
 
   const parliamentMemberId = person.parliamentMemberId ?? null;
+  const parliamentConfigured = !!parliament && "configured" in parliament && parliament.configured;
+  const parliamentActivity = parliamentConfigured ? parliament.activity : undefined;
+  const parliamentSynopsis = (parliamentActivity?.synopsis ?? "").replace(/<[^>]*>/g, "").trim();
 
   // Split totals from records (donations + interests + travel with amounts, including extracted from description)
   const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = person.records.reduce(
@@ -282,16 +342,14 @@ export default function PersonProfile() {
                 </div>
               )}
 
-              {!parliamentLoading && parliament && "configured" in parliament && parliament.configured && "unavailable" in parliament && parliament.unavailable && (
+              {!parliamentLoading && parliamentConfigured && "unavailable" in parliament && parliament.unavailable && (
                 <p className="text-sm text-muted-foreground">
                   Parliament&apos;s API did not return data for biography ID {parliamentMemberId}. Try again later or check the ID in your database.
                 </p>
               )}
 
               {!parliamentLoading &&
-                parliament &&
-                "configured" in parliament &&
-                parliament.configured &&
+                parliamentConfigured &&
                 "displayName" in parliament &&
                 parliament.displayName && (
                   <div className="flex flex-col sm:flex-row gap-6">
@@ -321,8 +379,127 @@ export default function PersonProfile() {
                           </div>
                         )}
                       </div>
-                      {parliament.biography && (
-                        <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">{parliament.biography}</p>
+                      {(parliamentSynopsis || parliament.biography) && (
+                        <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                          {parliamentSynopsis || parliament.biography}
+                        </p>
+                      )}
+
+                      {parliamentActivity?.presence && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <div className="rounded-lg border border-border/60 p-2 bg-muted/20">
+                            <div className="text-[11px] text-muted-foreground">Votes (sample)</div>
+                            <div className="text-sm font-semibold text-foreground">{parliamentActivity.presence.votesSampleCount ?? 0}</div>
+                          </div>
+                          <div className="rounded-lg border border-border/60 p-2 bg-muted/20">
+                            <div className="text-[11px] text-muted-foreground">Aye / No / Teller</div>
+                            <div className="text-sm font-semibold text-foreground">
+                              {parliamentActivity.presence.ayeCount ?? 0} / {parliamentActivity.presence.noCount ?? 0} / {parliamentActivity.presence.tellerCount ?? 0}
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-border/60 p-2 bg-muted/20">
+                            <div className="text-[11px] text-muted-foreground">Contributions</div>
+                            <div className="text-sm font-semibold text-foreground">{parliamentActivity.presence.contributionsSampleCount ?? 0}</div>
+                          </div>
+                          <div className="rounded-lg border border-border/60 p-2 bg-muted/20">
+                            <div className="text-[11px] text-muted-foreground">Interventions</div>
+                            <div className="text-sm font-semibold text-foreground">{parliamentActivity.presence.interventionsSampleCount ?? 0}</div>
+                          </div>
+                        </div>
+                      )}
+
+                      {parliamentActivity?.votes && parliamentActivity.votes.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-sm font-medium text-foreground">Recent votes</h3>
+                          <ul className="space-y-2">
+                            {parliamentActivity.votes.slice(0, 5).map((v) => (
+                              <li key={v.id} className="rounded-lg border border-border/60 p-3 bg-muted/20">
+                                <div className="text-xs text-muted-foreground">
+                                  {v.date ? new Date(v.date).toLocaleDateString("en-GB") : "Unknown date"} · {v.voted}
+                                  {v.divisionNumber != null ? ` · Division #${v.divisionNumber}` : ""}
+                                </div>
+                                <div className="text-sm text-foreground mt-1">{v.title}</div>
+                                {v.linkUrl && (
+                                  <a href={v.linkUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                                    View vote source <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {parliamentActivity?.writtenQuestions && parliamentActivity.writtenQuestions.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-sm font-medium text-foreground">Written questions</h3>
+                          <ul className="space-y-2">
+                            {parliamentActivity.writtenQuestions.slice(0, 4).map((q) => (
+                              <li key={q.id} className="rounded-lg border border-border/60 p-3 bg-muted/20">
+                                <div className="text-xs text-muted-foreground">
+                                  {q.dateTabled ? `Tabled ${new Date(q.dateTabled).toLocaleDateString("en-GB")}` : "Tabled date unknown"}
+                                  {q.answeringBody ? ` · ${q.answeringBody}` : ""}
+                                  {q.uin ? ` · UIN ${q.uin}` : ""}
+                                </div>
+                                <div className="text-sm text-foreground mt-1">{q.heading || q.questionText || "Written question"}</div>
+                                {q.linkUrl && (
+                                  <a href={q.linkUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                                    Open question and answer <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {parliamentActivity?.contributions && parliamentActivity.contributions.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-sm font-medium text-foreground">Statements and contributions</h3>
+                          <ul className="space-y-2">
+                            {parliamentActivity.contributions.slice(0, 4).map((c, idx) => (
+                              <li key={`${c.debateId ?? "debate"}-${idx}`} className="rounded-lg border border-border/60 p-3 bg-muted/20">
+                                <div className="text-xs text-muted-foreground">
+                                  {c.sittingDate ? new Date(c.sittingDate).toLocaleDateString("en-GB") : "Unknown date"}
+                                  {c.house ? ` · ${c.house}` : ""}
+                                  {c.section ? ` · ${c.section}` : ""}
+                                </div>
+                                <div className="text-sm text-foreground mt-1">{c.debateTitle ?? "Debate contribution"}</div>
+                                <div className="text-xs text-muted-foreground mt-1">
+                                  Total: {c.totalContributions} · Speeches: {c.speechCount} · Questions: {c.questionCount} · Interventions: {c.interventionCount}
+                                </div>
+                                {c.linkUrl && (
+                                  <a href={c.linkUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                                    Open Hansard source <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {parliamentActivity?.edms && parliamentActivity.edms.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-sm font-medium text-foreground">Early Day Motions</h3>
+                          <ul className="space-y-2">
+                            {parliamentActivity.edms.slice(0, 3).map((e) => (
+                              <li key={e.id} className="rounded-lg border border-border/60 p-3 bg-muted/20">
+                                <div className="text-xs text-muted-foreground">
+                                  {e.dateTabled ? new Date(e.dateTabled).toLocaleDateString("en-GB") : "Unknown date"}
+                                  {e.number ? ` · EDM ${e.number}` : ""}
+                                  {` · ${e.sponsorsCount} sponsor${e.sponsorsCount === 1 ? "" : "s"}`}
+                                </div>
+                                <div className="text-sm text-foreground mt-1">{e.title ?? "Early Day Motion"}</div>
+                                {e.linkUrl && (
+                                  <a href={e.linkUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                                    Open EDM source <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       )}
                       {parliament.contacts && parliament.contacts.length > 0 && (
                         <div className="space-y-2">

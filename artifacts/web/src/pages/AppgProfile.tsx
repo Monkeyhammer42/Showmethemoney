@@ -2,10 +2,10 @@ import * as React from "react";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, Card, Badge, EmptyState } from "@/components/shared";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 import { formatMoney } from "@/lib/format";
-import { getOrganisationRoute } from "@/lib/routes";
+import { getOrganisationRoute, getPersonRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 
 type AppgProfileResponse = {
@@ -48,6 +48,7 @@ async function fetchAssociatedOrganisations(slug: string): Promise<AssociatedOrg
 export default function AppgProfile() {
   const params = useParams();
   const slug = params.slug || "";
+  const [expandedMemberKey, setExpandedMemberKey] = React.useState<string | null>(null);
 
   const { data: appg, isLoading: appgLoading, isError: appgError } = useQuery({
     queryKey: ["appg", slug],
@@ -61,6 +62,46 @@ export default function AppgProfile() {
     enabled: slug.length > 0,
     queryFn: () => fetchAssociatedOrganisations(slug),
     staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: parliament } = useQuery({
+    queryKey: ["appg-parliament", slug],
+    enabled: slug.length > 0,
+    queryFn: async () => {
+      const res = await fetch(`/api/appgs/${encodeURIComponent(slug)}/parliament`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<{
+        configuredCount: number;
+        members: Array<{
+          personId: number;
+          personName: string;
+          personSlug: string;
+          parliamentMemberId: number;
+          summary: {
+            displayName?: string;
+            party?: string | null;
+            house?: string | null;
+            constituency?: string | null;
+            webUrl?: string | null;
+          } | null;
+          activity: {
+            presence: {
+              votesSampleCount: number;
+              ayeCount: number;
+              noCount: number;
+              tellerCount: number;
+              contributionsSampleCount: number;
+              questionsSampleCount: number;
+            };
+            votes: Array<{ id: number; date: string | null; title: string; voted: string; linkUrl: string | null }>;
+            writtenQuestions: Array<{ id: number; heading: string | null; uin: string | null; linkUrl: string | null }>;
+            contributions: Array<{ debateId: number | null; debateTitle: string | null; linkUrl: string | null }>;
+          };
+        }>;
+      }>;
+    },
+    staleTime: 15 * 60 * 1000,
   });
 
   const loading = appgLoading || assocLoading;
@@ -103,6 +144,99 @@ export default function AppgProfile() {
       />
 
       <Container className="pb-24">
+        {parliament && parliament.configuredCount > 0 && (
+          <Card className="p-5 mb-10 border-primary/25 bg-gradient-to-br from-primary/5 to-background">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-sm font-semibold text-foreground">Parliament activity (linked officers/support members)</div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Live voting, questions, and contribution signals for APPG-linked members.
+                </div>
+              </div>
+              <Badge variant="neutral">{parliament.configuredCount} linked</Badge>
+            </div>
+            <div className="mt-4 space-y-3">
+              {parliament.members.map((m) => (
+                <div key={`${m.personId}-${m.parliamentMemberId}`} className="rounded-lg border border-border/60 p-3 bg-muted/20">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <Link href={getPersonRoute(m.personSlug)} className="text-sm font-semibold text-primary hover:underline">
+                        {m.summary?.displayName ?? m.personName}
+                      </Link>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        {[m.summary?.party, m.summary?.house, m.summary?.constituency].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    {m.summary?.webUrl && (
+                      <a href={m.summary.webUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary inline-flex items-center gap-1 hover:underline">
+                        Parliament profile <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                  <div className="mt-2 text-xs text-muted-foreground">
+                    Votes: {m.activity.presence.votesSampleCount} ({m.activity.presence.ayeCount}/{m.activity.presence.noCount}/{m.activity.presence.tellerCount}) ·
+                    Contributions: {m.activity.presence.contributionsSampleCount} · Questions: {m.activity.presence.questionsSampleCount}
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-2 text-xs font-medium text-primary hover:underline"
+                    onClick={() =>
+                      setExpandedMemberKey((prev) =>
+                        prev === `${m.personId}-${m.parliamentMemberId}` ? null : `${m.personId}-${m.parliamentMemberId}`,
+                      )
+                    }
+                  >
+                    {expandedMemberKey === `${m.personId}-${m.parliamentMemberId}` ? "Hide details" : "View details"}
+                  </button>
+
+                  {expandedMemberKey === `${m.personId}-${m.parliamentMemberId}` && (
+                    <div className="mt-3 grid grid-cols-1 lg:grid-cols-3 gap-3">
+                      <div>
+                        <h3 className="text-xs font-semibold text-foreground mb-1">Recent votes</h3>
+                        <ul className="space-y-1">
+                          {m.activity.votes.length === 0 && <li className="text-xs text-muted-foreground">No recent votes in sample.</li>}
+                          {m.activity.votes.map((v) => (
+                            <li key={v.id} className="text-xs text-foreground">
+                              {v.date ? new Date(v.date).toLocaleDateString("en-GB") : "Unknown"} · {v.voted}
+                              {v.title ? ` · ${v.title}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h3 className="text-xs font-semibold text-foreground mb-1">Written questions</h3>
+                        <ul className="space-y-1">
+                          {m.activity.writtenQuestions.length === 0 && (
+                            <li className="text-xs text-muted-foreground">No recent written questions in sample.</li>
+                          )}
+                          {m.activity.writtenQuestions.map((q) => (
+                            <li key={q.id} className="text-xs text-foreground">
+                              {q.heading || `UIN ${q.uin ?? q.id}`}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h3 className="text-xs font-semibold text-foreground mb-1">Contributions</h3>
+                        <ul className="space-y-1">
+                          {m.activity.contributions.length === 0 && (
+                            <li className="text-xs text-muted-foreground">No recent contributions in sample.</li>
+                          )}
+                          {m.activity.contributions.map((c, i) => (
+                            <li key={`${c.debateId ?? "d"}-${i}`} className="text-xs text-foreground">
+                              {c.debateTitle ?? "Debate contribution"}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         <Card className="p-5 mb-10">
           <div className="flex items-start justify-between gap-4">
             <div>
