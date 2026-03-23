@@ -192,6 +192,28 @@ paths:
         "404":
           description: Not found
 
+  /people/{slug}/parliament:
+    get:
+      operationId: getPersonParliament
+      tags: [people]
+      summary: Live UK Parliament biography and contact (Members API proxy)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Parliament payload or not configured
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "404":
+          description: Person not found
+
   /organisations/{slug}:
     get:
       operationId: getOrganisationBySlug
@@ -619,6 +641,21 @@ components:
           type: integer
         sourceName:
           type: string
+        interestDescription:
+          type: string
+          nullable: true
+        interestType:
+          type: string
+          nullable: true
+        organisationId:
+          type: integer
+          nullable: true
+        organisationName:
+          type: string
+          nullable: true
+        organisationSlug:
+          type: string
+          nullable: true
       required:
         - id
         - title
@@ -646,6 +683,10 @@ components:
         constituency:
           type: string
           nullable: true
+        parliamentMemberId:
+          type: integer
+          nullable: true
+          description: UK Parliament Members API biography id when linked for live Westminster data
         summaryStats:
           type: object
           properties:

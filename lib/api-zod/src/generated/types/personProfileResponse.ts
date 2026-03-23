@@ -15,6 +15,7 @@ export interface PersonProfileResponse {
   party?: string | null;
   chamber?: string | null;
   constituency?: string | null;
+  parliamentMemberId?: number | null;
   summaryStats: PersonProfileResponseSummaryStats;
   records: PersonRecord[];
 }

@@ -68,7 +68,23 @@ async function ensurePerson(
   values: Omit<typeof people.$inferInsert, "slug">,
 ): Promise<PersonRow> {
   const found = await db.select().from(people).where(eq(people.slug, slug)).limit(1);
-  if (found[0]) return found[0];
+  if (found[0]) {
+    const existing = found[0];
+    if (
+      values.parliamentMemberId != null &&
+      existing.parliamentMemberId == null
+    ) {
+      const [updated] = await db
+        .update(people)
+        .set({ parliamentMemberId: values.parliamentMemberId }).where(eq(people.slug, slug))
+        .returning();
+      if (updated) {
+        console.log(`  Updated person ${slug}: parliamentMemberId=${values.parliamentMemberId}`);
+        return updated;
+      }
+    }
+    return existing;
+  }
   const [p] = await db.insert(people).values({ slug, ...values }).returning();
   console.log(`  Created person: ${p.id} (${p.name})`);
   return p;
@@ -1652,11 +1668,13 @@ async function seed() {
     rawRowId = raw[0]?.id ?? null;
   }
 
+  /* Parliament demo: biography ID 5336 is Helen Maguire (real API) — shows live Westminster data on profile */
   const eleanor = await ensurePerson("eleanor-whitfield", {
     name: "Rt Hon Eleanor Whitfield MP",
     party: "Conservative",
     chamber: "House of Commons",
     constituency: "North Wiltshire",
+    parliamentMemberId: 5336,
   });
 
   const marcus = await ensurePerson("marcus-chen", {

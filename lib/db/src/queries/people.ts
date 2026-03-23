@@ -18,6 +18,12 @@ export type PersonRecord = {
   directness: string;
   sourceId: number;
   sourceName: string;
+  interestDescription?: string;
+  /** When the record is tied to an organisation (e.g. shareholding, employment), link targets */
+  organisationId?: number | null;
+  organisationName?: string | null;
+  organisationSlug?: string | null;
+  interestType?: string | null;
 };
 
 export type PersonProfile = {
@@ -27,6 +33,7 @@ export type PersonProfile = {
   party: string | null;
   chamber: string | null;
   constituency: string | null;
+  parliamentMemberId: number | null;
   summaryStats: {
     totalRecords: number;
     totalDonations: number;
@@ -142,8 +149,12 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
       amount?: string | null;
       recordType: string;
       interestDescription?: string | null;
+      interestType?: string | null;
       summary?: string | null;
       travelCost?: string | null;
+      organisationId?: number | null;
+      organisationName?: string | null;
+      organisationSlug?: string | null;
     };
     const fromDesc = row.recordType === "interest" && row.interestDescription
       ? extractAmountFromText(row.interestDescription)
@@ -163,7 +174,12 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
       sourceId: r.sourceId,
       sourceName: r.sourceName,
       // Include description for client-side amount extraction fallback (when server extraction misses)
-      interestDescription: row.recordType === "interest" ? row.interestDescription ?? row.summary : undefined,
+      interestDescription:
+        row.recordType === "interest" ? (row.interestDescription ?? row.summary ?? undefined) : undefined,
+      organisationId: row.organisationId ?? null,
+      organisationName: row.organisationName ?? null,
+      organisationSlug: row.organisationSlug ?? null,
+      interestType: row.recordType === "interest" ? row.interestType ?? null : null,
     };
   });
 
@@ -174,6 +190,7 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
     party: person.party,
     chamber: person.chamber,
     constituency: person.constituency,
+    parliamentMemberId: person.parliamentMemberId ?? null,
     summaryStats: {
       totalRecords,
       totalDonations,
@@ -219,11 +236,17 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
         eq(records.personId, personId),
         sql`${records.recordType} IN ('donation', 'interest', 'travel')`,
         inArray(records.reviewStatus, APPROVED_STATUSES),
-        sql`(${records.recordType} = 'donation' OR ${records.amount} IS NOT NULL)`,
+        sql`(
+          ${records.recordType} = 'donation'
+          OR ${records.amount} IS NOT NULL
+          OR (${records.recordType} IN ('interest', 'travel') AND ${records.organisationId} IS NOT NULL)
+        )`,
       ),
     )
     .groupBy(organisations.id, organisations.name, organisations.slug)
-    .having(sql`coalesce(sum(${records.amount}), 0) > 0`)
+    .having(
+      sql`coalesce(sum(${records.amount}), 0) > 0 OR sum(case when ${records.recordType} IN ('interest', 'travel') then 1 else 0 end) > 0`,
+    )
     .orderBy(desc(sql`sum(${records.amount})`))
     .limit(10);
 
@@ -273,9 +296,6 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     totalDonationAmount: totalDonationAmount.toFixed(2),
     topDonors: topDonorsRows.map((r) => {
       const hasInterest = interestOrgIds.has(r.organisationId);
-      const relationLabel = hasInterest
-        ? "Donations and declared interests"
-        : "Donations";
       const distinctYearCount = Number((r as any).distinctYearCount || 0);
       const volatilityLabel = distinctYearCount >= 2 ? "Recurring" : "Single instance";
       const evidenceHighCount = Number((r as any).evidenceHighCount || 0);
@@ -283,6 +303,12 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
       const donationCount = Number(r.donationCount || 0);
       const interestCount = Number((r as { interestCount?: number }).interestCount || 0);
       const travelCount = Number((r as { travelCount?: number }).travelCount || 0);
+      const relationLabel =
+        donationCount === 0 && interestCount > 0
+          ? "Declared interests"
+          : hasInterest
+            ? "Donations and declared interests"
+            : "Donations";
       const recordCount = donationCount + interestCount + travelCount;
       const evidenceLowCount = Math.max(0, recordCount - evidenceHighCount - evidenceMediumCount);
       const evidenceBand =

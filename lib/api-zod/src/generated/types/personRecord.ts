@@ -16,4 +16,9 @@ export interface PersonRecord {
   directness: string;
   sourceId: number;
   sourceName: string;
+  interestDescription?: string | null;
+  interestType?: string | null;
+  organisationId?: number | null;
+  organisationName?: string | null;
+  organisationSlug?: string | null;
 }

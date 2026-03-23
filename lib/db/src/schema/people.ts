@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -9,6 +9,8 @@ export const people = pgTable("people", {
   party: text("party"),
   chamber: text("chamber"),
   constituency: text("constituency"),
+  /** UK Parliament Members API biography id — enables live profile/contact data on person pages */
+  parliamentMemberId: integer("parliament_member_id").unique(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

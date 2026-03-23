@@ -134,6 +134,11 @@ export interface PersonRecord {
   directness: string;
   sourceId: number;
   sourceName: string;
+  interestDescription?: string | null;
+  interestType?: string | null;
+  organisationId?: number | null;
+  organisationName?: string | null;
+  organisationSlug?: string | null;
 }
 
 export type PersonProfileResponseSummaryStats = {
@@ -150,6 +155,8 @@ export interface PersonProfileResponse {
   party?: string | null;
   chamber?: string | null;
   constituency?: string | null;
+  /** UK Parliament Members API biography id when linked */
+  parliamentMemberId?: number | null;
   summaryStats: PersonProfileResponseSummaryStats;
   records: PersonRecord[];
 }

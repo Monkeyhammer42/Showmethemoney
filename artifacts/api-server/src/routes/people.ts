@@ -7,6 +7,7 @@ import {
   getPersonCommitteeRoles,
   isPersonHighlyConnected,
 } from "@workspace/db/queries";
+import { fetchParliamentMemberSummary } from "../services/parliament-members-api";
 
 const router: IRouter = Router();
 
@@ -60,6 +61,34 @@ router.get("/people/:slug/local-memberships", async (req, res) => {
   }
 });
 
+router.get("/people/:slug/parliament", async (req, res) => {
+  try {
+    const params = GetPersonBySlugParams.parse(req.params);
+    const person = await getPersonProfilePageData(params.slug);
+    if (!person) {
+      res.status(404).json({ error: "Person not found" });
+      return;
+    }
+    if (person.parliamentMemberId == null) {
+      res.json({ configured: false });
+      return;
+    }
+    const summary = await fetchParliamentMemberSummary(person.parliamentMemberId);
+    if (!summary) {
+      res.json({
+        configured: true,
+        parliamentMemberId: person.parliamentMemberId,
+        unavailable: true,
+      });
+      return;
+    }
+    res.json({ configured: true, ...summary });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
+  }
+});
+
 router.get("/people/:slug/second-hop", async (req, res) => {
   try {
     const params = GetPersonBySlugParams.parse(req.params);
@@ -74,7 +103,12 @@ router.get("/people/:slug/second-hop", async (req, res) => {
       name: d.organisationName,
       slug: d.organisationSlug,
       entityType: "organisation" as const,
-      amountLabel: d.totalAmount,
+      amountLabel:
+        Number(d.totalAmount) > 0
+          ? d.totalAmount
+          : d.hasInterest
+            ? "Declared interest (no cash total)"
+            : d.totalAmount,
       relationLabel: d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations"),
     }));
     res.json({ items });

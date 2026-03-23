@@ -9,7 +9,7 @@ import {
   formatMoney,
   extractAmountFromText,
 } from "@/lib/format";
-import { getEntityRouteFromParts, getSourceRoute, getRecordRoute } from "@/lib/routes";
+import { getEntityRouteFromParts, getSourceRoute, getRecordRoute, getOrganisationRoute } from "@/lib/routes";
 import { ExternalLink, ShieldCheck, ShieldAlert, FileText, ChevronRight } from "lucide-react";
 
 // Layout components
@@ -187,6 +187,10 @@ type TimelineRecord = {
   interestDescription?: string | null; // for client-side amount extraction fallback
   sourceId: number;
   sourceName: string;
+  organisationId?: number | null;
+  organisationName?: string | null;
+  organisationSlug?: string | null;
+  interestType?: string | null;
 };
 
 function getEvidenceBandForRecord(record: TimelineRecord): "High" | "Medium" | "Low" {
@@ -224,6 +228,23 @@ export function TimelineList({ records }: { records: TimelineRecord[] }) {
               const amt = record.amount ?? (record.interestDescription && extractAmountFromText(record.interestDescription));
               return amt ? <div className="mt-2 text-lg font-semibold text-emerald-700">{formatMoney(amt)}</div> : null;
             })()}
+
+            {record.organisationSlug && record.organisationName && (
+              <div className="mt-2 text-sm text-foreground">
+                <span className="text-muted-foreground">
+                  {record.recordType === "interest" &&
+                  (record.interestType?.toLowerCase().includes("sharehold") ?? false)
+                    ? "Company: "
+                    : "Organisation: "}
+                </span>
+                <Link
+                  href={getOrganisationRoute(record.organisationSlug)}
+                  className="font-medium text-primary hover:underline"
+                >
+                  {record.organisationName}
+                </Link>
+              </div>
+            )}
             
             <div className="mt-3 flex flex-wrap gap-2 items-center">
               <ReviewStatusBadge status={record.reviewStatus} />

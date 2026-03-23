@@ -3,7 +3,7 @@ import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { formatPersonSubtitle, formatPersonSubtitleWithLocal, formatMoney, extractAmountFromText } from "@/lib/format";
-import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, Users, Network } from "lucide-react";
+import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, Users, Network, ExternalLink } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { getOrganisationRoute, getRecordRoute, getCouncilRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
@@ -62,6 +62,37 @@ export default function PersonProfile() {
     },
     enabled: slug.length > 0,
     staleTime: 10 * 60 * 1000,
+  });
+
+  const { data: parliament, isLoading: parliamentLoading } = useQuery({
+    queryKey: ["person-parliament", slug],
+    queryFn: async () => {
+      const res = await fetch(`/api/people/${encodeURIComponent(slug)}/parliament`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
+      return res.json() as Promise<
+        | { configured: false }
+        | {
+            configured: true;
+            unavailable?: boolean;
+            parliamentMemberId?: number;
+            displayName?: string;
+            party?: string | null;
+            house?: string | null;
+            constituency?: string | null;
+            membershipFrom?: string | null;
+            membershipEnd?: string | null;
+            isCurrentMember?: boolean;
+            thumbnailUrl?: string | null;
+            portraitUrl?: string | null;
+            webUrl?: string | null;
+            biography?: string | null;
+            contacts?: Array<{ type: string; text: string }>;
+          }
+      >;
+    },
+    enabled: slug.length > 0,
+    staleTime: 60 * 60 * 1000,
   });
 
   const { data: localMemberships } = useQuery({
@@ -141,6 +172,8 @@ export default function PersonProfile() {
       : formatPersonSubtitle(person.party, person.chamber, person.constituency);
   const showOneConnectedGraph = hasNationalRole && hasLocalRole;
 
+  const parliamentMemberId = person.parliamentMemberId ?? null;
+
   // Split totals from records (donations + interests + travel with amounts, including extracted from description)
   const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = person.records.reduce(
     (acc, r) => {
@@ -201,6 +234,11 @@ export default function PersonProfile() {
             <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
+            {parliamentMemberId != null && (
+              <a href="#parliament" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">
+                Parliament.uk
+              </a>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <WatchlistButton
@@ -221,6 +259,101 @@ export default function PersonProfile() {
           <AnnotationsSection entityType="person" entityId={person.id} />
         </div>
 
+        {parliamentMemberId != null && (
+          <section id="parliament" className="scroll-mt-28 mb-10">
+            <Card className="p-5 sm:p-6 border-primary/25 bg-gradient-to-br from-primary/5 to-background">
+              <h2 className="text-lg font-semibold text-foreground mb-1">UK Parliament (live)</h2>
+              <p className="text-sm text-muted-foreground mb-4 max-w-3xl">
+                Official biography, contact points, and portrait from{" "}
+                <a
+                  href="https://members-api.parliament.uk/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  members.parliament.uk <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                . Our person record may use a different display name than the MP linked by biography ID.
+              </p>
+
+              {parliamentLoading && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading Parliament data…
+                </div>
+              )}
+
+              {!parliamentLoading && parliament && "configured" in parliament && parliament.configured && "unavailable" in parliament && parliament.unavailable && (
+                <p className="text-sm text-muted-foreground">
+                  Parliament&apos;s API did not return data for biography ID {parliamentMemberId}. Try again later or check the ID in your database.
+                </p>
+              )}
+
+              {!parliamentLoading &&
+                parliament &&
+                "configured" in parliament &&
+                parliament.configured &&
+                "displayName" in parliament &&
+                parliament.displayName && (
+                  <div className="flex flex-col sm:flex-row gap-6">
+                    {(parliament.thumbnailUrl || parliament.portraitUrl) && (
+                      <div className="shrink-0">
+                        <img
+                          src={parliament.thumbnailUrl ?? parliament.portraitUrl ?? ""}
+                          alt=""
+                          className="w-32 h-40 object-cover rounded-lg border border-border shadow-sm bg-muted"
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <div>
+                        <div className="text-xl font-semibold text-foreground">{parliament.displayName}</div>
+                        <div className="text-sm text-muted-foreground mt-1">
+                          {[parliament.party, parliament.house, parliament.constituency].filter(Boolean).join(" · ")}
+                        </div>
+                        {(parliament.membershipFrom || parliament.membershipEnd) && (
+                          <div className="text-xs text-muted-foreground mt-2">
+                            {parliament.membershipFrom && (
+                              <span>From {new Date(parliament.membershipFrom).toLocaleDateString("en-GB")}</span>
+                            )}
+                            {parliament.membershipEnd && (
+                              <span className="ml-2">To {new Date(parliament.membershipEnd).toLocaleDateString("en-GB")}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      {parliament.biography && (
+                        <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">{parliament.biography}</p>
+                      )}
+                      {parliament.contacts && parliament.contacts.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-sm font-medium text-foreground">Contact</div>
+                          <ul className="space-y-2 text-sm">
+                            {parliament.contacts.map((c, i) => (
+                              <li key={i} className="border border-border/60 rounded-lg p-3 bg-muted/30">
+                                <div className="font-medium text-foreground">{c.type}</div>
+                                <pre className="mt-1 text-xs text-muted-foreground whitespace-pre-wrap font-sans">{c.text}</pre>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {parliament.webUrl && (
+                        <a
+                          href={parliament.webUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+                        >
+                          Open on parliament.uk <ExternalLink className="h-4 w-4" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+            </Card>
+          </section>
+        )}
+
         <section id="connections" className="scroll-mt-28">
         {insights && insights.topDonors.length > 0 && (
           <InfluenceTree
@@ -230,16 +363,24 @@ export default function PersonProfile() {
               name: person.name,
               subtitle: subtitle,
             }}
-            children={insights.topDonors.slice(0, 6).map((d) => ({
-              id: String(d.organisationId),
-              name: d.organisationName,
-              subtitle: d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations"),
-              relationLabel: undefined,
-              amountLabel: `${formatMoney(d.totalAmount)} · ${(d.recordCount ?? d.donationCount)} record${(d.recordCount ?? d.donationCount) === 1 ? "" : "s"}`,
-              volatilityLabel: d.volatilityLabel ?? null,
-              evidenceBand: d.evidenceBand ?? null,
-              href: getOrganisationRoute(d.organisationSlug),
-            }))}
+            children={insights.topDonors.slice(0, 6).map((d) => {
+              const cash =
+                Number(d.totalAmount) > 0
+                  ? formatMoney(d.totalAmount)
+                  : d.hasInterest
+                    ? "Declared interest (no cash total)"
+                    : formatMoney(d.totalAmount);
+              return {
+                id: String(d.organisationId),
+                name: d.organisationName,
+                subtitle: d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations"),
+                relationLabel: undefined,
+                amountLabel: `${cash} · ${d.recordCount ?? d.donationCount} record${(d.recordCount ?? d.donationCount) === 1 ? "" : "s"}`,
+                volatilityLabel: d.volatilityLabel ?? null,
+                evidenceBand: d.evidenceBand ?? null,
+                href: getOrganisationRoute(d.organisationSlug),
+              };
+            })}
           />
         )}
 
