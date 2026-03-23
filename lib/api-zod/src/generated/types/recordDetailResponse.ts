@@ -27,4 +27,13 @@ export interface RecordDetailResponse {
   donationDetail?: RecordDetailResponseDonationDetail;
   interestDetail?: RecordDetailResponseInterestDetail;
   travelDetail?: RecordDetailResponseTravelDetail;
+  appgOfficerDetail?: {
+    role?: string;
+    appointedDate?: string | null;
+  } | null;
+  appgSupportDetail?: {
+    supportType?: string;
+    value?: string | null;
+    provider?: string | null;
+  } | null;
 }

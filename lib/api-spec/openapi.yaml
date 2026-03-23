@@ -85,6 +85,18 @@ paths:
           schema:
             type: string
           description: Filter people by chamber (e.g. Commons, Lords)
+        - name: hasParliament
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Return only entities with linked parliament signals
+        - name: hasAppgLinks
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Return only entities with linked APPG signals
       responses:
         "200":
           description: Search results
@@ -367,11 +379,20 @@ components:
         subtitle:
           type: string
           nullable: true
+        hasParliament:
+          type: boolean
+        hasAppgLinks:
+          type: boolean
+        rankScore:
+          type: number
       required:
         - id
         - label
         - slug
         - entityType
+        - hasParliament
+        - hasAppgLinks
+        - rankScore
 
     SearchResponse:
       type: object
@@ -570,6 +591,27 @@ components:
               type: string
               nullable: true
             travelDates:
+              type: string
+              nullable: true
+        appgOfficerDetail:
+          type: object
+          nullable: true
+          properties:
+            role:
+              type: string
+            appointedDate:
+              type: string
+              nullable: true
+        appgSupportDetail:
+          type: object
+          nullable: true
+          properties:
+            supportType:
+              type: string
+            value:
+              type: string
+              nullable: true
+            provider:
               type: string
               nullable: true
       required:

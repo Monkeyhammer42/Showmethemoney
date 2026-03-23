@@ -3,6 +3,7 @@ import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
 import { councils } from "../schema/local-government";
+import { records } from "../schema/records";
 import { ilike, or, and, sql } from "drizzle-orm";
 
 export type SearchResultItem = {
@@ -11,6 +12,9 @@ export type SearchResultItem = {
   slug: string;
   entityType: "person" | "organisation" | "appg" | "council";
   subtitle: string | null;
+  hasParliament: boolean;
+  hasAppgLinks: boolean;
+  rankScore: number;
 };
 
 export type AutocompleteSuggestion = {
@@ -24,7 +28,21 @@ export type GlobalSearchOpts = {
   party?: string;
   sector?: string;
   chamber?: string;
+  hasParliament?: boolean;
+  hasAppgLinks?: boolean;
 };
+
+function computeRankScore(label: string, query: string, subtitle?: string | null): number {
+  const l = label.toLowerCase();
+  const q = query.toLowerCase().trim();
+  const s = (subtitle ?? "").toLowerCase();
+  if (!q) return 0;
+  if (l === q) return 100;
+  if (l.startsWith(q)) return 75;
+  if (l.includes(q)) return 50;
+  if (s.includes(q)) return 30;
+  return 10;
+}
 
 export async function globalSearch(query: string, opts?: GlobalSearchOpts): Promise<SearchResultItem[]> {
   const pattern = `%${query}%`;
@@ -83,12 +101,105 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
     .where(or(ilike(councils.name, pattern), ilike(councils.slug, pattern)))
     .limit(20);
 
-  return [
-    ...peopleResults.map((r) => ({ ...r, entityType: "person" as const })),
-    ...orgResults.map((r) => ({ ...r, entityType: "organisation" as const })),
-    ...appgResults.map((r) => ({ ...r, entityType: "appg" as const })),
-    ...councilResults.map((r) => ({ ...r, entityType: "council" as const })),
-  ];
+  const peopleWithSignals = await Promise.all(
+    peopleResults.map(async (r) => {
+      const appgLink = await db
+        .select({ c: sql<number>`count(*)` })
+        .from(records)
+        .where(and(sql`${records.personId} = ${r.id}`, sql`${records.appgId} is not null`));
+      const hasAppgLinks = Number(appgLink[0]?.c ?? 0) > 0;
+      const hasParliament = r.subtitle != null
+        ? Boolean(
+            await db
+              .select({ id: people.id })
+              .from(people)
+              .where(and(sql`${people.id} = ${r.id}`, sql`${people.parliamentMemberId} is not null`))
+              .limit(1)
+              .then((rows) => rows.length > 0),
+          )
+        : false;
+      return {
+        ...r,
+        entityType: "person" as const,
+        hasParliament,
+        hasAppgLinks,
+        rankScore: computeRankScore(r.label, query, r.subtitle) + (hasParliament ? 8 : 0) + (hasAppgLinks ? 5 : 0),
+      };
+    }),
+  );
+
+  const orgWithSignals = await Promise.all(
+    orgResults.map(async (r) => {
+      const appgLink = await db
+        .select({ c: sql<number>`count(*)` })
+        .from(records)
+        .where(and(sql`${records.organisationId} = ${r.id}`, sql`${records.appgId} is not null`));
+      const hasAppgLinks = Number(appgLink[0]?.c ?? 0) > 0;
+      const hasParliament = await db
+        .select({ c: sql<number>`count(*)` })
+        .from(records)
+        .where(
+          and(
+            sql`${records.organisationId} = ${r.id}`,
+            sql`${records.personId} is not null`,
+            sql`exists (select 1 from people p where p.id = ${records.personId} and p.parliament_member_id is not null)`,
+          ),
+        )
+        .then((rows) => Number(rows[0]?.c ?? 0) > 0);
+
+      return {
+        ...r,
+        entityType: "organisation" as const,
+        hasParliament,
+        hasAppgLinks,
+        rankScore: computeRankScore(r.label, query, r.subtitle) + (hasParliament ? 8 : 0) + (hasAppgLinks ? 5 : 0),
+      };
+    }),
+  );
+
+  const appgWithSignals = await Promise.all(
+    appgResults.map(async (r) => {
+      const hasAppgLinks = await db
+        .select({ c: sql<number>`count(*)` })
+        .from(records)
+        .where(sql`${records.appgId} = ${r.id}`)
+        .then((rows) => Number(rows[0]?.c ?? 0) > 0);
+      const hasParliament = await db
+        .select({ c: sql<number>`count(*)` })
+        .from(records)
+        .where(
+          and(
+            sql`${records.appgId} = ${r.id}`,
+            sql`${records.personId} is not null`,
+            sql`exists (select 1 from people p where p.id = ${records.personId} and p.parliament_member_id is not null)`,
+          ),
+        )
+        .then((rows) => Number(rows[0]?.c ?? 0) > 0);
+
+      return {
+        ...r,
+        entityType: "appg" as const,
+        hasParliament,
+        hasAppgLinks,
+        rankScore: computeRankScore(r.label, query, r.subtitle) + (hasParliament ? 8 : 0) + (hasAppgLinks ? 5 : 0),
+      };
+    }),
+  );
+
+  const councilsWithSignals = councilResults.map((r) => ({
+    ...r,
+    entityType: "council" as const,
+    hasParliament: false,
+    hasAppgLinks: false,
+    rankScore: computeRankScore(r.label, query, r.subtitle),
+  }));
+
+  const combined = [...peopleWithSignals, ...orgWithSignals, ...appgWithSignals, ...councilsWithSignals]
+    .filter((r) => (opts?.hasParliament ? r.hasParliament : true))
+    .filter((r) => (opts?.hasAppgLinks ? r.hasAppgLinks : true))
+    .sort((a, b) => b.rankScore - a.rankScore || a.label.localeCompare(b.label));
+
+  return combined.slice(0, 80);
 }
 
 export async function getAutocompleteSuggestions(query: string): Promise<AutocompleteSuggestion[]> {

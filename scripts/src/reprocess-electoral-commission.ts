@@ -13,6 +13,11 @@ function normKey(k: string): string {
   return k.trim().toLowerCase().replace(/\s+/g, "");
 }
 
+function isIndividualDonorStatus(status: string): boolean {
+  const s = (status || "").trim().toLowerCase();
+  return s === "individual" || s.startsWith("individual ");
+}
+
 function parseDate(dateStr: string): Date | undefined {
   if (!dateStr) return undefined;
   const m = dateStr.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -141,10 +146,13 @@ async function main() {
           }
 
           const person = await findOrCreatePerson({ name: recipientName });
-          const org = await findOrCreateOrganisation({
-            name: donorName,
-            orgType: donorStatus || undefined,
-          });
+          const donorIsIndividual = isIndividualDonorStatus(donorStatus);
+          const org = donorIsIndividual
+            ? null
+            : await findOrCreateOrganisation({
+                name: donorName,
+                orgType: donorStatus || undefined,
+              });
 
           const acceptedDate = parseDate(acceptedDateStr);
           const receivedDate = parseDate(receivedDateStr);
@@ -162,7 +170,7 @@ async function main() {
             sourceId,
             rawSourceRowId: row.id,
             personId: person.id,
-            organisationId: org.id,
+            organisationId: org?.id ?? undefined,
           });
 
           await upsertDonationDetail({

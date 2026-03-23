@@ -16,20 +16,37 @@ export default function Search() {
   const party = searchParams.get("party") || "";
   const sector = searchParams.get("sector") || "";
   const chamber = searchParams.get("chamber") || "";
+  const hasParliament = searchParams.get("hasParliament") === "1";
+  const hasAppgLinks = searchParams.get("hasAppgLinks") === "1";
 
   const searchParamsObj = React.useMemo(
     () => ({ q: query, party: party || undefined, sector: sector || undefined, chamber: chamber || undefined }),
     [query, party, sector, chamber],
   );
+  const searchParamsWithSignals = React.useMemo(
+    () => ({
+      ...searchParamsObj,
+      hasParliament: hasParliament || undefined,
+      hasAppgLinks: hasAppgLinks || undefined,
+    }),
+    [searchParamsObj, hasParliament, hasAppgLinks],
+  );
 
   const { data, isLoading, isError } = useGlobalSearch(
-    searchParamsObj,
-    { query: { queryKey: getGlobalSearchQueryKey(searchParamsObj), enabled: query.length > 0 } }
+    searchParamsWithSignals,
+    { query: { queryKey: getGlobalSearchQueryKey(searchParamsWithSignals), enabled: query.length > 0 } }
   );
 
   function setFilter(key: "party" | "sector" | "chamber", value: string) {
     const nextParams = new URLSearchParams(searchParams);
     if (value) nextParams.set(key, value);
+    else nextParams.delete(key);
+    window.history.replaceState({}, "", `/search${nextParams.toString() ? `?${nextParams.toString()}` : ""}`);
+  }
+
+  function setSignalFilter(key: "hasParliament" | "hasAppgLinks", value: boolean) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (value) nextParams.set(key, "1");
     else nextParams.delete(key);
     window.history.replaceState({}, "", `/search${nextParams.toString() ? `?${nextParams.toString()}` : ""}`);
   }
@@ -123,7 +140,21 @@ export default function Search() {
                 <option key={s || "_"} value={s}>{s || "All sectors"}</option>
               ))}
             </select>
-            {(party || sector || chamber) && (
+            <button
+              type="button"
+              onClick={() => setSignalFilter("hasParliament", !hasParliament)}
+              className={`rounded-md border px-3 py-1.5 text-sm ${hasParliament ? "border-primary bg-primary/10 text-primary" : "border-input bg-background"}`}
+            >
+              Has Parliament profile
+            </button>
+            <button
+              type="button"
+              onClick={() => setSignalFilter("hasAppgLinks", !hasAppgLinks)}
+              className={`rounded-md border px-3 py-1.5 text-sm ${hasAppgLinks ? "border-primary bg-primary/10 text-primary" : "border-input bg-background"}`}
+            >
+              Has APPG links
+            </button>
+            {(party || sector || chamber || hasParliament || hasAppgLinks) && (
               <Badge variant="neutral" className="ml-1">
                 Advanced filters
               </Badge>

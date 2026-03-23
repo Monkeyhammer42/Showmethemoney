@@ -97,7 +97,8 @@ export default function RecordDetail() {
       const parsed = JSON.parse(rawFull.rawData) as Record<string, unknown>;
       if (typeof parsed !== "object" || parsed === null) return [];
       const isEC = "ECRef" in parsed || "RegulatedEntityName" in parsed;
-      if (!isEC) return [];
+      const isRmfiOrAppg = "member" in parsed || "category" in parsed || "fields" in parsed;
+      if (!isEC && !isRmfiOrAppg) return [];
       const fmt = (k: string) => k.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase()).trim();
       return Object.entries(parsed)
         .filter(([, v]) => v != null && String(v).trim() !== "")
@@ -162,6 +163,26 @@ export default function RecordDetail() {
       { label: "Sponsor", value: record.travelDetail.sponsor },
       { label: "Travel Dates", value: record.travelDetail.travelDates },
     ];
+  } else if ((record as any).appgOfficerDetail) {
+    const officerDetail = (record as any).appgOfficerDetail as {
+      role?: string;
+      appointedDate?: string | null;
+    };
+    detailItems = [
+      { label: "Officer Role", value: officerDetail.role ?? "Officer" },
+      { label: "Appointed Date", value: formatDate(officerDetail.appointedDate ?? null) },
+    ];
+  } else if ((record as any).appgSupportDetail) {
+    const supportDetail = (record as any).appgSupportDetail as {
+      supportType?: string;
+      value?: string | null;
+      provider?: string | null;
+    };
+    detailItems = [
+      { label: "Support Type", value: supportDetail.supportType ?? "Declared support" },
+      { label: "Provider", value: supportDetail.provider ?? "Not stated" },
+      { label: "Value", value: supportDetail.value ? formatMoney(supportDetail.value) : "Not stated" },
+    ];
   }
 
   const metaItems: DetailItem[] = [
@@ -216,10 +237,10 @@ export default function RecordDetail() {
             {rawSourceItems.length > 0 && (
               <section>
                 <SectionHeading className="flex items-center gap-2 border-b border-border pb-3">
-                  <Database className="w-5 h-5 text-primary" /> Source data (Electoral Commission)
+                  <Database className="w-5 h-5 text-primary" /> Source data ({record.source.sourceType})
                 </SectionHeading>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  All fields from the original Electoral Commission record.
+                  Parsed fields from the original source row.
                 </p>
                 <div className="mt-6 bg-slate-50 rounded-xl p-6 border border-slate-100">
                   <KeyValueList items={rawSourceItems} />

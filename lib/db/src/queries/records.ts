@@ -7,6 +7,7 @@ import { appgs } from "../schema/appgs";
 import { donationDetails } from "../schema/record-details";
 import { interestDetails } from "../schema/record-details";
 import { travelDetails } from "../schema/record-details";
+import { appgOfficerDetails, appgSupportDetails } from "../schema/record-details";
 import { extractAmountFromText } from "../extract-amount";
 import { relationships } from "../schema/relationships";
 import { eq, sql, and, count, inArray, desc, gte, lte } from "drizzle-orm";
@@ -213,6 +214,15 @@ export type RecordDetail = {
     sponsor: string | null;
     travelDates: string | null;
   } | null;
+  appgOfficerDetail: {
+    role: string;
+    appointedDate: string | null;
+  } | null;
+  appgSupportDetail: {
+    supportType: string;
+    value: string | null;
+    provider: string | null;
+  } | null;
 };
 
 export async function getRecordPageData(id: number): Promise<RecordDetail | null> {
@@ -282,6 +292,37 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
     }
   }
 
+  let appgOfficerDetail: RecordDetail["appgOfficerDetail"] = null;
+  if (r.recordType === "appg_officer") {
+    const od = await db
+      .select()
+      .from(appgOfficerDetails)
+      .where(eq(appgOfficerDetails.recordId, r.id))
+      .limit(1);
+    if (od[0]) {
+      appgOfficerDetail = {
+        role: od[0].role,
+        appointedDate: od[0].appointedDate ? od[0].appointedDate.toISOString() : null,
+      };
+    }
+  }
+
+  let appgSupportDetail: RecordDetail["appgSupportDetail"] = null;
+  if (r.recordType === "appg_support") {
+    const sd = await db
+      .select()
+      .from(appgSupportDetails)
+      .where(eq(appgSupportDetails.recordId, r.id))
+      .limit(1);
+    if (sd[0]) {
+      appgSupportDetail = {
+        supportType: sd[0].supportType,
+        value: sd[0].value != null ? String(sd[0].value) : null,
+        provider: sd[0].provider,
+      };
+    }
+  }
+
   return {
     id: r.id,
     title: r.title,
@@ -304,6 +345,8 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
     donationDetail,
     interestDetail,
     travelDetail,
+    appgOfficerDetail,
+    appgSupportDetail,
   };
 }
 

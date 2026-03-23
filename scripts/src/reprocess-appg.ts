@@ -77,6 +77,14 @@ function parseAppgName(text: string): string | null {
   ) {
     return null;
   }
+  // Guard against category-like artefacts that are not APPG names.
+  if (
+    lower === "visits outside the uk" ||
+    lower === "gifts, benefits and hospitality from uk sources" ||
+    lower === "gifts, benefits and hospitality from non-uk sources"
+  ) {
+    return null;
+  }
   return appgName;
 }
 
@@ -88,6 +96,16 @@ function parseRole(text: string): string | null {
   if (lower.includes("treasurer")) return "Treasurer";
   if (lower.includes("officer")) return "Officer";
   return null;
+}
+
+function isTravelCategory(category?: string | null): boolean {
+  const c = (category ?? "").trim().toLowerCase();
+  return (
+    c === "visits outside the uk" ||
+    c.includes("visit outside the uk") ||
+    c.includes("hospitality") ||
+    c.includes("gifts, benefits")
+  );
 }
 
 function parseDate(v?: string | null): Date | null {
@@ -188,11 +206,14 @@ function parseInterest(interest: ApiInterest) {
   const memberName =
     interest.member?.nameDisplayAs?.trim() || interest.member?.nameListAs?.trim() || "";
   const category = interest.category?.name?.trim() || undefined;
+  if (isTravelCategory(category)) return null;
   const text = [interest.summary?.trim() || "", ...flattenFieldText(interest.fields)]
     .filter(Boolean)
     .join(" | ");
   const appgName = parseAppgName(text);
   if (!appgName) return null;
+  const lowerText = text.toLowerCase();
+  if (lowerText.includes("international visit to")) return null;
 
   const provider = normalizeProviderName(
     extractProviderFromStructuredFields(interest.fields) ??
@@ -206,7 +227,10 @@ function parseInterest(interest: ApiInterest) {
     category,
     purpose: text.substring(0, 500),
     role: parseRole(text),
-    hasSupport: /support|sponsored|secretariat|donation|provided by|funded by/i.test(text),
+    hasSupport:
+      /\b(secretariat|support for appg|donation to appg|funded by .*appg|provided by .*appg|sponsored by .*appg)\b/i.test(
+        text,
+      ),
     registrationDate: parseDate(interest.registrationDate),
     supportProviderText: provider && !isLikelyAppgName(provider) ? provider : null,
   };

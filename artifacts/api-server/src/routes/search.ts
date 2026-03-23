@@ -11,6 +11,8 @@ router.get("/search", async (req, res) => {
       party: params.party,
       sector: params.sector,
       chamber: params.chamber,
+      hasParliament: params.hasParliament,
+      hasAppgLinks: params.hasAppgLinks,
     });
     const data = GlobalSearchResponse.parse({ results, query: params.q });
     res.json(data);

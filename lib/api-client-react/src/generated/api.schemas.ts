@@ -26,6 +26,9 @@ export interface SearchResultItem {
   slug: string;
   entityType: string;
   subtitle?: string | null;
+  hasParliament: boolean;
+  hasAppgLinks: boolean;
+  rankScore: number;
 }
 
 export interface SearchResponse {
@@ -95,6 +98,17 @@ export type RecordDetailResponseTravelDetail = {
   travelDates?: string | null;
 } | null;
 
+export type RecordDetailResponseAppgOfficerDetail = {
+  role?: string;
+  appointedDate?: string | null;
+} | null;
+
+export type RecordDetailResponseAppgSupportDetail = {
+  supportType?: string;
+  value?: string | null;
+  provider?: string | null;
+} | null;
+
 export interface RecordDetailResponse {
   id: number;
   title: string;
@@ -110,6 +124,8 @@ export interface RecordDetailResponse {
   donationDetail?: RecordDetailResponseDonationDetail;
   interestDetail?: RecordDetailResponseInterestDetail;
   travelDetail?: RecordDetailResponseTravelDetail;
+  appgOfficerDetail?: RecordDetailResponseAppgOfficerDetail;
+  appgSupportDetail?: RecordDetailResponseAppgSupportDetail;
 }
 
 export interface SourceDetailResponse {
@@ -233,6 +249,8 @@ export type GlobalSearchParams = {
   party?: string;
   sector?: string;
   chamber?: string;
+  hasParliament?: boolean;
+  hasAppgLinks?: boolean;
 };
 
 export type GetRecordsParams = {

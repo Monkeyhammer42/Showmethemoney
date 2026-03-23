@@ -41,6 +41,8 @@ export const GlobalSearchQueryParams = zod.object({
   party: zod.coerce.string().optional(),
   sector: zod.coerce.string().optional(),
   chamber: zod.coerce.string().optional(),
+  hasParliament: zod.coerce.boolean().optional(),
+  hasAppgLinks: zod.coerce.boolean().optional(),
 });
 
 export const GlobalSearchResponse = zod.object({
@@ -51,6 +53,9 @@ export const GlobalSearchResponse = zod.object({
       slug: zod.string(),
       entityType: zod.string(),
       subtitle: zod.string().nullish(),
+      hasParliament: zod.boolean(),
+      hasAppgLinks: zod.boolean(),
+      rankScore: zod.number(),
     }),
   ),
   query: zod.string(),
@@ -156,6 +161,19 @@ export const GetRecordResponse = zod.object({
       cost: zod.string().nullish(),
       sponsor: zod.string().nullish(),
       travelDates: zod.string().nullish(),
+    })
+    .nullish(),
+  appgOfficerDetail: zod
+    .object({
+      role: zod.string().optional(),
+      appointedDate: zod.string().nullish(),
+    })
+    .nullish(),
+  appgSupportDetail: zod
+    .object({
+      supportType: zod.string().optional(),
+      value: zod.string().nullish(),
+      provider: zod.string().nullish(),
     })
     .nullish(),
 });

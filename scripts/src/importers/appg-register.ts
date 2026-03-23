@@ -112,11 +112,24 @@ function parseAppgEntriesFromInterests(interests: ApiInterest[]): AppgEntry[] {
       interest.member?.nameListAs?.trim() ||
       "";
     const category = interest.category?.name?.trim() || undefined;
+    const lowerCategory = (category ?? "").toLowerCase();
+    if (
+      lowerCategory === "visits outside the uk" ||
+      lowerCategory.includes("visit outside the uk") ||
+      lowerCategory.includes("hospitality") ||
+      lowerCategory.includes("gifts, benefits")
+    ) {
+      continue;
+    }
     const fullTextParts = [
       interest.summary?.trim() || "",
       ...flattenFieldText(interest.fields),
     ].filter(Boolean);
     const text = fullTextParts.join(" | ");
+    const lowerText = text.toLowerCase();
+    if (lowerText.includes("international visit to")) {
+      continue;
+    }
 
     const appgMatch = text.match(appgNameRegex);
     if (!appgMatch) {
@@ -135,6 +148,13 @@ function parseAppgEntriesFromInterests(interests: ApiInterest[]): AppgEntry[] {
       /^of which i am (an? )?(officer|member|chair|secretary|treasurer)/.test(lowerName) ||
       /^of which (i am|they are)/.test(lowerName) ||
       /^of whom i am/.test(lowerName)
+    ) {
+      continue;
+    }
+    if (
+      lowerName === "visits outside the uk" ||
+      lowerName === "gifts, benefits and hospitality from uk sources" ||
+      lowerName === "gifts, benefits and hospitality from non-uk sources"
     ) {
       continue;
     }
@@ -173,7 +193,9 @@ function parseAppgEntriesFromInterests(interests: ApiInterest[]): AppgEntry[] {
     }
 
     if (
-      /support|sponsored|secretariat|donation|provided by|funded by/i.test(text)
+      /\b(secretariat|support for appg|donation to appg|funded by .*appg|provided by .*appg|sponsored by .*appg)\b/i.test(
+        text,
+      )
     ) {
       existing.support.push({
         provider: text.substring(0, 200),

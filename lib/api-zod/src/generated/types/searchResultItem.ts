@@ -12,4 +12,7 @@ export interface SearchResultItem {
   slug: string;
   entityType: string;
   subtitle?: string | null;
+  hasParliament: boolean;
+  hasAppgLinks: boolean;
+  rankScore: number;
 }

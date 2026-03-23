@@ -57,6 +57,47 @@ async function main() {
       ),
     );
   console.log(`Person-linked financial records: ${recent[0]?.n ?? 0}`);
+
+  console.log("\nImport completeness checks");
+  console.log("--------------------------");
+
+  const latestRuns = await db.execute(sql`
+    select id, status, source_id, watchlist_id, records_created, records_updated, records_errored, error_message, started_at, completed_at
+    from ingestion_runs
+    order by id desc
+    limit 20
+  `);
+
+  const rows = (latestRuns.rows ?? []) as Array<Record<string, unknown>>;
+  const hasWarning = rows.some((r) => String(r.error_message ?? "").toLowerCase().includes("warning"));
+  const hasFailed = rows.some((r) => String(r.status) === "failed");
+  const latest = rows[0];
+  if (latest) {
+    console.log(
+      `Latest run #${latest.id}: status=${latest.status} created=${latest.records_created} updated=${latest.records_updated} errored=${latest.records_errored}`,
+    );
+  }
+  if (hasFailed) {
+    console.log("WARNING: One or more recent ingestion runs failed.");
+  }
+  if (hasWarning) {
+    console.log("WARNING: One or more recent ingestion runs completed with warnings.");
+  }
+
+  const linkedMembers = await db
+    .select({ n: count() })
+    .from(people)
+    .where(isNotNull(people.parliamentMemberId));
+  const totalPeople = await db.select({ n: count() }).from(people);
+  const linkedPct =
+    totalPeople[0]?.n
+      ? Math.round((Number(linkedMembers[0]?.n ?? 0) / Number(totalPeople[0]?.n ?? 1)) * 1000) / 10
+      : 0;
+  console.log(`People linked to parliament_member_id: ${linkedPct}%`);
+
+  if (linkedPct < 60) {
+    console.log("WARNING: Parliament linkage coverage is low (<60%).");
+  }
 }
 
 main()

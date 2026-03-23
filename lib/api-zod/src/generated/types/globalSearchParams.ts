@@ -8,4 +8,9 @@
 
 export type GlobalSearchParams = {
   q: string;
+  party?: string;
+  sector?: string;
+  chamber?: string;
+  hasParliament?: boolean;
+  hasAppgLinks?: boolean;
 };

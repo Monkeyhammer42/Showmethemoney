@@ -13,6 +13,7 @@ const DEFAULT_COUNCIL_NAME = process.env.LOCAL_DEFAULT_COUNCIL_NAME || "York";
 type MemberRow = {
   councillorName: string;
   councilName?: string;
+  councilGssCode?: string;
   wardName?: string;
   party?: string;
   role?: string;
@@ -115,6 +116,14 @@ function normaliseRows(rows: string[][]): MemberRow[] {
     out.push({
       councillorName,
       councilName: pickField(record, ["council", "council_name", "authority", "local_authority"]),
+      councilGssCode: pickField(record, [
+        "council_gss_code",
+        "gss_code",
+        "gss",
+        "authority_code",
+        "local_authority_code",
+        "ons_code",
+      ]),
       wardName,
       party: pickField(record, ["party", "political_party", "political_group"]),
       role: pickField(record, ["role", "position", "title"]),
@@ -175,11 +184,18 @@ function councilNameToSlugCandidates(name: string): string[] {
   return [...slugs];
 }
 
-async function findCouncilIdByName(
-  name: string | undefined,
+async function findCouncilId(
+  member: MemberRow,
   slugToId: Map<string, number>,
   councilKeyToId: Map<string, number>,
+  gssToId: Map<string, number>,
 ): Promise<number | null> {
+  const rawGss = (member.councilGssCode ?? "").trim().toUpperCase();
+  if (rawGss && gssToId.has(rawGss)) {
+    return gssToId.get(rawGss) ?? null;
+  }
+
+  const name = member.councilName?.trim();
   if (!name) return null;
   for (const slug of councilNameToSlugCandidates(name)) {
     const id = slugToId.get(slug);
@@ -270,13 +286,17 @@ async function main() {
     }
 
     const councilRows = await db
-      .select({ id: councils.id, slug: councils.slug, name: councils.name })
+      .select({ id: councils.id, slug: councils.slug, name: councils.name, gssCode: councils.gssCode })
       .from(councils);
     const slugToId = new Map<string, number>();
     const councilKeyToId = new Map<string, number>();
+    const gssToId = new Map<string, number>();
     for (const c of councilRows) {
       slugToId.set(c.slug, c.id);
       councilKeyToId.set(councilNameToKey(c.name), c.id);
+      // Some council data uses ONS/GSS style identifiers.
+      const maybeGss = c.gssCode;
+      if (maybeGss) gssToId.set(maybeGss.trim().toUpperCase(), c.id);
     }
     console.log(`Loaded ${slugToId.size} councils for name matching`);
 
@@ -284,17 +304,29 @@ async function main() {
     let createdMemberships = 0;
     let skipped = 0;
     let errored = 0;
+    let skippedUnmatchedCouncil = 0;
+    let skippedDuplicateMembership = 0;
+    let usedDefaultCouncilFallback = 0;
+    const allowDefaultCouncilFallback = (process.env.LOCAL_ALLOW_DEFAULT_COUNCIL ?? "0") === "1";
 
     for (const member of members) {
       try {
-        const councilName = member.councilName?.trim() || DEFAULT_COUNCIL_NAME;
-        const councilId = await findCouncilIdByName(
-          councilName,
+        const effectiveMember: MemberRow = {
+          ...member,
+          councilName: member.councilName?.trim() || (allowDefaultCouncilFallback ? DEFAULT_COUNCIL_NAME : undefined),
+        };
+        if (!member.councilName?.trim() && allowDefaultCouncilFallback) {
+          usedDefaultCouncilFallback++;
+        }
+        const councilId = await findCouncilId(
+          effectiveMember,
           slugToId,
           councilKeyToId,
+          gssToId,
         );
         if (!councilId) {
           skipped++;
+          skippedUnmatchedCouncil++;
           continue;
         }
 
@@ -381,6 +413,8 @@ async function main() {
             sourceId: source.id,
           });
           createdMemberships++;
+        } else {
+          skippedDuplicateMembership++;
         }
       } catch (err) {
         errored++;
@@ -400,6 +434,9 @@ async function main() {
 
     console.log(
       `\nDone! Created people: ${createdPeople}, Created memberships: ${createdMemberships}, Skipped: ${skipped}, Errored: ${errored}`,
+    );
+    console.log(
+      `Local members diagnostics: unmatchedCouncil=${skippedUnmatchedCouncil}, duplicateMembership=${skippedDuplicateMembership}, defaultCouncilFallbackUsed=${usedDefaultCouncilFallback}`,
     );
     if (!process.env.LOCAL_MEMBERS_CSV_URL) {
       console.log(

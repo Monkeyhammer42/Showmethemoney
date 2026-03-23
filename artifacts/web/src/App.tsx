@@ -25,6 +25,7 @@ import AdminWatchlist from "./pages/admin/AdminWatchlist";
 import AdminIngestion from "./pages/admin/AdminIngestion";
 import AdminReviewQueue from "./pages/admin/AdminReviewQueue";
 import AdminVerification from "./pages/admin/AdminVerification";
+import AdminQualityDashboard from "./pages/admin/AdminQualityDashboard";
 import NotFound from "@/pages/not-found";
 import LocalHome from "@/pages/local/LocalHome";
 import LocalCouncils from "@/pages/local/LocalCouncils";
@@ -72,6 +73,7 @@ function Router() {
         <Route path="/corrections" component={Corrections} />
         <Route path="/journalist" component={JournalistMode} />
         <Route path="/admin" component={AdminRedirect} />
+        <Route path="/admin/quality" component={AdminQualityDashboard} />
         <Route path="/admin/watchlist" component={AdminWatchlist} />
         <Route path="/admin/ingestion" component={AdminIngestion} />
         <Route path="/admin/review" component={AdminReviewQueue} />

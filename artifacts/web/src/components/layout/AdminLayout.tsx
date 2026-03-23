@@ -2,9 +2,10 @@ import React, { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { cn } from "@/lib/utils";
-import { ListTodo, History, ClipboardList, ArrowLeft, ShieldCheck } from "lucide-react";
+import { ListTodo, History, ClipboardList, ArrowLeft, ShieldCheck, Activity } from "lucide-react";
 
 const nav = [
+  { href: "/admin/quality", label: "Quality dashboard", icon: Activity },
   { href: "/admin/watchlist", label: "Watchlist", icon: ListTodo },
   { href: "/admin/ingestion", label: "Ingestion history", icon: History },
   { href: "/admin/review", label: "Review queue", icon: ClipboardList },
