@@ -3,8 +3,24 @@ import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { Link } from "wouter";
-import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, FileText, FileCheck, Network, ExternalLink } from "lucide-react";
+import {
+  Loader2,
+  AlertCircle,
+  CalendarClock,
+  SlidersHorizontal,
+  MapPin,
+  FileText,
+  FileCheck,
+  Network,
+  ExternalLink,
+  Building2,
+} from "lucide-react";
 import { formatMoney, extractAmountFromText, formatDate } from "@/lib/format";
+import {
+  splitFinancialTotals,
+  countRecordsByFlow,
+  formatSplitCount,
+} from "@/lib/profile-financials";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { InfluenceTree } from "@/components/InfluenceTree";
@@ -19,6 +35,35 @@ type OrganisationProfileResponse = {
   name: string;
   slug: string;
   orgType: string | null;
+  sector: string | null;
+  companiesHouseId: string | null;
+  /** Present when API runs current @workspace/db (includes CH snapshot). */
+  companyProfile?: {
+    companyNumber: string;
+    chUrl: string;
+    cacheHit: boolean;
+    fetchedAt: string | null;
+    summary: {
+      companyName: string | null;
+      companyStatus: string | null;
+      companyType: string | null;
+      dateOfCreation: string | null;
+      jurisdiction: string | null;
+      sicCodes: string[];
+      registeredOfficeAddress: string | null;
+    };
+    officers: Array<{
+      name: string;
+      officerRole: string;
+      appointedOn: string | null;
+      resignedOn: string | null;
+    }>;
+    pscs: Array<{
+      name: string;
+      notifiedOn: string | null;
+      ceasedOn: string | null;
+    }>;
+  } | null;
   summaryStats: {
     totalRecords: number;
     totalDonations: number;
@@ -36,8 +81,8 @@ type OrganisationProfileResponse = {
       totalAmount: string;
       hasInterest?: boolean;
       relationLabel?: string;
-        volatilityLabel?: string;
-        evidenceBand?: "High" | "Medium" | "Low";
+      volatilityLabel?: string;
+      evidenceBand?: "High" | "Medium" | "Low";
     }>;
   };
   records: Array<{
@@ -51,6 +96,7 @@ type OrganisationProfileResponse = {
     directness: string;
     sourceId: number;
     sourceName: string;
+    personId?: number | null;
   }>;
 };
 
@@ -312,30 +358,44 @@ export default function OrganisationProfile() {
     );
   }
 
-  const subtitle = organisation.orgType ? `Type: ${organisation.orgType}` : null;
+  const subtitle =
+    [organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]
+      .filter(Boolean)
+      .join(" · ") || null;
 
-  // Split totals from records (donations + interests + travel with amounts, including extracted from description)
-  const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = organisation.records.reduce(
-    (acc, r) => {
-      const amt = r.amount ?? (r.interestDescription ? extractAmountFromText(r.interestDescription) : null);
-      if (!amt) return acc;
-      const n = parseFloat(String(amt).replace(/[^0-9.-]+/g, ""));
-      if (!Number.isFinite(n)) return acc;
-      if (r.recordType === "donation") acc.totalDonationAmount += n;
-      else if (r.recordType === "interest") acc.totalInterestAmount += n;
-      else if (r.recordType === "travel") acc.totalTravelAmount += n;
-      acc.totalFinancialAmount += n;
-      return acc;
-    },
-    { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
-  );
+  const chCompanyNo = organisation.companiesHouseId?.trim().replace(/\s+/g, "") ?? "";
+  const chRegisterUrlFallback = chCompanyNo
+    ? `https://find-and-update.company-information.service.gov.uk/company/${encodeURIComponent(chCompanyNo)}`
+    : "";
+
+  const profileTags = [
+    ...(centrality?.highlyConnected ? ["Highly connected"] : []),
+    ...(chCompanyNo ? ["Company"] : []),
+  ];
+
+  const flow = splitFinancialTotals(organisation.records, "organisation");
+  const totalFinancialAmount = flow.total.primary + flow.total.secondary;
+  const donationCount = countRecordsByFlow(organisation.records, "donation", "organisation");
+  const interestCount = countRecordsByFlow(organisation.records, "interest", "organisation");
+  const travelCount = countRecordsByFlow(organisation.records, "travel", "organisation");
 
   const stats = [
     { label: "Total Records", value: organisation.summaryStats.totalRecords },
-    { label: "Donations", value: organisation.summaryStats.totalDonations },
-    { label: "Interests", value: organisation.summaryStats.totalInterests },
-    { label: "Travel", value: organisation.summaryStats.totalTravel },
-    ...(totalFinancialAmount > 0 ? [{ label: "Total financial (known)", value: formatMoney(totalFinancialAmount.toFixed(2)) }] : []),
+    {
+      label: "Donations (given · other)",
+      value: formatSplitCount(donationCount.primary, donationCount.secondary),
+    },
+    {
+      label: "Interests (given · other)",
+      value: formatSplitCount(interestCount.primary, interestCount.secondary),
+    },
+    {
+      label: "Travel (given · other)",
+      value: formatSplitCount(travelCount.primary, travelCount.secondary),
+    },
+    ...(totalFinancialAmount > 0
+      ? [{ label: "Total financial (known)", value: formatMoney(totalFinancialAmount.toFixed(2)) }]
+      : []),
   ];
 
   return (
@@ -344,7 +404,7 @@ export default function OrganisationProfile() {
         title={organisation.name}
         subtitle={subtitle}
         stats={stats}
-        tags={centrality?.highlyConnected ? ["Highly connected"] : undefined}
+        tags={profileTags.length > 0 ? profileTags : undefined}
       />
       <Container className="pb-24">
         <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur">
@@ -353,6 +413,14 @@ export default function OrganisationProfile() {
             <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
+            {chCompanyNo && (
+              <a
+                href="#companies-house"
+                className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40"
+              >
+                Companies House
+              </a>
+            )}
             {parliamentOrg && parliamentOrg.configuredCount > 0 && (
               <a href="#parliament" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Parliament.uk</a>
             )}
@@ -375,6 +443,156 @@ export default function OrganisationProfile() {
         <div className="mb-10">
           <AnnotationsSection entityType="organisation" entityId={organisation.id} />
         </div>
+
+        {chCompanyNo && (
+          <section id="companies-house" className="scroll-mt-28 mb-10">
+            {!organisation.companyProfile ? (
+              <Card className="p-5 sm:p-6 border-primary/20">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                      <Building2 className="h-5 w-5" aria-hidden />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-semibold text-foreground">Companies House</h2>
+                      <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+                        This organisation has a UK company number. Open the official register for full filings. If officers and PSCs don’t appear here, restart the API
+                        after updating <code className="text-xs bg-muted px-1 rounded">@workspace/db</code> so the profile includes the Companies House snapshot.
+                      </p>
+                      <div className="mt-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-sm font-mono text-foreground">
+                        Company no. {chCompanyNo}
+                      </div>
+                    </div>
+                  </div>
+                  <a
+                    href={chRegisterUrlFallback}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline shrink-0"
+                  >
+                    Open on Companies House <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </Card>
+            ) : (
+            <Card className="p-5 sm:p-6 border-primary/20">
+              <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                    <Building2 className="h-5 w-5" aria-hidden />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-semibold text-foreground">Companies House</h2>
+                    <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+                      UK company register snapshot linked to this organisation. Officers and PSCs are from our ingest; open the official register for the latest filing.
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href={organisation.companyProfile.chUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline shrink-0"
+                >
+                  Open on Companies House <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-sm font-mono text-foreground mb-4">
+                Company no. {organisation.companyProfile.companyNumber}
+                {organisation.companyProfile.cacheHit && organisation.companyProfile.fetchedAt && (
+                  <span className="ml-2 text-xs font-sans text-muted-foreground">
+                    Profile cached {formatDate(organisation.companyProfile.fetchedAt)}
+                  </span>
+                )}
+                {!organisation.companyProfile.cacheHit && (
+                  <span className="ml-2 text-xs font-sans text-muted-foreground">No profile JSON in cache yet — officers/PSCs may still appear below.</span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 text-sm">
+                {organisation.companyProfile.summary.companyName && (
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Registered name</div>
+                    <div className="text-foreground mt-0.5">{organisation.companyProfile.summary.companyName}</div>
+                  </div>
+                )}
+                {organisation.companyProfile.summary.companyStatus && (
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</div>
+                    <div className="text-foreground mt-0.5">{organisation.companyProfile.summary.companyStatus}</div>
+                  </div>
+                )}
+                {organisation.companyProfile.summary.companyType && (
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Type</div>
+                    <div className="text-foreground mt-0.5">{organisation.companyProfile.summary.companyType}</div>
+                  </div>
+                )}
+                {organisation.companyProfile.summary.dateOfCreation && (
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Incorporated</div>
+                    <div className="text-foreground mt-0.5">{organisation.companyProfile.summary.dateOfCreation}</div>
+                  </div>
+                )}
+                {organisation.companyProfile.summary.jurisdiction && (
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Jurisdiction</div>
+                    <div className="text-foreground mt-0.5">{organisation.companyProfile.summary.jurisdiction}</div>
+                  </div>
+                )}
+                {organisation.companyProfile.summary.registeredOfficeAddress && (
+                  <div className="md:col-span-2">
+                    <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Registered office</div>
+                    <div className="text-foreground mt-0.5">{organisation.companyProfile.summary.registeredOfficeAddress}</div>
+                  </div>
+                )}
+                {organisation.companyProfile.summary.sicCodes.length > 0 && (
+                  <div className="md:col-span-2">
+                    <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">SIC</div>
+                    <div className="text-foreground mt-0.5">{organisation.companyProfile.summary.sicCodes.join(" · ")}</div>
+                  </div>
+                )}
+              </div>
+
+              {organisation.companyProfile.officers.length > 0 && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-semibold text-foreground mb-2">Officers (sample)</h3>
+                  <ul className="divide-y divide-border/60 rounded-lg border border-border/60 overflow-hidden">
+                    {organisation.companyProfile.officers.map((o, i) => (
+                      <li key={`${o.name}-${i}`} className="px-3 py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-background/50">
+                        <span className="font-medium text-foreground">{o.name}</span>
+                        <span className="text-muted-foreground">
+                          {o.officerRole}
+                          {o.appointedOn && ` · from ${o.appointedOn}`}
+                          {o.resignedOn && ` · resigned ${o.resignedOn}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {organisation.companyProfile.pscs.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground mb-2">Persons with significant control (sample)</h3>
+                  <ul className="divide-y divide-border/60 rounded-lg border border-border/60 overflow-hidden">
+                    {organisation.companyProfile.pscs.map((p, i) => (
+                      <li key={`${p.name}-${i}`} className="px-3 py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-background/50">
+                        <span className="font-medium text-foreground">{p.name}</span>
+                        <span className="text-muted-foreground">
+                          {p.notifiedOn && `Notified ${p.notifiedOn}`}
+                          {p.ceasedOn && ` · ceased ${p.ceasedOn}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </Card>
+            )}
+          </section>
+        )}
 
         <section id="connections" className="scroll-mt-28">
         {organisation.donationInsights && organisation.donationInsights.topRecipients.length > 0 && (
@@ -408,27 +626,63 @@ export default function OrganisationProfile() {
         {organisation.donationInsights && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total donated (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalDonationAmount.toFixed(2))}</div>
-              <div className="mt-2 text-xs text-muted-foreground">From ingested donation records.</div>
+              <div className="text-sm text-muted-foreground">Donations (known amounts)</div>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Given (linked recipient)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.donation.primary.toFixed(2))}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Other (no linked person)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.donation.secondary.toFixed(2))}</span>
+                </div>
+              </div>
+              <div className="mt-2 text-xs text-muted-foreground">Electoral Commission and other ingested donation records.</div>
             </Card>
 
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total interests (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalInterestAmount.toFixed(2))}</div>
-              <div className="mt-2 text-xs text-muted-foreground">From registered interests with amounts (including extracted).</div>
+              <div className="text-sm text-muted-foreground">Interests (known amounts)</div>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Given (linked recipient)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.interest.primary.toFixed(2))}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Other (no linked person)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.interest.secondary.toFixed(2))}</span>
+                </div>
+              </div>
+              <div className="mt-2 text-xs text-muted-foreground">Register of interests with amounts (including extracted from text).</div>
             </Card>
 
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total travel (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalTravelAmount.toFixed(2))}</div>
-              <div className="mt-2 text-xs text-muted-foreground">From sponsored travel and hospitality.</div>
+              <div className="text-sm text-muted-foreground">Travel (known amounts)</div>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Given (linked recipient)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.travel.primary.toFixed(2))}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Other (no linked person)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.travel.secondary.toFixed(2))}</span>
+                </div>
+              </div>
+              <div className="mt-2 text-xs text-muted-foreground">Sponsored travel and hospitality.</div>
             </Card>
 
             {totalFinancialAmount > 0 && (
               <Card className="p-5">
                 <div className="text-sm text-muted-foreground">Total financial (known)</div>
-                <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalFinancialAmount.toFixed(2))}</div>
+                <div className="mt-2 space-y-1.5">
+                  <div className="flex justify-between gap-2 text-sm">
+                    <span className="text-muted-foreground">Given (linked recipient)</span>
+                    <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.total.primary.toFixed(2))}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 text-sm">
+                    <span className="text-muted-foreground">Other (no linked person)</span>
+                    <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.total.secondary.toFixed(2))}</span>
+                  </div>
+                </div>
                 <div className="mt-2 text-xs text-muted-foreground">Donations + interests + travel combined.</div>
               </Card>
             )}

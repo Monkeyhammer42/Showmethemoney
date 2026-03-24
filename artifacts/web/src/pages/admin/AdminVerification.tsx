@@ -33,6 +33,7 @@ type VerificationReport = {
     title: string;
     amount: string | null;
     sourceId: number;
+    ecRef: string | null;
     count: number;
     recordIds: number[];
   }>;
@@ -366,7 +367,7 @@ export default function AdminVerification() {
             <Card className="p-4 mb-6">
               <h3 className="font-semibold text-foreground flex items-center gap-2 mb-3">
                 <FileStack className="w-5 h-5" />
-                Duplicate records (same type, title, amount, source)
+                Duplicate records (same type, title, amount, source, and EC ref when set)
               </h3>
               <div className="space-y-3">
                 {data.duplicateRecords.map((g, idx) => (
@@ -377,6 +378,12 @@ export default function AdminVerification() {
                     <Badge variant="neutral">{formatRecordTypeLabel(g.recordType)}</Badge>
                     <span className="text-sm font-medium truncate max-w-[300px]">{g.title}</span>
                     {g.amount && <span className="text-xs text-muted-foreground">{formatMoney(g.amount)}</span>}
+                    {g.ecRef != null && g.ecRef !== "" && (
+                      <span className="text-xs font-mono text-muted-foreground" title="EC ref">
+                        EC {g.ecRef}
+                      </span>
+                    )}
+                    {g.ecRef == null && <span className="text-xs text-amber-700 dark:text-amber-400">no EC ref (legacy)</span>}
                     <span className="text-xs text-muted-foreground">×{g.count}</span>
                     <span className="text-slate-300">|</span>
                     {recordGroupPick?.keepId === g.recordIds[0] ? (

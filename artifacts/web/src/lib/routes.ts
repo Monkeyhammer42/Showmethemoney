@@ -6,6 +6,11 @@ export function getOrganisationRoute(slug: string): string {
   return `/organisation/${slug}`;
 }
 
+/** Deep link by UK Companies House company number; redirects to organisation profile when linked. */
+export function getCompanyLookupRoute(companyNumber: string): string {
+  return `/company/${encodeURIComponent(companyNumber.trim())}`;
+}
+
 export function getAppgRoute(slug: string): string {
   return `/appg/${slug}`;
 }
@@ -32,6 +37,10 @@ export function getEntityRouteFromParts(entityType?: string | null, slug?: strin
 
 export function getRecordRoute(id: number | string): string {
   return `/records/${id}`;
+}
+
+export function getAdminRecordEditRoute(id: number | string): string {
+  return `/admin/record/${id}`;
 }
 
 export function getSourceRoute(id: number | string): string {

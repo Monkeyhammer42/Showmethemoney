@@ -10,6 +10,7 @@ import RecordsIndex from "@/pages/RecordsIndex";
 import RecordDetail from "@/pages/RecordDetail";
 import PersonProfile from "@/pages/PersonProfile";
 import OrganisationProfile from "@/pages/OrganisationProfile";
+import CompanyRedirect from "@/pages/CompanyRedirect";
 import AppgProfile from "@/pages/AppgProfile";
 import GraphExplorer from "@/pages/GraphExplorer";
 import CompareEntities from "@/pages/CompareEntities";
@@ -26,6 +27,8 @@ import AdminIngestion from "./pages/admin/AdminIngestion";
 import AdminReviewQueue from "./pages/admin/AdminReviewQueue";
 import AdminVerification from "./pages/admin/AdminVerification";
 import AdminQualityDashboard from "./pages/admin/AdminQualityDashboard";
+import AdminRecordEdit from "./pages/admin/AdminRecordEdit";
+import AdminRecordCreate from "./pages/admin/AdminRecordCreate";
 import NotFound from "@/pages/not-found";
 import LocalHome from "@/pages/local/LocalHome";
 import LocalCouncils from "@/pages/local/LocalCouncils";
@@ -55,6 +58,7 @@ function Router() {
         <Route path="/records/:id" component={RecordDetail} />
         <Route path="/person/:slug" component={PersonProfile} />
         <Route path="/organisation/:slug" component={OrganisationProfile} />
+        <Route path="/company/:companyNumber" component={CompanyRedirect} />
         <Route path="/appg/:slug" component={AppgProfile} />
         <Route path="/graph-explorer" component={GraphExplorer} />
         <Route path="/compare" component={CompareEntities} />
@@ -78,6 +82,8 @@ function Router() {
         <Route path="/admin/ingestion" component={AdminIngestion} />
         <Route path="/admin/review" component={AdminReviewQueue} />
         <Route path="/admin/verification" component={AdminVerification} />
+        <Route path="/admin/record/new" component={AdminRecordCreate} />
+        <Route path="/admin/record/:id" component={AdminRecordEdit} />
         <Route component={NotFound} />
       </Switch>
     </AppShell>

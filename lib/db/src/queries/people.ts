@@ -128,9 +128,13 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
       sourceName: sources.name,
       interestDescription: interestDetails.description,
       travelCost: travelDetails.cost,
+      organisationId: records.organisationId,
+      organisationName: organisations.name,
+      organisationSlug: organisations.slug,
     })
     .from(records)
     .innerJoin(sources, eq(records.sourceId, sources.id))
+    .leftJoin(organisations, eq(records.organisationId, organisations.id))
     .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
     .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
     .where(personWhere)
@@ -156,6 +160,13 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
       organisationName?: string | null;
       organisationSlug?: string | null;
     };
+    const raw = r as Record<string, unknown>;
+    const orgIdRaw = raw.organisationId ?? raw.organisation_id;
+    let organisationId: number | null = null;
+    if (orgIdRaw != null && orgIdRaw !== "") {
+      const n = typeof orgIdRaw === "number" ? orgIdRaw : Number(orgIdRaw);
+      if (Number.isFinite(n)) organisationId = n;
+    }
     const fromDesc = row.recordType === "interest" && row.interestDescription
       ? extractAmountFromText(row.interestDescription)
       : null;
@@ -176,7 +187,7 @@ export async function getPersonProfilePageData(slug: string): Promise<PersonProf
       // Include description for client-side amount extraction fallback (when server extraction misses)
       interestDescription:
         row.recordType === "interest" ? (row.interestDescription ?? row.summary ?? undefined) : undefined,
-      organisationId: row.organisationId ?? null,
+      organisationId,
       organisationName: row.organisationName ?? null,
       organisationSlug: row.organisationSlug ?? null,
       interestType: row.recordType === "interest" ? row.interestType ?? null : null,

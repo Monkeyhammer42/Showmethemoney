@@ -123,6 +123,7 @@ export const GetRecordResponse = zod.object({
   reviewStatus: zod.string(),
   directness: zod.string(),
   confidenceBand: zod.string(),
+  ecRef: zod.string().nullish(),
   source: zod.object({
     id: zod.number(),
     name: zod.string(),

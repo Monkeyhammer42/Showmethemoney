@@ -10,6 +10,7 @@
     "./queries/verification": "./src/queries/verification.ts",
     "./ingestion/pipeline": "./src/ingestion/pipeline.ts",
     "./ingestion/electoralCommissionIngest": "./src/ingestion/electoralCommissionIngest.ts",
+    "./ingestion/ecRef": "./src/ingestion/ecRef.ts",
     "./ingestion/executor": "./src/ingestion/executor.ts",
     "./extract-amount": "./src/extract-amount.ts"
   },

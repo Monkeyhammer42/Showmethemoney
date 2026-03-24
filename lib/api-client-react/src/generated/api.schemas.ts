@@ -116,9 +116,11 @@ export interface RecordDetailResponse {
   recordType: string;
   date?: string | null;
   amount?: string | null;
+  disclosureNote?: string | null;
   reviewStatus: string;
   directness: string;
   confidenceBand: string;
+  ecRef?: string | null;
   source: SourceInfo;
   linkedEntities: LinkedEntity[];
   donationDetail?: RecordDetailResponseDonationDetail;
@@ -155,6 +157,8 @@ export interface PersonRecord {
   organisationId?: number | null;
   organisationName?: string | null;
   organisationSlug?: string | null;
+  /** Present when this record is linked to a person (e.g. organisation profile records) */
+  personId?: number | null;
 }
 
 export type PersonProfileResponseSummaryStats = {

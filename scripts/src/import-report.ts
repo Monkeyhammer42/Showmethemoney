@@ -98,6 +98,13 @@ async function main() {
   if (linkedPct < 60) {
     console.log("WARNING: Parliament linkage coverage is low (<60%).");
   }
+
+  console.log("\nUncategorised / failed row exports");
+  console.log("------------------------------------");
+  console.log(
+    "Run `pnpm --filter @workspace/scripts import:assessment` to write JSONL under scripts/.cache/import-uncategorised/",
+  );
+  console.log("(RMFI raw rows without records, EC failures, APPG keyword hints; local importers also write samples.)");
 }
 
 main()

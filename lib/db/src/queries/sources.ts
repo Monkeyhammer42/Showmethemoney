@@ -5,7 +5,7 @@ import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
 import { interestDetails, travelDetails } from "../schema/record-details";
-import { eq, and, inArray, sql, count } from "drizzle-orm";
+import { eq, and, inArray, sql, count, asc } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 import { extractAmountFromText } from "../extract-amount";
 
@@ -154,4 +154,12 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
     linkedRecordsTotal,
     linkedEntities: Array.from(entitySet.values()),
   };
+}
+
+/** For admin dropdowns when creating or linking records. */
+export async function listSourcesBrief(): Promise<Array<{ id: number; name: string; sourceType: string }>> {
+  return db
+    .select({ id: sources.id, name: sources.name, sourceType: sources.sourceType })
+    .from(sources)
+    .orderBy(asc(sources.name));
 }

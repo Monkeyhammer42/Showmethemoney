@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { Router, type IRouter } from "express";
 import {
   getWatchlistEntries,
@@ -134,6 +135,58 @@ router.get("/admin/ingest/runs/:id", async (req, res) => {
       return;
     }
     res.json(detail);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.post("/admin/ingest/local-members", async (req, res) => {
+  try {
+    const body = (req.body ?? {}) as {
+      csvUrl?: string;
+      enableFallback?: boolean;
+      fallbackCouncilName?: string;
+      cleanupBeforeImport?: boolean;
+    };
+
+    const csvUrl = body.csvUrl?.trim() || "";
+    const enableFallback = body.enableFallback === true;
+    const fallbackCouncilName = body.fallbackCouncilName?.trim() || "";
+    const cleanupBeforeImport = body.cleanupBeforeImport === true;
+
+    const env = { ...process.env };
+    if (csvUrl) env.LOCAL_MEMBERS_CSV_URL = csvUrl;
+    env.LOCAL_ALLOW_DEFAULT_COUNCIL = enableFallback ? "1" : "0";
+    if (enableFallback && fallbackCouncilName) {
+      env.LOCAL_DEFAULT_COUNCIL_NAME = fallbackCouncilName;
+    } else {
+      delete env.LOCAL_DEFAULT_COUNCIL_NAME;
+    }
+    env.LOCAL_MEMBERS_CLEANUP = cleanupBeforeImport ? "1" : "0";
+
+    const child = spawn("pnpm", ["--filter", "@workspace/scripts", "run", "import:local-members"], {
+      stdio: "inherit",
+      env,
+      shell: process.platform === "win32",
+    });
+
+    child.on("error", (err) => {
+      console.error("[admin-ingest] local-members launch failed:", err);
+    });
+
+    res.status(202).json({
+      status: "started",
+      pid: child.pid ?? null,
+      message:
+        "Local members import launched. Refresh ingestion history in ~10-30 seconds. Fallback is applied only when explicitly enabled.",
+      options: {
+        csvUrl: csvUrl || null,
+        enableFallback,
+        fallbackCouncilName: enableFallback ? fallbackCouncilName || null : null,
+        cleanupBeforeImport,
+      },
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });

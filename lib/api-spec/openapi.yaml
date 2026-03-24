@@ -698,6 +698,10 @@ components:
         organisationSlug:
           type: string
           nullable: true
+        personId:
+          type: integer
+          nullable: true
+          description: Present when this record is linked to a person (e.g. organisation profile records)
       required:
         - id
         - title

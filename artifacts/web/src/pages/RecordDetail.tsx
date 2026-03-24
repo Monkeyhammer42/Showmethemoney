@@ -16,6 +16,7 @@ import { getEntityRouteFromParts } from "@/lib/routes";
 import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText, Database } from "lucide-react";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { useQuery } from "@tanstack/react-query";
+import { parsedRawDataToDetailItems } from "@/lib/formatRawSource";
 
 type DetailItem = { label: string; value: React.ReactNode; fullWidth?: boolean };
 
@@ -99,10 +100,7 @@ export default function RecordDetail() {
       const isEC = "ECRef" in parsed || "RegulatedEntityName" in parsed;
       const isRmfiOrAppg = "member" in parsed || "category" in parsed || "fields" in parsed;
       if (!isEC && !isRmfiOrAppg) return [];
-      const fmt = (k: string) => k.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase()).trim();
-      return Object.entries(parsed)
-        .filter(([, v]) => v != null && String(v).trim() !== "")
-        .map(([k, v]) => ({ label: fmt(k), value: String(v) }));
+      return parsedRawDataToDetailItems(parsed);
     } catch {
       return [];
     }
@@ -189,6 +187,9 @@ export default function RecordDetail() {
     { label: "Date Recorded", value: formatDate(record.date) },
     { label: "Directness", value: formatDirectnessLabel(record.directness) },
     { label: "Confidence Band", value: formatConfidenceBandLabel(record.confidenceBand) },
+    ...(record.ecRef
+      ? [{ label: "Register reference (EC)", value: <span className="font-mono text-sm">{record.ecRef}</span> }]
+      : []),
     { label: "System ID", value: `#${record.id}` },
   ];
 

@@ -1,17 +1,10 @@
 import { db } from "../index";
+import { deleteRecordById } from "./records";
 import { records } from "../schema/records";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
-import {
-  donationDetails,
-  interestDetails,
-  travelDetails,
-  appgOfficerDetails,
-  appgSupportDetails,
-} from "../schema/record-details";
 import { personLinkSuggestions } from "../schema/person-links";
-import { relationships } from "../schema/relationships";
 import { chPersonMatches } from "../schema/companies-house";
 import { eq, and, sql, inArray, isNotNull, isNull } from "drizzle-orm";
 
@@ -23,6 +16,8 @@ export type VerificationReport = {
     title: string;
     amount: string | null;
     sourceId: number;
+    /** Electoral Commission / register reference — rows with different refs are not duplicates. */
+    ecRef: string | null;
     count: number;
     recordIds: number[];
   }>;
@@ -170,7 +165,7 @@ async function findDuplicateOrganisations(limit: number) {
   return groups.slice(0, limit);
 }
 
-/** Records with same type, title, amount, source (exact duplicates). */
+/** Records with same type, title, amount, source, and ec_ref (exact duplicates). Different EC refs ⇒ not duplicates. */
 async function findDuplicateRecords(limit: number) {
   const dupKeys = await db
     .select({
@@ -178,36 +173,32 @@ async function findDuplicateRecords(limit: number) {
       title: records.title,
       amount: records.amount,
       sourceId: records.sourceId,
+      ecRef: records.ecRef,
       count: sql<number>`count(*)::int`.as("count"),
     })
     .from(records)
-    .groupBy(records.recordType, records.title, records.amount, records.sourceId)
+    .groupBy(records.recordType, records.title, records.amount, records.sourceId, records.ecRef)
     .having(sql`count(*) > 1`)
     .orderBy(sql`count(*) desc`)
     .limit(limit);
 
   const result: VerificationReport["duplicateRecords"] = [];
   for (const k of dupKeys) {
+    const base = and(
+      eq(records.recordType, k.recordType as any),
+      eq(records.title, k.title),
+      eq(records.sourceId, k.sourceId),
+      k.ecRef == null ? isNull(records.ecRef) : eq(records.ecRef, k.ecRef),
+    );
     const whereClause =
-      k.amount == null
-        ? and(
-            eq(records.recordType, k.recordType as any),
-            eq(records.title, k.title),
-            isNull(records.amount),
-            eq(records.sourceId, k.sourceId),
-          )
-        : and(
-            eq(records.recordType, k.recordType as any),
-            eq(records.title, k.title),
-            eq(records.amount, k.amount),
-            eq(records.sourceId, k.sourceId),
-          );
+      k.amount == null ? and(base, isNull(records.amount)) : and(base, eq(records.amount, k.amount));
     const rows = await db.select({ id: records.id }).from(records).where(whereClause);
     result.push({
       recordType: String(k.recordType),
       title: k.title,
       amount: k.amount ? String(k.amount) : null,
       sourceId: Number(k.sourceId),
+      ecRef: k.ecRef != null ? String(k.ecRef) : null,
       count: rows.length,
       recordIds: rows.map((r) => r.id),
     });
@@ -315,38 +306,16 @@ export async function deleteDuplicateRecords(keepId: number, deleteIds: number[]
   const toDelete = deleteIds.filter((id) => id !== keepId);
   if (toDelete.length === 0) return { ok: true, deleted: 0 };
 
-  try {
-    await db.transaction(async (tx) => {
-      for (const recordId of toDelete) {
-        await tx.delete(donationDetails).where(eq(donationDetails.recordId, recordId));
-        await tx.delete(interestDetails).where(eq(interestDetails.recordId, recordId));
-        await tx.delete(travelDetails).where(eq(travelDetails.recordId, recordId));
-        await tx.delete(appgOfficerDetails).where(eq(appgOfficerDetails.recordId, recordId));
-        await tx.delete(appgSupportDetails).where(eq(appgSupportDetails.recordId, recordId));
-        await tx.delete(relationships).where(eq(relationships.recordId, recordId));
-        await tx.delete(records).where(eq(records.id, recordId));
-      }
-    });
-    return { ok: true, deleted: toDelete.length };
-  } catch (e) {
-    return { ok: false, deleted: 0, error: e instanceof Error ? e.message : "Unknown error" };
+  let deleted = 0;
+  for (const recordId of toDelete) {
+    const r = await deleteRecordById(recordId);
+    if (!r.ok) return { ok: false, deleted, error: r.error };
+    deleted += 1;
   }
+  return { ok: true, deleted };
 }
 
 /** Delete a single orphan record (record with missing person/org/appg reference). */
 export async function deleteOrphanRecord(recordId: number): Promise<{ ok: boolean; error?: string }> {
-  try {
-    await db.transaction(async (tx) => {
-      await tx.delete(donationDetails).where(eq(donationDetails.recordId, recordId));
-      await tx.delete(interestDetails).where(eq(interestDetails.recordId, recordId));
-      await tx.delete(travelDetails).where(eq(travelDetails.recordId, recordId));
-      await tx.delete(appgOfficerDetails).where(eq(appgOfficerDetails.recordId, recordId));
-      await tx.delete(appgSupportDetails).where(eq(appgSupportDetails.recordId, recordId));
-      await tx.delete(relationships).where(eq(relationships.recordId, recordId));
-      await tx.delete(records).where(eq(records.id, recordId));
-    });
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Unknown error" };
-  }
+  return deleteRecordById(recordId);
 }

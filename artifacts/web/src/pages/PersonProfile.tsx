@@ -3,6 +3,11 @@ import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { formatPersonSubtitle, formatPersonSubtitleWithLocal, formatMoney, extractAmountFromText } from "@/lib/format";
+import {
+  splitFinancialTotals,
+  countRecordsByFlow,
+  formatSplitCount,
+} from "@/lib/profile-financials";
 import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, Users, Network, ExternalLink } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -234,30 +239,29 @@ export default function PersonProfile() {
   const parliamentActivity = parliamentConfigured ? parliament.activity : undefined;
   const parliamentSynopsis = (parliamentActivity?.synopsis ?? "").replace(/<[^>]*>/g, "").trim();
 
-  // Split totals from records (donations + interests + travel with amounts, including extracted from description)
-  const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = person.records.reduce(
-    (acc, r) => {
-      const rec = r as { amount?: string | null; interestDescription?: string | null; recordType: string };
-      const amt = rec.amount ?? (rec.interestDescription ? extractAmountFromText(rec.interestDescription) : null);
-      if (!amt) return acc;
-      const n = parseFloat(String(amt).replace(/[^0-9.-]+/g, ""));
-      if (!Number.isFinite(n)) return acc;
-      if (rec.recordType === "donation") acc.totalDonationAmount += n;
-      else if (rec.recordType === "interest") acc.totalInterestAmount += n;
-      else if (rec.recordType === "travel") acc.totalTravelAmount += n;
-      acc.totalFinancialAmount += n;
-      return acc;
-    },
-    { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
-  );
+  const flow = splitFinancialTotals(person.records, "person");
+  const totalFinancialAmount = flow.total.primary + flow.total.secondary;
+  const donationCount = countRecordsByFlow(person.records, "donation", "person");
+  const interestCount = countRecordsByFlow(person.records, "interest", "person");
+  const travelCount = countRecordsByFlow(person.records, "travel", "person");
 
-  // Calculate stats to display
   const stats = [
     { label: "Total Records", value: person.summaryStats.totalRecords },
-    { label: "Donations", value: person.summaryStats.totalDonations },
-    { label: "Interests", value: person.summaryStats.totalInterests },
-    { label: "Travel", value: person.summaryStats.totalTravel },
-    ...(totalFinancialAmount > 0 ? [{ label: "Total financial (known)", value: formatMoney(totalFinancialAmount.toFixed(2)) }] : []),
+    {
+      label: "Donations (rec. · other)",
+      value: formatSplitCount(donationCount.primary, donationCount.secondary),
+    },
+    {
+      label: "Interests (rec. · other)",
+      value: formatSplitCount(interestCount.primary, interestCount.secondary),
+    },
+    {
+      label: "Travel (rec. · other)",
+      value: formatSplitCount(travelCount.primary, travelCount.secondary),
+    },
+    ...(totalFinancialAmount > 0
+      ? [{ label: "Total financial (known)", value: formatMoney(totalFinancialAmount.toFixed(2)) }]
+      : []),
   ];
 
   return (
@@ -624,27 +628,63 @@ export default function PersonProfile() {
         {insights && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total donations (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalDonationAmount.toFixed(2))}</div>
-              <div className="mt-2 text-xs text-muted-foreground">From ingested donation records.</div>
+              <div className="text-sm text-muted-foreground">Donations (known amounts)</div>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Received (linked organisation)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.donation.primary.toFixed(2))}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Other (no linked organisation)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.donation.secondary.toFixed(2))}</span>
+                </div>
+              </div>
+              <div className="mt-2 text-xs text-muted-foreground">Electoral Commission and other ingested donation records.</div>
             </Card>
 
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total interests (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalInterestAmount.toFixed(2))}</div>
-              <div className="mt-2 text-xs text-muted-foreground">From registered interests with amounts (including extracted).</div>
+              <div className="text-sm text-muted-foreground">Interests (known amounts)</div>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Received (linked organisation)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.interest.primary.toFixed(2))}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Other (no linked organisation)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.interest.secondary.toFixed(2))}</span>
+                </div>
+              </div>
+              <div className="mt-2 text-xs text-muted-foreground">Register of interests with amounts (including extracted from text).</div>
             </Card>
 
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Total travel (known)</div>
-              <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalTravelAmount.toFixed(2))}</div>
-              <div className="mt-2 text-xs text-muted-foreground">From sponsored travel and hospitality.</div>
+              <div className="text-sm text-muted-foreground">Travel (known amounts)</div>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Received (linked sponsor)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.travel.primary.toFixed(2))}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">Other (no linked sponsor)</span>
+                  <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.travel.secondary.toFixed(2))}</span>
+                </div>
+              </div>
+              <div className="mt-2 text-xs text-muted-foreground">Sponsored travel and hospitality.</div>
             </Card>
 
             {totalFinancialAmount > 0 && (
               <Card className="p-5">
                 <div className="text-sm text-muted-foreground">Total financial (known)</div>
-                <div className="mt-1 text-2xl font-bold text-foreground">{formatMoney(totalFinancialAmount.toFixed(2))}</div>
+                <div className="mt-2 space-y-1.5">
+                  <div className="flex justify-between gap-2 text-sm">
+                    <span className="text-muted-foreground">Received (linked counterparty)</span>
+                    <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.total.primary.toFixed(2))}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 text-sm">
+                    <span className="text-muted-foreground">Other</span>
+                    <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.total.secondary.toFixed(2))}</span>
+                  </div>
+                </div>
                 <div className="mt-2 text-xs text-muted-foreground">Donations + interests + travel combined.</div>
               </Card>
             )}

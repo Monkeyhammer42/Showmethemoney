@@ -1,81 +1,50 @@
 # QA: Copy Audit & Test Plan
 
-Plan for auditing all user-facing copy after Sections 1–3 implementation, plus test data setup and QA scenarios.
+Copy has been updated across the site. Use this doc for QA flow and test data setup.
 
 ---
 
-## 1. Copy Audit Checklist
+## 1. Copy Reference (Current)
 
 ### Home (`/`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| Hero search placeholder | "Search for an MP, company, or APPG..." | OK; could add "or council" |
-| Start here → Explore your MP | "Search for an MP by name or constituency, then explore their donations and connections." | OK |
-| Start here → See top donor networks | "Filter donations by amount and see who gives to whom." | Add: "Use party, sector, date filters." |
-| Start here → Follow a sample influence path | "Find connections between people and organisations through donations and interests." | Add: "Filter by date range for historical snapshots." |
-| Explore the Database | "Filter by donation sizes, review status, and directness of relationships." | Add: "sector, date range" |
-| Journalist card | "Open a filter-heavy workspace designed for deeper pattern-spotting across donations, interests and travel." | Add: "Copy link to share your filter set." |
-| Graph Explorer card | "Find multi-step evidence-backed paths between people, organisations, and APPGs." | Add: "Export graph JSON, filter by date." |
+| Location | Copy |
+|----------|------|
+| Hero | "Trace donations, interests, and sponsored travel to their source. Every link leads to verifiable public records." |
+| Search placeholder | "Search by name, constituency, or organisation..." |
+| Start here | "Three ways to explore the data." |
+| Cards | Find your MP; Dig into donor networks; Trace influence paths |
 
 ### Search (`/search`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| PageIntro title | "Search Results" | OK |
-| PageIntro description | `Showing results for "${query}"` or "Enter a search term..." | OK |
-| Filter labels | "Filter by:", "All parties", "All chambers", "All sectors" | OK |
-| Empty state (no query) | "Use the search bar in the header to find political entities." | Add: "Use party, sector, chamber filters to narrow results." |
-| Advanced filters badge | "Advanced filters" | OK |
+| Location | Copy |
+|----------|------|
+| Title | "Search" |
+| No query | "What are you looking for?" / "Type a name, constituency, or organisation in the search bar above." |
+| Narrow by | Party, sector, chamber |
+| No matches | "Nothing found for \"{query}\". Try different terms or relax the filters." |
 
 ### Graph Explorer (`/graph-explorer`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| Subtitle | "Explore connections between people, organisations, and APPGs. Each link is backed by a canonical record." | Add: "Filter by date range for historical snapshots." |
-| Date range label | "Date range" | OK |
-| Date presets | "All dates", "Before 2020", "2020–2024" | OK |
-| Copy link button | "Copy link" | OK |
-| Export button | "Export graph JSON" | OK |
+| Location | Copy |
+|----------|------|
+| Subtitle | "Map connections between people, organisations, and APPGs. Every link points to a verifiable record. Filter by date for historical snapshots." |
+| Quick start | Explore one person's network; Find path between two entities; Shared intermediaries |
+| No graph | "Pick an entity and click Explore..." or "Pick two entities and click Find path..." |
+| Copy link / Export JSON | Present |
 
 ### Journalist Mode (`/journalist`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| Copy link button | "Copy link" (in filters sidebar) | OK |
-| PageIntro | "A workspace for structured digging. Combine record-type filters with descriptive presets..." | OK |
+| Location | Copy |
+|----------|------|
+| Title | "Research workspace" |
+| Description | "Filter donations, interests, and travel by amount, sector, date, and more. Save queries, share links. All data from verifiable public records." |
+| Share link | In filters sidebar |
 
-### Compare (`/compare`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| Copy link | Already present | OK |
-
-### My Investigations (`/my-investigations`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| PageIntro description | "Saved entities, queries, and paths. Stored in your browser — no account required." | OK |
-| Empty state | "Save an entity, compare view, or query from their pages to return to them later." | OK |
-
-### My Watchlist (`/my-watchlist`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| PageIntro description | "Entities you've added to your watchlist. Stored in your browser." | Align with My Investigations: add "— no account required" |
-| Empty state | "Add people or organisations to your watchlist from their profiles to quickly access them here." | OK |
-
-### Person / Organisation profiles
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| Your notes (AnnotationsSection) | "Private notes stored in your browser. Not shared or verified." | OK |
-| Your notes empty | "No notes yet. Add one above." | OK |
-| Watchlist button | "Watch" / "Watching" | OK |
-
-### Methodology (`/methodology`)
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| Data Gaps section | Labels documented | OK |
-| Data Sources, Matching, Limitations | Present | OK |
-
-### Header / AppShell
-| Location | Current copy | Notes |
-|----------|--------------|-------|
-| Nav: My investigations | OK |
-| Nav: My watchlist | OK |
+### Compare, My Investigations, My Watchlist, Records, Profiles
+| Page | Key copy |
+|------|----------|
+| Compare | "Side-by-side totals and shared connections." |
+| My investigations | "Your saved entities, compare views, and filter sets. Stored locally — no account needed." |
+| My watchlist | "Quick access to people and organisations you're tracking. Stored locally — no account needed." |
+| Records | "Browse donations, interests, and travel. Each record links to a verifiable source." |
+| Your notes | "Private to you. Stored in your browser only. Not shared or verified." |
 
 ---
 
@@ -166,24 +135,31 @@ GET /api/public/graph/path?from=person:1&to=organisation:5&maxDepth=5
 
 ---
 
-## 4. Copy Updates to Apply
+## 4. Import assessment (uncategorised / failed rows)
 
-Recommended changes (implementation in next step):
+After a full import, run:
 
-1. **Home** – Update Journalist and Graph cards to mention new features
-2. **Home** – Update "Explore the Database" to mention sector, date range
-3. **Search** – Update empty-state description to mention advanced filters
-4. **Graph Explorer** – Add one line to subtitle about date filtering
-5. **My Watchlist** – Add "— no account required" to align with My Investigations
+`pnpm --filter @workspace/scripts import:assessment`
+
+This writes JSONL under `scripts/.cache/import-uncategorised/` (gitignored), including:
+
+- **RMFI** — `source_records_raw` rows for `register_of_interests` with no linked `records` row (plus per-row classification / skip reason).
+- **Electoral Commission** — failed `ingestion_run_items` with error message and raw CSV row.
+- **APPG hints** — RMFI raw rows whose JSON text mentions APPG / all-party (heuristic for manual review vs the APPG importer).
+
+Local importers also write assessment files when relevant:
+
+- `local-members-unmatched-council.jsonl` — CSV rows with no matched council.
+- `local-planning-unmapped-sample.jsonl` — sample planning-application entities when **zero** applications map to councils (org-entity wiring issue).
+
+Env: `IMPORT_ASSESSMENT_MAX_LINES`, `IMPORT_ASSESSMENT_APPG_HINT_LIMIT`, `LOCAL_PLANNING_UNMAPPED_SAMPLE_CAP`.
 
 ---
 
-## 5. Files to Modify (Summary)
+## 5. Files Modified (Copy)
 
-| File | Change |
-|------|--------|
-| `artifacts/web/src/pages/Home.tsx` | Update card copy for Journalist, Graph, Explore Database |
-| `artifacts/web/src/pages/Search.tsx` | Update empty-state copy |
-| `artifacts/web/src/pages/GraphExplorer.tsx` | Extend subtitle re date range |
-| `artifacts/web/src/pages/MyWatchlist.tsx` | Add "— no account required" |
-| `scripts/src/seed.ts` | Add `sector` to orgs; add pre-2020 donation dates |
+- `Home.tsx`, `Search.tsx`, `GraphExplorer.tsx`, `JournalistMode.tsx`, `CompareEntities.tsx`
+- `MyInvestigations.tsx`, `MyWatchlist.tsx`, `RecordsIndex.tsx`, `RecordDetail.tsx`
+- `PersonProfile.tsx`, `OrganisationProfile.tsx`, `AppgProfile.tsx`, `SourceDetail.tsx`, `QueryBuilder.tsx`
+- `AnnotationsSection.tsx`, `AnnotationCard.tsx`, `ExplainDataPanel.tsx`
+- `HeaderSearch.tsx`, `SaveInvestigationButton.tsx`, `WatchlistButton.tsx`

@@ -5,7 +5,7 @@ import { Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ClipboardList, AlertCircle, Check, AlertTriangle, Pencil, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 import { formatDate, formatRecordTypeLabel, formatMoney } from "@/lib/format";
-import { getRecordRoute, getEntityRouteFromParts, getSourceRoute } from "@/lib/routes";
+import { getRecordRoute, getAdminRecordEditRoute, getEntityRouteFromParts, getSourceRoute } from "@/lib/routes";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -57,6 +57,7 @@ type PossibleDuplicatesResponse = {
     title: string;
     amount: string | null;
     sourceId: number;
+    ecRef: string | null;
     count: number;
     exampleRecordIds: number[];
   }>;
@@ -333,13 +334,14 @@ export default function AdminReviewQueue() {
 
         <Card className="p-4">
           <div className="text-sm font-semibold text-foreground">Possible duplicates (v1)</div>
-          <div className="mt-2 text-xs text-muted-foreground">Exact-match on record title/amount/source.</div>
+          <div className="mt-2 text-xs text-muted-foreground">Exact-match on title/amount/source and EC ref (when present).</div>
           <div className="mt-3 space-y-2">
             {dupData?.duplicates?.length ? (
               dupData.duplicates.slice(0, 4).map((d) => (
-                <div key={`${d.recordType}-${d.title}-${d.sourceId}`} className="text-xs">
+                <div key={`${d.recordType}-${d.title}-${d.sourceId}-${d.ecRef ?? "null"}`} className="text-xs">
                   <div className="font-medium text-foreground">{formatRecordTypeLabel(d.recordType)} · x{d.count}</div>
                   <div className="text-muted-foreground mt-1 truncate">{d.title}</div>
+                  {d.ecRef ? <div className="text-[10px] font-mono mt-0.5">EC {d.ecRef}</div> : null}
                 </div>
               ))
             ) : (
@@ -474,10 +476,16 @@ export default function AdminReviewQueue() {
                         <AlertTriangle className="w-4 h-4" /> Dispute
                       </button>
                       <Link
+                        href={getAdminRecordEditRoute(record.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-primary/40 text-primary text-sm font-medium hover:bg-primary/5"
+                      >
+                        <Pencil className="w-4 h-4" /> Edit (admin)
+                      </Link>
+                      <Link
                         href={getRecordRoute(record.id)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border text-sm font-medium hover:bg-slate-100"
                       >
-                        <Pencil className="w-4 h-4" /> Correct
+                        View public
                       </Link>
                     </div>
                   </div>

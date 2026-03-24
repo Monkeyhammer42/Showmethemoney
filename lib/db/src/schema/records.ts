@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, integer, numeric } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, numeric, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { recordTypeEnum, reviewStatusEnum, directnessEnum, confidenceBandEnum } from "./enums";
@@ -19,6 +19,10 @@ export const records = pgTable("records", {
   confidenceBand: confidenceBandEnum("confidence_band").default("medium").notNull(),
   sourceId: integer("source_id").references(() => sources.id).notNull(),
   rawSourceRowId: integer("raw_source_row_id"),
+  /** Electoral Commission (or other register) stable reference — used for duplicate detection. */
+  ecRef: text("ec_ref"),
+  /** Admin-only marker for follow-up (not shown on public pages). */
+  adminFlagged: boolean("admin_flagged").default(false).notNull(),
   personId: integer("person_id"),
   organisationId: integer("organisation_id"),
   appgId: integer("appg_id"),

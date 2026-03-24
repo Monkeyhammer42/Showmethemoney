@@ -13,7 +13,8 @@ import {
   appgs,
   relationships,
 } from "../schema/index.js";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql, isNotNull } from "drizzle-orm";
+import { normalizeEcRef } from "./ecRef.js";
 
 export type RawRow = {
   rowIndex: number;
@@ -31,6 +32,8 @@ export type CanonicalRecordPayload = {
   confidenceBand?: "low" | "medium" | "high";
   sourceId: number;
   rawSourceRowId?: number;
+  /** Register reference (e.g. Electoral Commission) — distinguishes otherwise similar rows. */
+  ecRef?: string | null;
   personId?: number;
   organisationId?: number;
   appgId?: number;
@@ -101,6 +104,8 @@ export async function fetchAndStoreRaw(
 export async function upsertCanonicalRecord(
   payload: CanonicalRecordPayload
 ): Promise<{ id: number; isNew: boolean }> {
+  const ecRefNorm = normalizeEcRef(payload.ecRef ?? undefined);
+
   if (payload.rawSourceRowId) {
     const existing = await db
       .select({ id: records.id })
@@ -124,6 +129,7 @@ export async function upsertCanonicalRecord(
           amount: payload.amount ?? null,
           directness: payload.directness ?? "direct",
           confidenceBand: payload.confidenceBand ?? "medium",
+          ...(payload.ecRef !== undefined ? { ecRef: ecRefNorm } : {}),
           personId: payload.personId ?? null,
           organisationId: payload.organisationId ?? null,
           appgId: payload.appgId ?? null,
@@ -132,6 +138,44 @@ export async function upsertCanonicalRecord(
         .where(eq(records.id, existing[0].id));
 
       return { id: existing[0].id, isNew: false };
+    }
+  }
+
+  // Same EC register id must map to one row; raw CSV rows change every run (new raw_source_row_id).
+  if (ecRefNorm) {
+    const existingByEc = await db
+      .select({ id: records.id })
+      .from(records)
+      .where(
+        and(
+          eq(records.sourceId, payload.sourceId),
+          isNotNull(records.ecRef),
+          sql`lower(trim(${records.ecRef})) = lower(${ecRefNorm})`,
+        ),
+      )
+      .limit(1);
+
+    if (existingByEc.length > 0) {
+      await db
+        .update(records)
+        .set({
+          title: payload.title,
+          summary: payload.summary ?? null,
+          recordType: payload.recordType,
+          date: payload.date ?? null,
+          amount: payload.amount ?? null,
+          directness: payload.directness ?? "direct",
+          confidenceBand: payload.confidenceBand ?? "medium",
+          ecRef: ecRefNorm,
+          rawSourceRowId: payload.rawSourceRowId ?? null,
+          personId: payload.personId ?? null,
+          organisationId: payload.organisationId ?? null,
+          appgId: payload.appgId ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(records.id, existingByEc[0].id));
+
+      return { id: existingByEc[0].id, isNew: false };
     }
   }
 
@@ -148,6 +192,7 @@ export async function upsertCanonicalRecord(
       confidenceBand: payload.confidenceBand ?? "medium",
       sourceId: payload.sourceId,
       rawSourceRowId: payload.rawSourceRowId ?? null,
+      ecRef: ecRefNorm,
       personId: payload.personId ?? null,
       organisationId: payload.organisationId ?? null,
       appgId: payload.appgId ?? null,

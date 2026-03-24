@@ -21,4 +21,6 @@ export interface PersonRecord {
   organisationId?: number | null;
   organisationName?: string | null;
   organisationSlug?: string | null;
+  /** Present when this record is linked to a person (e.g. organisation profile records) */
+  personId?: number | null;
 }

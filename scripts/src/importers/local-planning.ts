@@ -1,3 +1,6 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
 import { and, eq } from "drizzle-orm";
 import { createIngestionRun, updateIngestionRunStatus } from "@workspace/db/queries";
 import { councils, planningApplications } from "@workspace/db";
@@ -241,6 +244,32 @@ async function main() {
         "No planning applications could be mapped to councils using the current Planning Data fields. " +
           "Likely the planning-application `organisation-entity` identifiers are not cross-wired to local-planning-authority councils in this API.",
       );
+      const sampleCap = Math.min(
+        parseInt(process.env.LOCAL_PLANNING_UNMAPPED_SAMPLE_CAP ?? "5000", 10) || 5000,
+        entries.length,
+      );
+      const outPath = join(process.cwd(), ".cache", "import-uncategorised", "local-planning-unmapped-sample.jsonl");
+      try {
+        await mkdir(dirname(outPath), { recursive: true });
+        const sample = entries.slice(0, sampleCap);
+        const lines = sample.map((e) =>
+          JSON.stringify({
+            kind: "local_planning_unmapped_sample",
+            entity: e.entity,
+            reference: e.reference,
+            name: e.name,
+            organisationEntity: e["organisation-entity"],
+            description:
+              typeof e.description === "string" ? e.description.slice(0, 500) : undefined,
+          }),
+        );
+        await writeFile(outPath, `${lines.join("\n")}\n`, "utf8");
+        console.log(
+          `Assessment: wrote ${sample.length}/${entries.length} planning rows (sample) to ${outPath} for org-entity / council wiring QA.`,
+        );
+      } catch (e) {
+        console.warn("Could not write local-planning unmapped sample file:", e);
+      }
       await updateIngestionRunStatus(run.id, {
         status: "completed",
         completedAt: new Date(),

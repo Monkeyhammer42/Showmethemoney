@@ -1,7 +1,13 @@
 export { globalSearch, getAutocompleteSuggestions } from "./search";
 export { getPersonProfilePageData, getPersonInsights, listPeople } from "./people";
-export { getOrganisationProfilePageData, getOrganisationAbsenceSignals, listOrganisations } from "./organisations";
-export { getSourcePageData } from "./sources";
+export {
+  getOrganisationProfilePageData,
+  getOrganisationAbsenceSignals,
+  getOrganisationSlugByCompaniesHouseId,
+  listOrganisations,
+} from "./organisations";
+export { getCompaniesHouseSnapshot, type CompaniesHouseProfileSnapshot } from "./companies-house-profile";
+export { getSourcePageData, listSourcesBrief } from "./sources";
 export {
   getRecordPageData,
   getRecordsIndex,
@@ -11,6 +17,13 @@ export {
   getRecordLineageData,
   getRecordRawSnippetData,
   getRecordRawFullData,
+  getAdminRecordFull,
+  adminUpdateRecord,
+  adminCreateRecord,
+  deleteRecordById,
+  type AdminRecordFull,
+  type AdminRecordUpdateInput,
+  type AdminRecordCreateInput,
 } from "./records";
 export {
   getSameDayClusters,

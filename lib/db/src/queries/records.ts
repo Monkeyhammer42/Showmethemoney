@@ -10,6 +10,7 @@ import { travelDetails } from "../schema/record-details";
 import { appgOfficerDetails, appgSupportDetails } from "../schema/record-details";
 import { extractAmountFromText } from "../extract-amount";
 import { relationships } from "../schema/relationships";
+import { ingestionRunItems } from "../schema/ingestion";
 import { eq, sql, and, count, inArray, desc, gte, lte } from "drizzle-orm";
 import { sourceRecordsRaw } from "../schema/sources";
 
@@ -128,7 +129,7 @@ export async function getRecordsIndex(opts: {
     const fromTravelCost = r.recordType === "travel" && (r as { travelCost?: string | null }).travelCost
       ? (r as { travelCost?: string | null }).travelCost
       : null;
-    const effectiveAmount = r.amount ?? fromDesc ?? fromSummary ?? fromTravelCost;
+    const effectiveAmount = (r.amount ?? fromDesc ?? fromSummary ?? fromTravelCost) ?? null;
     let entityName: string | null = null;
     let entitySlug: string | null = null;
     let entityType: string | null = null;
@@ -223,21 +224,14 @@ export type RecordDetail = {
     value: string | null;
     provider: string | null;
   } | null;
+  /** Electoral Commission / register reference when present (distinct donations can share title/amount). */
+  ecRef: string | null;
 };
 
-export async function getRecordPageData(id: number): Promise<RecordDetail | null> {
-  const rows = await db
-    .select()
-    .from(records)
-    .innerJoin(sources, eq(records.sourceId, sources.id))
-    .where(and(eq(records.id, id), inArray(records.reviewStatus, APPROVED_STATUSES)))
-    .limit(1);
-
-  if (rows.length === 0) return null;
-  const row = rows[0];
-  const r = row.records;
-  const s = row.sources;
-
+async function buildRecordDetail(
+  r: typeof records.$inferSelect,
+  s: typeof sources.$inferSelect,
+): Promise<RecordDetail> {
   const linkedEntities: RecordDetail["linkedEntities"] = [];
   if (r.personId) {
     const p = await db.select().from(people).where(eq(people.id, r.personId)).limit(1);
@@ -334,6 +328,7 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
     reviewStatus: r.reviewStatus,
     directness: r.directness,
     confidenceBand: r.confidenceBand,
+    ecRef: r.ecRef ?? null,
     source: {
       id: s.id,
       name: s.name,
@@ -348,6 +343,19 @@ export async function getRecordPageData(id: number): Promise<RecordDetail | null
     appgOfficerDetail,
     appgSupportDetail,
   };
+}
+
+export async function getRecordPageData(id: number): Promise<RecordDetail | null> {
+  const rows = await db
+    .select()
+    .from(records)
+    .innerJoin(sources, eq(records.sourceId, sources.id))
+    .where(and(eq(records.id, id), inArray(records.reviewStatus, APPROVED_STATUSES)))
+    .limit(1);
+
+  if (rows.length === 0) return null;
+  const row = rows[0];
+  return buildRecordDetail(row.records, row.sources);
 }
 
 export type RecordLineage = {
@@ -609,6 +617,285 @@ export type BulkApproveResult = {
 const BULK_APPROVE_BATCH = 50_000;
 
 /** Bulk approve records (set review_status = human_checked). Filters: sourceId, sourceType, recordType. Optional limit. */
+export type AdminRecordFull = RecordDetail & {
+  reviewNote: string | null;
+  adminFlagged: boolean;
+  personId: number | null;
+  organisationId: number | null;
+  appgId: number | null;
+  councilId: number | null;
+  planningApplicationId: number | null;
+  committeeId: number | null;
+  rawSourceRowId: number | null;
+  updatedAt: string;
+};
+
+export async function getAdminRecordFull(id: number): Promise<AdminRecordFull | null> {
+  const rows = await db
+    .select()
+    .from(records)
+    .innerJoin(sources, eq(records.sourceId, sources.id))
+    .where(eq(records.id, id))
+    .limit(1);
+
+  if (rows.length === 0) return null;
+  const r = rows[0].records;
+  const s = rows[0].sources;
+  const base = await buildRecordDetail(r, s);
+  return {
+    ...base,
+    reviewNote: r.reviewNote,
+    adminFlagged: r.adminFlagged,
+    personId: r.personId,
+    organisationId: r.organisationId,
+    appgId: r.appgId,
+    councilId: r.councilId,
+    planningApplicationId: r.planningApplicationId,
+    committeeId: r.committeeId,
+    rawSourceRowId: r.rawSourceRowId ?? null,
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
+export type AdminRecordUpdateInput = Partial<{
+  title: string;
+  summary: string | null;
+  recordType: RecordType;
+  date: string | null;
+  amount: string | null;
+  reviewStatus: ReviewStatus;
+  reviewNote: string | null;
+  disclosureNote: string | null;
+  directness: Directness;
+  confidenceBand: "low" | "medium" | "high";
+  ecRef: string | null;
+  adminFlagged: boolean;
+  personId: number | null;
+  organisationId: number | null;
+  appgId: number | null;
+  councilId: number | null;
+  planningApplicationId: number | null;
+  committeeId: number | null;
+  donationDetail: {
+    donorName: string;
+    donorType: string | null;
+    amount: string;
+    receivedDate: string | null;
+    acceptedDate: string | null;
+  };
+  interestDetail: {
+    interestType: string;
+    description: string | null;
+    registeredDate: string | null;
+  };
+  travelDetail: {
+    destination: string;
+    purpose: string | null;
+    cost: string | null;
+    sponsor: string | null;
+    travelDates: string | null;
+  };
+  appgOfficerDetail: { role: string; appointedDate: string | null };
+  appgSupportDetail: { supportType: string; value: string | null; provider: string | null };
+}>;
+
+export async function adminUpdateRecord(recordId: number, patch: AdminRecordUpdateInput): Promise<boolean> {
+  const row = await db.select({ id: records.id }).from(records).where(eq(records.id, recordId)).limit(1);
+  if (row.length === 0) return false;
+
+  const recordPatch: Partial<typeof records.$inferInsert> = { updatedAt: new Date() };
+  if (patch.title !== undefined) recordPatch.title = patch.title;
+  if (patch.summary !== undefined) recordPatch.summary = patch.summary;
+  if (patch.recordType !== undefined) recordPatch.recordType = patch.recordType;
+  if (patch.date !== undefined) recordPatch.date = patch.date ? new Date(patch.date) : null;
+  if (patch.amount !== undefined) recordPatch.amount = patch.amount;
+  if (patch.reviewStatus !== undefined) recordPatch.reviewStatus = patch.reviewStatus;
+  if (patch.reviewNote !== undefined) recordPatch.reviewNote = patch.reviewNote;
+  if (patch.disclosureNote !== undefined) recordPatch.disclosureNote = patch.disclosureNote;
+  if (patch.directness !== undefined) recordPatch.directness = patch.directness;
+  if (patch.confidenceBand !== undefined) recordPatch.confidenceBand = patch.confidenceBand;
+  if (patch.ecRef !== undefined) recordPatch.ecRef = patch.ecRef;
+  if (patch.adminFlagged !== undefined) recordPatch.adminFlagged = patch.adminFlagged;
+  if (patch.personId !== undefined) recordPatch.personId = patch.personId;
+  if (patch.organisationId !== undefined) recordPatch.organisationId = patch.organisationId;
+  if (patch.appgId !== undefined) recordPatch.appgId = patch.appgId;
+  if (patch.councilId !== undefined) recordPatch.councilId = patch.councilId;
+  if (patch.planningApplicationId !== undefined) recordPatch.planningApplicationId = patch.planningApplicationId;
+  if (patch.committeeId !== undefined) recordPatch.committeeId = patch.committeeId;
+
+  await db.update(records).set(recordPatch).where(eq(records.id, recordId));
+
+  if (patch.donationDetail) {
+    await db
+      .update(donationDetails)
+      .set({
+        donorName: patch.donationDetail.donorName,
+        donorType: patch.donationDetail.donorType,
+        amount: patch.donationDetail.amount,
+        receivedDate: patch.donationDetail.receivedDate ? new Date(patch.donationDetail.receivedDate) : null,
+        acceptedDate: patch.donationDetail.acceptedDate ? new Date(patch.donationDetail.acceptedDate) : null,
+      })
+      .where(eq(donationDetails.recordId, recordId));
+  }
+  if (patch.interestDetail) {
+    await db
+      .update(interestDetails)
+      .set({
+        interestType: patch.interestDetail.interestType,
+        description: patch.interestDetail.description,
+        registeredDate: patch.interestDetail.registeredDate ? new Date(patch.interestDetail.registeredDate) : null,
+      })
+      .where(eq(interestDetails.recordId, recordId));
+  }
+  if (patch.travelDetail) {
+    await db
+      .update(travelDetails)
+      .set({
+        destination: patch.travelDetail.destination,
+        purpose: patch.travelDetail.purpose,
+        cost: patch.travelDetail.cost,
+        sponsor: patch.travelDetail.sponsor,
+        travelDates: patch.travelDetail.travelDates,
+      })
+      .where(eq(travelDetails.recordId, recordId));
+  }
+  if (patch.appgOfficerDetail) {
+    await db
+      .update(appgOfficerDetails)
+      .set({
+        role: patch.appgOfficerDetail.role,
+        appointedDate: patch.appgOfficerDetail.appointedDate ? new Date(patch.appgOfficerDetail.appointedDate) : null,
+      })
+      .where(eq(appgOfficerDetails.recordId, recordId));
+  }
+  if (patch.appgSupportDetail) {
+    await db
+      .update(appgSupportDetails)
+      .set({
+        supportType: patch.appgSupportDetail.supportType,
+        value: patch.appgSupportDetail.value,
+        provider: patch.appgSupportDetail.provider,
+      })
+      .where(eq(appgSupportDetails.recordId, recordId));
+  }
+
+  return true;
+}
+
+export type AdminRecordCreateInput = {
+  sourceId: number;
+  title: string;
+  recordType: RecordType;
+  summary?: string | null;
+  date?: string | null;
+  amount?: string | null;
+  reviewStatus?: ReviewStatus;
+  reviewNote?: string | null;
+  ecRef?: string | null;
+  adminFlagged?: boolean;
+  personId?: number | null;
+  organisationId?: number | null;
+  appgId?: number | null;
+  donationDetail?: AdminRecordUpdateInput["donationDetail"];
+  interestDetail?: AdminRecordUpdateInput["interestDetail"];
+  travelDetail?: AdminRecordUpdateInput["travelDetail"];
+  appgOfficerDetail?: AdminRecordUpdateInput["appgOfficerDetail"];
+  appgSupportDetail?: AdminRecordUpdateInput["appgSupportDetail"];
+};
+
+export async function adminCreateRecord(input: AdminRecordCreateInput): Promise<{ id: number } | null> {
+  const src = await db.select({ id: sources.id }).from(sources).where(eq(sources.id, input.sourceId)).limit(1);
+  if (src.length === 0) return null;
+
+  const [inserted] = await db
+    .insert(records)
+    .values({
+      title: input.title,
+      summary: input.summary ?? null,
+      recordType: input.recordType,
+      date: input.date ? new Date(input.date) : null,
+      amount: input.amount ?? null,
+      reviewStatus: input.reviewStatus ?? "human_checked",
+      reviewNote: input.reviewNote ?? null,
+      directness: "direct",
+      confidenceBand: "medium",
+      sourceId: input.sourceId,
+      ecRef: input.ecRef ?? null,
+      adminFlagged: input.adminFlagged ?? false,
+      personId: input.personId ?? null,
+      organisationId: input.organisationId ?? null,
+      appgId: input.appgId ?? null,
+    })
+    .returning({ id: records.id });
+
+  const id = inserted.id;
+
+  if (input.donationDetail) {
+    await db.insert(donationDetails).values({
+      recordId: id,
+      donorName: input.donationDetail.donorName,
+      donorType: input.donationDetail.donorType,
+      amount: input.donationDetail.amount,
+      receivedDate: input.donationDetail.receivedDate ? new Date(input.donationDetail.receivedDate) : null,
+      acceptedDate: input.donationDetail.acceptedDate ? new Date(input.donationDetail.acceptedDate) : null,
+    });
+  }
+  if (input.interestDetail) {
+    await db.insert(interestDetails).values({
+      recordId: id,
+      interestType: input.interestDetail.interestType,
+      description: input.interestDetail.description,
+      registeredDate: input.interestDetail.registeredDate ? new Date(input.interestDetail.registeredDate) : null,
+    });
+  }
+  if (input.travelDetail) {
+    await db.insert(travelDetails).values({
+      recordId: id,
+      destination: input.travelDetail.destination,
+      purpose: input.travelDetail.purpose,
+      cost: input.travelDetail.cost,
+      sponsor: input.travelDetail.sponsor,
+      travelDates: input.travelDetail.travelDates,
+    });
+  }
+  if (input.appgOfficerDetail) {
+    await db.insert(appgOfficerDetails).values({
+      recordId: id,
+      role: input.appgOfficerDetail.role,
+      appointedDate: input.appgOfficerDetail.appointedDate ? new Date(input.appgOfficerDetail.appointedDate) : null,
+    });
+  }
+  if (input.appgSupportDetail) {
+    await db.insert(appgSupportDetails).values({
+      recordId: id,
+      supportType: input.appgSupportDetail.supportType,
+      value: input.appgSupportDetail.value,
+      provider: input.appgSupportDetail.provider,
+    });
+  }
+
+  return { id };
+}
+
+/** Hard-delete a canonical record and dependent rows (admin / verification). */
+export async function deleteRecordById(recordId: number): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(ingestionRunItems).set({ recordId: null }).where(eq(ingestionRunItems.recordId, recordId));
+      await tx.delete(donationDetails).where(eq(donationDetails.recordId, recordId));
+      await tx.delete(interestDetails).where(eq(interestDetails.recordId, recordId));
+      await tx.delete(travelDetails).where(eq(travelDetails.recordId, recordId));
+      await tx.delete(appgOfficerDetails).where(eq(appgOfficerDetails.recordId, recordId));
+      await tx.delete(appgSupportDetails).where(eq(appgSupportDetails.recordId, recordId));
+      await tx.delete(relationships).where(eq(relationships.recordId, recordId));
+      await tx.delete(records).where(eq(records.id, recordId));
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Unknown error" };
+  }
+}
+
 export async function bulkApproveRecords(opts: BulkApproveOptions = {}): Promise<BulkApproveResult> {
   const conditions: Parameters<typeof and> = [inArray(records.reviewStatus, REVIEW_QUEUE_STATUSES)];
   if (opts.sourceId != null) conditions.push(eq(records.sourceId, opts.sourceId));

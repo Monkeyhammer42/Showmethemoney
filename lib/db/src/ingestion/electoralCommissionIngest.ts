@@ -11,6 +11,7 @@ import {
   upsertDonationDetail,
   linkEntity,
 } from "./pipeline.js";
+import { extractEcRefFromEcCsvRow } from "./ecRef.js";
 import { updateIngestionRunStatus, createIngestionRunItem } from "../queries/ingestion.js";
 
 const EC_API_URL = "https://search.electoralcommission.org.uk/api/csv/Donations";
@@ -93,6 +94,11 @@ function dateMinusOneDay(d: Date): Date {
 
 function normKey(k: string): string {
   return k.trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function isIndividualDonorStatus(status: string): boolean {
+  const s = (status || "").trim().toLowerCase();
+  return s === "individual" || s.startsWith("individual ");
 }
 
 function pageSignature(rows: Record<string, string>[]): string {
@@ -228,6 +234,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
           const acceptedDateStr = normalizedRow["accepteddate"] || "";
           const receivedDateStr = normalizedRow["receiveddate"] || "";
           const donationType = normalizedRow["donationtype"] || "";
+          const ecRef = extractEcRefFromEcCsvRow(normalizedRow);
 
           if (!recipientName || !donorName) {
             await createIngestionRunItem({
@@ -243,6 +250,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
 
           const amount = parseFloat(valueStr.replace(/[£,]/g, "")) || 0;
           const donationKey = [
+            ecRef ?? "",
             recipientName.toLowerCase(),
             donorName.toLowerCase(),
             amount.toFixed(2),
@@ -255,10 +263,13 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
           }
           seenDonationKeys.add(donationKey);
           const person = await findOrCreatePerson({ name: recipientName });
-          const org = await findOrCreateOrganisation({
-            name: donorName,
-            orgType: donorStatus || undefined,
-          });
+          const donorIsIndividual = isIndividualDonorStatus(donorStatus);
+          const org = donorIsIndividual
+            ? null
+            : await findOrCreateOrganisation({
+                name: donorName,
+                orgType: donorStatus || undefined,
+              });
 
           const title = `${donationType || "Donation"} from ${donorName} to ${recipientName}`;
           const acceptedDate = parseDate(acceptedDateStr);
@@ -275,8 +286,9 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             confidenceBand: "high",
             sourceId: source.id,
             rawSourceRowId: rawRowIds[i],
+            ecRef,
             personId: person.id,
-            organisationId: org.id,
+            organisationId: org?.id ?? undefined,
           });
 
           await upsertDonationDetail({
@@ -289,7 +301,9 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
           });
 
           await linkEntity(record.id, { type: "person", id: person.id });
-          await linkEntity(record.id, { type: "organisation", id: org.id });
+          if (org?.id) {
+            await linkEntity(record.id, { type: "organisation", id: org.id });
+          }
 
           await createIngestionRunItem({
             runId,
@@ -333,7 +347,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       recordsErrored: errored,
       errorMessage: repeatedPageBreak
         ? "Warning: pagination repeated pages; import completed with date-cursor fallback/early stop."
-        : null,
+        : undefined,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

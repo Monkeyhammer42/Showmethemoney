@@ -22,6 +22,8 @@ export interface RecordDetailResponse {
   reviewStatus: string;
   directness: string;
   confidenceBand: string;
+  /** Electoral Commission / register reference when present */
+  ecRef: string | null;
   source: SourceInfo;
   linkedEntities: LinkedEntity[];
   donationDetail?: RecordDetailResponseDonationDetail;

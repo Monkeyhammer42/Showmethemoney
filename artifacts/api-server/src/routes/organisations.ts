@@ -1,8 +1,33 @@
 import { Router, type IRouter } from "express";
-import { getOrganisationProfilePageData, getPlanningApplicationsByOrganisationId, getContractsByOrganisation, isOrganisationHighlyConnected } from "@workspace/db/queries";
+import {
+  getOrganisationProfilePageData,
+  getOrganisationSlugByCompaniesHouseId,
+  getPlanningApplicationsByOrganisationId,
+  getContractsByOrganisation,
+  isOrganisationHighlyConnected,
+} from "@workspace/db/queries";
 import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
 const router: IRouter = Router();
+
+router.get("/organisations/lookup/by-company-number/:companyNumber", async (req, res) => {
+  try {
+    const companyNumber = req.params.companyNumber as string;
+    if (!companyNumber?.trim()) {
+      res.status(400).json({ error: "Company number is required" });
+      return;
+    }
+    const slug = await getOrganisationSlugByCompaniesHouseId(companyNumber);
+    if (!slug) {
+      res.status(404).json({ error: "No organisation linked to this company number" });
+      return;
+    }
+    res.json({ slug });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
 
 router.get("/organisations/:slug/second-hop", async (req, res) => {
   try {

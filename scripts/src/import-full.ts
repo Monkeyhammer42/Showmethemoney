@@ -122,6 +122,7 @@ async function main() {
 
   console.log("\nFull import complete.");
   console.log("Run `pnpm --filter @workspace/scripts import:report` for validation.");
+  console.log("Run `pnpm --filter @workspace/scripts import:assessment` to export uncategorised / failed rows (JSONL).");
 }
 
 main().catch((err) => {

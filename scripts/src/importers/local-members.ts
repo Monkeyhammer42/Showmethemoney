@@ -1,3 +1,6 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
 import { and, eq, inArray } from "drizzle-orm";
 import { createIngestionRun, updateIngestionRunStatus } from "@workspace/db/queries";
 import { councils, people, wards, councilMemberships } from "@workspace/db";
@@ -308,6 +311,7 @@ async function main() {
     let skippedDuplicateMembership = 0;
     let usedDefaultCouncilFallback = 0;
     const allowDefaultCouncilFallback = (process.env.LOCAL_ALLOW_DEFAULT_COUNCIL ?? "0") === "1";
+    const unmatchedCouncilRows: MemberRow[] = [];
 
     for (const member of members) {
       try {
@@ -431,6 +435,31 @@ async function main() {
       recordsUpdated: 0,
       recordsErrored: errored,
     });
+
+    if (unmatchedCouncilRows.length > 0) {
+      const outPath = join(process.cwd(), ".cache", "import-uncategorised", "local-members-unmatched-council.jsonl");
+      try {
+        await mkdir(dirname(outPath), { recursive: true });
+        const lines = unmatchedCouncilRows.map((m) =>
+          JSON.stringify({
+            kind: "local_members_unmatched_council",
+            csvUrl: MEMBERS_CSV_URL,
+            councillorName: m.councillorName,
+            councilName: m.councilName,
+            councilGssCode: m.councilGssCode,
+            wardName: m.wardName,
+            party: m.party,
+            role: m.role,
+          }),
+        );
+        await writeFile(outPath, `${lines.join("\n")}\n`, "utf8");
+        console.log(
+          `Assessment: wrote ${unmatchedCouncilRows.length} unmatched council rows to ${outPath} (for import:assessment / manual QA).`,
+        );
+      } catch (e) {
+        console.warn("Could not write local-members unmatched council assessment file:", e);
+      }
+    }
 
     console.log(
       `\nDone! Created people: ${createdPeople}, Created memberships: ${createdMemberships}, Skipped: ${skipped}, Errored: ${errored}`,

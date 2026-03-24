@@ -3,10 +3,11 @@ import { organisations } from "../schema/organisations";
 import { records } from "../schema/records";
 import { sources } from "../schema/sources";
 import { interestDetails, travelDetails } from "../schema/record-details";
-import { eq, sql, and, desc, inArray, count, ilike, or } from "drizzle-orm";
+import { eq, sql, and, desc, inArray, count, ilike, or, isNotNull } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 import { people } from "../schema/people";
 import { extractAmountFromText } from "../extract-amount";
+import { getCompaniesHouseSnapshot, type CompaniesHouseProfileSnapshot } from "./companies-house-profile";
 
 export type OrganisationRecord = {
   id: number;
@@ -18,6 +19,9 @@ export type OrganisationRecord = {
   directness: string;
   sourceId: number;
   sourceName: string;
+  personId: number | null;
+  personName?: string | null;
+  personSlug?: string | null;
 };
 
 export type OrganisationProfile = {
@@ -25,6 +29,10 @@ export type OrganisationProfile = {
   name: string;
   slug: string;
   orgType: string | null;
+  sector: string | null;
+  companiesHouseId: string | null;
+  /** Companies House officers / PSC / cached profile when a company number is set */
+  companyProfile: CompaniesHouseProfileSnapshot | null;
   summaryStats: {
     totalRecords: number;
     totalDonations: number;
@@ -106,9 +114,13 @@ export async function getOrganisationProfilePageData(
         sourceName: sources.name,
         interestDescription: interestDetails.description,
         travelCost: travelDetails.cost,
+        personId: records.personId,
+        personName: people.name,
+        personSlug: people.slug,
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
+      .leftJoin(people, eq(records.personId, people.id))
       .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
       .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
       .where(orgWhere)
@@ -129,7 +141,17 @@ export async function getOrganisationProfilePageData(
       interestDescription?: string | null;
       summary?: string | null;
       travelCost?: string | null;
+      personId: number | null;
+      personName?: string | null;
+      personSlug?: string | null;
     };
+    const raw = r as Record<string, unknown>;
+    const personIdRaw = raw.personId ?? raw.person_id;
+    let personId: number | null = null;
+    if (personIdRaw != null && personIdRaw !== "") {
+      const n = typeof personIdRaw === "number" ? personIdRaw : Number(personIdRaw);
+      if (Number.isFinite(n)) personId = n;
+    }
     const fromDesc = row.recordType === "interest" && row.interestDescription
       ? extractAmountFromText(row.interestDescription)
       : null;
@@ -148,6 +170,9 @@ export async function getOrganisationProfilePageData(
       sourceId: r.sourceId,
       sourceName: r.sourceName,
       interestDescription: row.recordType === "interest" ? row.interestDescription ?? row.summary : undefined,
+      personId,
+      personName: row.personName ?? null,
+      personSlug: row.personSlug ?? null,
     };
   });
 
@@ -188,11 +213,19 @@ export async function getOrganisationProfilePageData(
 
   const totalDonatedAmount = topRecipientsRows.reduce((acc, r) => acc + Number(r.totalAmount || 0), 0);
 
+  const companyProfile =
+    org.companiesHouseId?.trim()
+      ? await getCompaniesHouseSnapshot(org.companiesHouseId)
+      : null;
+
   return {
     id: org.id,
     name: org.name,
     slug: org.slug,
     orgType: org.orgType,
+    sector: org.sector ?? null,
+    companiesHouseId: org.companiesHouseId ?? null,
+    companyProfile,
     summaryStats: {
       totalRecords,
       totalDonations,
@@ -366,4 +399,21 @@ export async function getOrganisationAbsenceSignals(opts: {
     observedCount,
     missingPeople,
   };
+}
+
+/** Resolve organisation slug from UK Companies House company number (trimmed, no spaces). */
+export async function getOrganisationSlugByCompaniesHouseId(companyNumberRaw: string): Promise<string | null> {
+  const cn = companyNumberRaw.trim().replace(/\s+/g, "");
+  if (!cn) return null;
+  const rows = await db
+    .select({ slug: organisations.slug })
+    .from(organisations)
+    .where(
+      and(
+        isNotNull(organisations.companiesHouseId),
+        sql`trim(${organisations.companiesHouseId}) = ${cn}`,
+      ),
+    )
+    .limit(1);
+  return rows[0]?.slug ?? null;
 }

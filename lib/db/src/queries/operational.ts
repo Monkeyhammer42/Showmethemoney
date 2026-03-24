@@ -2,7 +2,7 @@ import { db } from "../index";
 import { sourceWatchlist, ingestionRuns, ingestionRunItems } from "../schema/ingestion";
 import { sources, type Source } from "../schema/sources";
 import { records } from "../schema/records";
-import { eq, and, desc, sql, count, inArray, isNotNull } from "drizzle-orm";
+import { eq, and, desc, sql, count, isNotNull, isNull } from "drizzle-orm";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -87,6 +87,7 @@ export type PossibleDuplicateGroup = {
   title: string;
   amount: string | null;
   sourceId: number;
+  ecRef: string | null;
   count: number;
   exampleRecordIds: number[];
 };
@@ -100,33 +101,35 @@ export async function getPossibleDuplicates(opts?: { limit?: number }): Promise<
       title: records.title,
       amount: records.amount,
       sourceId: records.sourceId,
+      ecRef: records.ecRef,
       count: count().as("count"),
     })
     .from(records)
-    .groupBy(records.recordType, records.title, records.amount, records.sourceId)
+    .groupBy(records.recordType, records.title, records.amount, records.sourceId, records.ecRef)
     .having(sql`count(*) > 1`)
     .orderBy(desc(sql`count(*)`))
     .limit(limit);
 
   const duplicates: PossibleDuplicateGroup[] = [];
   for (const k of dupKeys) {
+    const base = and(
+      eq(records.recordType, k.recordType as any),
+      eq(records.title, k.title),
+      eq(records.sourceId, k.sourceId as any),
+      k.ecRef == null ? isNull(records.ecRef) : eq(records.ecRef, k.ecRef),
+    );
+    const amountClause = k.amount == null ? isNull(records.amount) : eq(records.amount, k.amount);
     const ids = await db
       .select({ id: records.id })
       .from(records)
-      .where(
-        and(
-          eq(records.recordType, k.recordType as any),
-          eq(records.title, k.title),
-          eq(records.amount, k.amount),
-          eq(records.sourceId, k.sourceId as any),
-        ),
-      )
+      .where(and(base, amountClause))
       .limit(6);
     duplicates.push({
       recordType: String(k.recordType),
       title: k.title,
       amount: k.amount ? String(k.amount) : null,
       sourceId: Number(k.sourceId),
+      ecRef: k.ecRef != null ? String(k.ecRef) : null,
       count: Number((k as any).count ?? ids.length),
       exampleRecordIds: ids.map((x) => x.id),
     });

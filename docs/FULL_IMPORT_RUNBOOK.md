@@ -74,14 +74,17 @@ PARLIAMENT_MAX_BATCHES=1000 pnpm --filter @workspace/scripts import:parliament-m
 
 ```bash
 pnpm --filter @workspace/scripts import:report
+pnpm --filter @workspace/scripts import:assessment
 ```
 
-This prints headline counts:
+`import:report` prints headline counts:
 
 - people / people with `parliament_member_id`
 - organisations / appgs
 - records by type (donation, interest, travel, appg officer/support)
 - linked-record counts (person/org/appg)
+
+`import:assessment` writes JSONL under `scripts/.cache/import-uncategorised/` (RMFI rows with no linked record, EC `ingestion_run_items` failures, APPG keyword hints; local importers may also write unmatched samples). See `docs/QA_COPY_AND_TEST_PLAN.md` §4.
 
 ## 5) Reprocess without redownloading (fast refactor loop)
 
