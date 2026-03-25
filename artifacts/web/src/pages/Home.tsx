@@ -52,7 +52,7 @@ export default function Home() {
             money=influence
           </Badge>
           <h1 className="text-4xl md:text-6xl lg:text-7xl font-serif font-bold tracking-tight max-w-4xl leading-tight">
-            Mapping <span className="text-blue-400">influence</span> in UK politics.
+            Mapping <span className="text-emerald-400">influence</span> in UK politics.
           </h1>
           <p className="mt-6 text-lg md:text-xl text-slate-300 max-w-2xl leading-relaxed">
             Trace donations, interests, and sponsored travel to their source. Every link leads to verifiable public records.
@@ -65,11 +65,11 @@ export default function Home() {
                 name="q"
                 type="text" 
                 placeholder="Search by name, constituency, or organisation..." 
-                className="w-full pl-14 pr-32 py-4 md:py-5 rounded-2xl bg-white text-slate-900 text-lg border-2 border-transparent focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all shadow-xl"
+                className="w-full pl-14 pr-32 py-4 md:py-5 rounded-2xl bg-white text-slate-900 text-lg border-2 border-transparent focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 transition-all shadow-xl"
               />
               <button 
                 type="submit"
-                className="absolute right-2 top-2 bottom-2 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors"
+                className="absolute right-2 top-2 bottom-2 px-6 bg-primary hover:opacity-90 text-primary-foreground rounded-xl font-medium transition-opacity"
               >
                 Search
               </button>
@@ -82,7 +82,7 @@ export default function Home() {
         <Container>
           <div className="mb-10">
             <h2 className="text-2xl font-serif font-bold text-slate-900 flex items-center gap-2">
-              <Compass className="w-6 h-6 text-blue-600" />
+              <Compass className="w-6 h-6 text-primary" />
               Start here
             </h2>
             <p className="mt-2 text-slate-600">
@@ -91,20 +91,20 @@ export default function Home() {
           </div>
           <div className="grid md:grid-cols-3 gap-6">
             <Link href="/search">
-              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Find your MP</h4>
+              <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
+                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Find your MP</h4>
                 <p className="text-sm text-slate-500 mt-1">Search by name or constituency. View their donations, interests, and financial links in one place.</p>
               </Card>
             </Link>
             <Link href="/journalist?recordType=donation">
-              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Dig into donor networks</h4>
+              <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
+                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Dig into donor networks</h4>
                 <p className="text-sm text-slate-500 mt-1">Filter by amount, sector, party, and date. Share your filter with a copyable link.</p>
               </Card>
             </Link>
             <Link href="/graph-explorer">
-              <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Trace influence paths</h4>
+              <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
+                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Trace influence paths</h4>
                 <p className="text-sm text-slate-500 mt-1">See how people and organisations connect through donations and interests. Filter by date for historical views.</p>
               </Card>
             </Link>
@@ -142,7 +142,7 @@ export default function Home() {
               ))}
             </div>
             <div className="mt-6 text-center">
-              <Link href="/journalist?recordType=donation" className="text-blue-600 font-medium hover:underline text-sm">
+              <Link href="/journalist?recordType=donation" className="text-primary font-medium hover:underline text-sm">
                 Browse all donations →
               </Link>
             </div>
@@ -161,7 +161,7 @@ export default function Home() {
 
           <div className="grid md:grid-cols-3 gap-8">
             <Card className="p-8 border-none shadow-md bg-slate-50">
-              <div className="w-12 h-12 bg-blue-100 text-blue-700 rounded-xl flex items-center justify-center mb-6">
+              <div className="w-12 h-12 bg-primary/10 text-primary rounded-xl flex items-center justify-center mb-6">
                 <Database className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-bold mb-3 text-slate-900">1. Raw Source Layer</h3>
@@ -192,7 +192,7 @@ export default function Home() {
           </div>
           
           <div className="mt-12 text-center">
-            <Link href="/methodology" className="inline-flex items-center text-blue-600 font-medium hover:text-blue-800 hover:underline">
+            <Link href="/methodology" className="inline-flex items-center text-primary font-medium hover:opacity-80 hover:underline">
               Read our full methodology <ArrowRight className="w-4 h-4 ml-1" />
             </Link>
           </div>
@@ -217,30 +217,30 @@ export default function Home() {
             
             <div className="grid grid-cols-2 gap-4">
               <Link href="/records?recordType=donation">
-                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">💰</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Donations</h4>
+                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Donations</h4>
                   <p className="text-sm text-slate-500 mt-1">Financial contributions</p>
                 </Card>
               </Link>
               <Link href="/records?recordType=travel">
-                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">✈️</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Travel</h4>
+                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Travel</h4>
                   <p className="text-sm text-slate-500 mt-1">Sponsored trips</p>
                 </Card>
               </Link>
               <Link href="/records?recordType=interest">
-                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">🏢</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">Interests</h4>
+                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Interests</h4>
                   <p className="text-sm text-slate-500 mt-1">Declared directorships</p>
                 </Card>
               </Link>
               <Link href="/records?recordType=appg_officer">
-                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group">
+                <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">🏛️</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">APPGs</h4>
+                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">APPGs</h4>
                   <p className="text-sm text-slate-500 mt-1">Parliamentary groups</p>
                 </Card>
               </Link>
@@ -259,10 +259,10 @@ export default function Home() {
               </Link>
 
               <Link href="/graph-explorer">
-                <Card className="p-6 hover:border-blue-200 transition-colors cursor-pointer group col-span-2 md:col-span-2">
+                <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group col-span-2 md:col-span-2">
                   <div className="flex items-center gap-3 mb-2">
-                    <Network className="w-5 h-5 text-blue-600" />
-                    <h4 className="font-bold text-slate-900 group-hover:text-blue-700 transition-colors">
+                    <Network className="w-5 h-5 text-primary" />
+                    <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">
                       Graph Explorer
                     </h4>
                   </div>

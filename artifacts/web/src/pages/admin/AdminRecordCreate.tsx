@@ -80,7 +80,7 @@ export default function AdminRecordCreate() {
               <select className={inputCls} value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
                 {sources.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.sourceType})
+                    {s.name}
                   </option>
                 ))}
               </select>

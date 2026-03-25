@@ -83,12 +83,12 @@ export default function PlanningIndex() {
     <Container className="py-12 pb-24 min-w-0">
       <PageIntro
         title="Planning applications"
-        description="Browse planning applications across councils. Filter by council or status. Data is from our seed (SEED_PROFILE=local-demo) and manual imports. If you see no applications, run the seed or import from planning.data.gov.uk."
+        description="Browse planning applications across local councils. Filter by council or status."
       />
 
       <div className="mb-6 flex flex-wrap gap-4">
         <div>
-          <label className="text-xs font-medium text-muted-foreground block mb-1">Council slug</label>
+          <label className="text-xs font-medium text-muted-foreground block mb-1">Filter by council</label>
           <input
             type="text"
             value={councilFilter}

@@ -98,11 +98,6 @@ export default function SourceDetail() {
             </SectionHeading>
             <p className="text-muted-foreground mb-6">
               These structured records were derived directly from this source document.
-              {source.linkedRecordsTotal != null && source.linkedRecordsTotal > source.linkedRecords.length && (
-                <span className="block mt-2 text-sm">
-                  Showing most recent {source.linkedRecords.length.toLocaleString()} of {source.linkedRecordsTotal.toLocaleString()} records.
-                </span>
-              )}
             </p>
             {source.linkedRecords.length > 0 && (() => {
               const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = source.linkedRecords.reduce(

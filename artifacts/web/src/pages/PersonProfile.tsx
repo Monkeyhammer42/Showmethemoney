@@ -234,7 +234,7 @@ export default function PersonProfile() {
       : formatPersonSubtitle(person.party, person.chamber, person.constituency);
   const showOneConnectedGraph = hasNationalRole && hasLocalRole;
 
-  const parliamentMemberId = person.parliamentMemberId ?? null;
+  const parliamentMemberId = (person as Record<string, unknown>).parliamentMemberId ?? null;
   const parliamentConfigured = !!parliament && "configured" in parliament && parliament.configured;
   const parliamentActivity = parliamentConfigured ? parliament.activity : undefined;
   const parliamentSynopsis = (parliamentActivity?.synopsis ?? "").replace(/<[^>]*>/g, "").trim();

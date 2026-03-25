@@ -190,9 +190,9 @@ export function PatternsPanel(props: {
             <EmptyState title="No burst peaks" description="Try all time or a broader record-type filter." />
           ) : (
             <ul className="space-y-4">
-              {peakWindows.map((w) => (
+              {peakWindows.map((w, i) => (
                 <li
-                  key={`${w.windowStart}-${w.windowEnd}`}
+                  key={`${w.windowStart}-${w.windowEnd}-${i}`}
                   className="rounded-2xl border-2 border-sky-100 bg-gradient-to-br from-white to-sky-50/40 dark:from-card dark:to-sky-950/20 p-4 shadow-sm"
                 >
                   <div className="text-lg font-bold text-foreground">

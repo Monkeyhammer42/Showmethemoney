@@ -216,7 +216,14 @@ export default function RecordDetail() {
             return <div className="mt-4 text-2xl font-bold text-emerald-700">{display}</div>;
           })()}
           {record.summary && (
-            <p className="mt-4 text-lg text-slate-600 max-w-4xl leading-relaxed">{record.summary}</p>
+            record.summary.includes("|") ? (
+              <div className="mt-4">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground block mb-1">Source excerpt</span>
+                <pre className="mt-1 text-xs text-slate-600 bg-white/60 border border-slate-200 rounded-lg px-4 py-3 whitespace-pre-wrap break-words font-mono leading-relaxed max-w-4xl overflow-x-auto">{record.summary}</pre>
+              </div>
+            ) : (
+              <p className="mt-4 text-lg text-slate-600 max-w-4xl leading-relaxed">{record.summary}</p>
+            )
           )}
         </div>
 

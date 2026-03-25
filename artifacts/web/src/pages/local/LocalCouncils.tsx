@@ -52,7 +52,7 @@ export default function LocalCouncils() {
       />
 
       <div className="mb-8">
-        <label className="text-sm font-medium text-muted-foreground block mb-2">Search by name or slug</label>
+        <label className="text-sm font-medium text-muted-foreground block mb-2">Search by name</label>
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <input

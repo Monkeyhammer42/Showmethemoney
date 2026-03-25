@@ -159,14 +159,14 @@ export default function AdminWatchlist() {
             onChange={(e) => setForm((f) => ({ ...f, sourceType: e.target.value }))}
             className="px-3 py-2 rounded border border-border bg-background text-sm"
           >
-            <option value="electoral_commission">electoral_commission</option>
-            <option value="register_of_interests">register_of_interests</option>
-            <option value="appg_register">appg_register</option>
-            <option value="companies_house">companies_house</option>
-            <option value="parliamentary_record">parliamentary_record</option>
-            <option value="lobbying_register">lobbying_register</option>
-            <option value="manual_entry">manual_entry</option>
-            <option value="other">other</option>
+            <option value="electoral_commission">Electoral Commission</option>
+            <option value="register_of_interests">Register of Interests</option>
+            <option value="appg_register">APPG Register</option>
+            <option value="companies_house">Companies House</option>
+            <option value="parliamentary_record">Parliamentary Record</option>
+            <option value="lobbying_register">Lobbying Register</option>
+            <option value="manual_entry">Manual Entry</option>
+            <option value="other">Other</option>
           </select>
           <select
             value={form.checkFrequency}

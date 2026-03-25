@@ -359,9 +359,12 @@ export default function OrganisationProfile() {
   }
 
   const subtitle =
-    [organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]
+    [
+      organisation.orgType && organisation.orgType !== "Other" && organisation.orgType,
+      organisation.sector && organisation.sector,
+    ]
       .filter(Boolean)
-      .join(" · ") || null;
+      .join(" · ") || (organisation.orgType ?? null);
 
   const chCompanyNo = organisation.companiesHouseId?.trim().replace(/\s+/g, "") ?? "";
   const chRegisterUrlFallback = chCompanyNo
@@ -424,19 +427,19 @@ export default function OrganisationProfile() {
             {parliamentOrg && parliamentOrg.configuredCount > 0 && (
               <a href="#parliament" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Parliament.uk</a>
             )}
-          </div>
-          <div className="flex items-center gap-2">
-            <WatchlistButton
-              entityType="organisation"
-              entityId={organisation.id}
-              slug={organisation.slug}
-              name={organisation.name}
-            />
-            <SaveInvestigationButton
-              type="entity"
-              payload={{ entityType: "organisation", slug: organisation.slug }}
-              defaultName={organisation.name}
-            />
+            <div className="ml-auto flex items-center gap-2">
+              <WatchlistButton
+                entityType="organisation"
+                entityId={organisation.id}
+                slug={organisation.slug}
+                name={organisation.name}
+              />
+              <SaveInvestigationButton
+                type="entity"
+                payload={{ entityType: "organisation", slug: organisation.slug }}
+                defaultName={organisation.name}
+              />
+            </div>
           </div>
         </div>
 

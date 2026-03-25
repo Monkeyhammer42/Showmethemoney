@@ -16,16 +16,15 @@ export default function Corrections() {
 
         <Card className="my-8 p-8 border-yellow-200 bg-yellow-50 shadow-sm">
           <h3 className="text-xl font-bold text-yellow-900 mt-0 mb-4">Report an Inaccuracy</h3>
-          <p className="text-yellow-800 mb-0">
+          <p className="text-yellow-800 mb-3">
             If you represent an entity listed on this site or are an independent researcher who has spotted an error, please email us immediately at <strong>corrections@influencetracker.example.com</strong>.
-            <br/><br/>
-            Please include:
-            <ul className="mt-2 mb-0">
-              <li>The URL of the page containing the error</li>
-              <li>The specific claim that is incorrect</li>
-              <li>A link to the correct public record or primary source proving the inaccuracy</li>
-            </ul>
           </p>
+          <p className="text-yellow-800 mb-2">Please include:</p>
+          <ul className="mt-1 mb-0 text-yellow-800 list-disc pl-5 space-y-1">
+            <li>The URL of the page containing the error</li>
+            <li>The specific claim that is incorrect</li>
+            <li>A link to the correct public record or primary source proving the inaccuracy</li>
+          </ul>
         </Card>
 
         <SectionHeading>How We Handle Disputes</SectionHeading>

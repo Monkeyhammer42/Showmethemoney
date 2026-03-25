@@ -160,7 +160,7 @@ export default function AdminQualityDashboard() {
           ) : (
             <div className="mt-3 text-sm text-muted-foreground">No verification data.</div>
           )}
-          <div className="mt-4 flex gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             <Link href="/admin/verification" className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-border hover:bg-slate-100">
               <ShieldAlert className="w-3.5 h-3.5" /> Verification
             </Link>
