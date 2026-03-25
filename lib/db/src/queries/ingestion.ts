@@ -297,10 +297,10 @@ export async function updateIngestionRunStatus(
 
 export async function createIngestionRunItem(data: {
   runId: number;
-  rawRowId?: number;
-  rowIndex?: number;
+  rawRowId?: number | null;
+  rowIndex?: number | null;
   rawData?: string;
-  recordId?: number;
+  recordId?: number | null;
   status: IngestionStatus;
   errorMessage?: string;
 }): Promise<{ id: number }> {

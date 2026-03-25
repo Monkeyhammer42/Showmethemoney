@@ -1,7 +1,7 @@
 import { db, people } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { createIngestionRun, updateIngestionRunStatus, createIngestionRunItem } from "@workspace/db/queries";
-import { pool } from "../pipeline.js";
+import { ensureEntityIdentity, pool } from "../pipeline.js";
 
 const BASE = "https://members-api.parliament.uk/api";
 const TAKE = 20; // API max
@@ -89,6 +89,16 @@ async function upsertMember(member: ApiMember): Promise<UpsertResult> {
         updatedAt: new Date(),
       })
       .where(eq(people.id, byParliamentId[0].id));
+    await ensureEntityIdentity(
+      { type: "person", id: byParliamentId[0].id },
+      "parliament_member_id",
+      String(memberId),
+    );
+    await ensureEntityIdentity(
+      { type: "person", id: byParliamentId[0].id },
+      "people_slug",
+      byParliamentId[0].slug,
+    );
     return { created: 0, updated: 1, skipped: 0 };
   }
 
@@ -116,18 +126,44 @@ async function upsertMember(member: ApiMember): Promise<UpsertResult> {
         updatedAt: new Date(),
       })
       .where(eq(people.id, bySlug[0].id));
+    const slugRow = await db
+      .select({ id: people.id, slug: people.slug })
+      .from(people)
+      .where(eq(people.id, bySlug[0].id))
+      .limit(1);
+    if (slugRow[0]) {
+      await ensureEntityIdentity(
+        { type: "person", id: slugRow[0].id },
+        "parliament_member_id",
+        String(memberId),
+      );
+      await ensureEntityIdentity(
+        { type: "person", id: slugRow[0].id },
+        "people_slug",
+        slugRow[0].slug,
+      );
+    }
     return { created: 0, updated: 1, skipped: 0 };
   }
 
   const slug = `${baseSlug}-${memberId}`;
-  await db.insert(people).values({
-    name,
-    slug,
-    party,
-    chamber,
-    constituency,
-    parliamentMemberId: memberId,
-  });
+  const [inserted] = await db
+    .insert(people)
+    .values({
+      name,
+      slug,
+      party,
+      chamber,
+      constituency,
+      parliamentMemberId: memberId,
+    })
+    .returning({ id: people.id, slug: people.slug });
+  await ensureEntityIdentity(
+    { type: "person", id: inserted.id },
+    "parliament_member_id",
+    String(memberId),
+  );
+  await ensureEntityIdentity({ type: "person", id: inserted.id }, "people_slug", inserted.slug);
   return { created: 1, updated: 0, skipped: 0 };
 }
 
@@ -198,7 +234,6 @@ async function main() {
       recordsCreated: created,
       recordsUpdated: updated,
       recordsErrored: errored,
-      errorMessage: null,
     });
     console.log(`Done. processed=${processed} created=${created} updated=${updated} skipped=${skipped} errored=${errored}`);
   } catch (err) {

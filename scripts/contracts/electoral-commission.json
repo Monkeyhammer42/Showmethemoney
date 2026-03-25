@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "source": "electoral_commission",
+  "requiredCsvColumns": ["RegulatedEntityName", "DonorName", "Value"],
+  "parser": "ec_v1"
+}

@@ -1,4 +1,5 @@
 import { db, pool } from "@workspace/db";
+import { seedStressExhaustive } from "./seed-stress-exhaustive.js";
 import {
   sources,
   sourceDocuments,
@@ -711,7 +712,6 @@ async function seedFeatureCoverage(opts: {
   // Entities (keep slugs unique to avoid collisions with the default seed).
   const mpCentral = await ensurePerson("fc-mp-central", {
     name: "FC Central MP",
-    slug: "fc-mp-central",
     party: "Green Party",
     chamber: "House of Commons",
     constituency: "Centralshire",
@@ -719,7 +719,6 @@ async function seedFeatureCoverage(opts: {
 
   const mpAbsencePeerLinked1 = await ensurePerson("fc-mp-absence-linked-1", {
     name: "FC Absence Linked MP 1",
-    slug: "fc-mp-absence-linked-1",
     party: "Green Party",
     chamber: "House of Commons",
     constituency: "Absenceborough",
@@ -727,7 +726,6 @@ async function seedFeatureCoverage(opts: {
 
   const mpAbsencePeerMissing = await ensurePerson("fc-mp-absence-missing", {
     name: "FC Absence Missing MP",
-    slug: "fc-mp-absence-missing",
     party: "Green Party",
     chamber: "House of Commons",
     constituency: "Missington",
@@ -735,7 +733,6 @@ async function seedFeatureCoverage(opts: {
 
   const mpSharedB = await ensurePerson("fc-mp-shared-b", {
     name: "FC Shared MP B",
-    slug: "fc-mp-shared-b",
     party: "Labour",
     chamber: "House of Commons",
     constituency: "Sharedvale",
@@ -743,7 +740,6 @@ async function seedFeatureCoverage(opts: {
 
   const mpPathTarget = await ensurePerson("fc-mp-path-target", {
     name: "FC Path Target MP",
-    slug: "fc-mp-path-target",
     party: "Liberal Democrat",
     chamber: "House of Commons",
     constituency: "Targetshire",
@@ -751,7 +747,6 @@ async function seedFeatureCoverage(opts: {
 
   const orgCentral = await ensureOrg("fc-org-central", {
     name: "FC Central Organisation Ltd",
-    slug: "fc-org-central",
     orgType: "Private company",
     sector: "Finance",
     companiesHouseId: "11111111",
@@ -759,7 +754,6 @@ async function seedFeatureCoverage(opts: {
 
   const orgAbsence = await ensureOrg("fc-org-absence", {
     name: "FC Absence Comparator Org Ltd",
-    slug: "fc-org-absence",
     orgType: "Private company",
     sector: "Finance",
     companiesHouseId: "22222222",
@@ -767,7 +761,6 @@ async function seedFeatureCoverage(opts: {
 
   const orgMid = await ensureOrg("fc-org-mid", {
     name: "FC Graph Mid Organisation Ltd",
-    slug: "fc-org-mid",
     orgType: "Private company",
     sector: "Technology",
     companiesHouseId: "33333333",
@@ -775,21 +768,18 @@ async function seedFeatureCoverage(opts: {
 
   const orgDonorA = await ensureOrg("fc-org-donor-a", {
     name: "FC Donor Org A Ltd",
-    slug: "fc-org-donor-a",
     orgType: "Private company",
     sector: "Energy",
     companiesHouseId: "44444444",
   });
   const orgDonorB = await ensureOrg("fc-org-donor-b", {
     name: "FC Donor Org B Ltd",
-    slug: "fc-org-donor-b",
     orgType: "Private company",
     sector: "Defence",
     companiesHouseId: "55555555",
   });
   const orgDonorC = await ensureOrg("fc-org-donor-c", {
     name: "FC Donor Org C Ltd",
-    slug: "fc-org-donor-c",
     orgType: "Private company",
     sector: "Property",
     companiesHouseId: "66666666",
@@ -797,7 +787,6 @@ async function seedFeatureCoverage(opts: {
 
   const orgShared = await ensureOrg("fc-org-shared", {
     name: "FC Shared Intermediary Org Ltd",
-    slug: "fc-org-shared",
     orgType: "Private company",
     sector: "Finance",
     companiesHouseId: "77777777",
@@ -805,7 +794,6 @@ async function seedFeatureCoverage(opts: {
 
   const appgInfluence = await ensureAppg("fc-appg-influence", {
     name: "FC APPG Influence (demo)",
-    slug: "fc-appg-influence",
     purpose: "Demonstration of APPG influence surface fixtures.",
     category: "Demonstration",
   });
@@ -1973,16 +1961,25 @@ async function seed() {
     )
     .limit(1);
 
-  if (seedProfile === "feature-coverage") {
+  if (seedProfile === "stress") {
     await seedFeatureCoverage({ srcEc, srcRegister, srcTravel, srcAppg });
-  }
-
-  if (seedProfile === "local-demo") {
     await seedLocalDemoFixtures({ eleanor, orgWhitfield });
+    await seedStressExhaustive({ srcEc, srcRegister, srcTravel, srcAppg, eleanor, orgWhitfield });
+  } else {
+    if (seedProfile === "feature-coverage") {
+      await seedFeatureCoverage({ srcEc, srcRegister, srcTravel, srcAppg });
+    }
+    if (seedProfile === "local-demo") {
+      await seedLocalDemoFixtures({ eleanor, orgWhitfield });
+    }
   }
 
   console.log("\nSeed complete.");
-  if (seedProfile === "feature-coverage") {
+  if (seedProfile === "stress") {
+    console.log(
+      "Stress profile: default + feature-coverage + local-demo + exhaustive stress fixtures (see docs/SEED-STRESS.md).",
+    );
+  } else if (seedProfile === "feature-coverage") {
     console.log("Feature-coverage fixtures added for analytics endpoints.");
   } else if (seedProfile === "local-demo") {
     console.log("Includes local-demo: Riversdale council, planning apps, CH cache stub.");
@@ -1995,7 +1992,11 @@ async function seed() {
   console.log("  /person/amelia-grant");
   console.log("  /appg/climate-energy-parliamentary");
   if (firstEcRecord[0]) console.log(`  /records/${firstEcRecord[0].id}`);
-  if (seedProfile === "local-demo") {
+  if (seedProfile === "stress") {
+    console.log("  /person/stress-hop-person-0");
+    console.log("  /organisation/stress-hop-org-0");
+  }
+  if (seedProfile === "local-demo" || seedProfile === "stress") {
     console.log("  GET /api/local/councils/riversdale");
     console.log("  GET /api/local/planning/1 (after push — use id from JSON)");
   }

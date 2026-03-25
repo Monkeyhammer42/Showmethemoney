@@ -1,7 +1,7 @@
-import { pgTable, serial, text, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
-import { sourceTypeEnum, reviewStatusEnum } from "./enums";
+import { sourceTypeEnum, reviewStatusEnum, trustLevelEnum } from "./enums";
 
 export const sources = pgTable("sources", {
   id: serial("id").primaryKey(),
@@ -11,6 +11,13 @@ export const sources = pgTable("sources", {
   retrievedAt: timestamp("retrieved_at"),
   excerpt: text("excerpt"),
   reviewStatus: reviewStatusEnum("review_status").default("unreviewed").notNull(),
+  /** Editorial / provenance hint for data freshness UI. */
+  trustLevel: trustLevelEnum("trust_level").default("medium").notNull(),
+  /** Human-readable cadence (e.g. daily, weekly). */
+  updateFrequency: text("update_frequency"),
+  lastSuccessAt: timestamp("last_success_at"),
+  /** Rolling error ratio from recent ingestion runs (0–1). */
+  failureRate: numeric("failure_rate", { precision: 6, scale: 5 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "source": "register_of_interests",
+  "expectedFields": ["id", "category", "member", "fields"],
+  "requiredFields": ["id"],
+  "parser": "rmfi_v1"
+}

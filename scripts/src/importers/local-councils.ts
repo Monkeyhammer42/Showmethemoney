@@ -4,7 +4,7 @@ import { councils } from "@workspace/db";
 import { db } from "@workspace/db/ingestion/pipeline";
 import { getOrCreateSource, fetchAndStoreRaw, pool } from "../pipeline.js";
 
-const LPA_ENDPOINT =
+const LPA_FIRST_PAGE =
   "https://www.planning.data.gov.uk/entity.json?dataset=local-planning-authority&limit=500";
 
 type LpaEntity = {
@@ -16,6 +16,7 @@ type LpaEntity = {
 
 type LpaResponse = {
   entities?: LpaEntity[];
+  links?: { next?: string };
 };
 
 function slugify(text: string): string {
@@ -42,19 +43,37 @@ function inferTier(name: string): string | null {
 }
 
 async function fetchLocalPlanningAuthorities(): Promise<LpaEntity[]> {
-  const response = await fetch(LPA_ENDPOINT, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
-    },
-  });
-  if (!response.ok) {
-    throw new Error(
-      `Planning Data API returned ${response.status}: ${response.statusText}`,
-    );
+  const out: LpaEntity[] = [];
+  const seenEntityIds = new Set<number>();
+  let nextUrl: string | undefined = LPA_FIRST_PAGE;
+  let page = 0;
+
+  while (nextUrl) {
+    page += 1;
+    const response = await fetch(nextUrl, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
+      },
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Planning Data API returned ${response.status}: ${response.statusText} (${nextUrl})`,
+      );
+    }
+    const payload = (await response.json()) as LpaResponse;
+    const batch = payload.entities ?? [];
+    for (const e of batch) {
+      const id = e.entity;
+      if (id != null && seenEntityIds.has(id)) continue;
+      if (id != null) seenEntityIds.add(id);
+      out.push(e);
+    }
+    nextUrl = payload.links?.next;
+    console.log(`  LPA page ${page}: ${batch.length} entities (total so far: ${out.length})`);
   }
-  const payload = (await response.json()) as LpaResponse;
-  return payload.entities ?? [];
+
+  return out;
 }
 
 async function main() {
@@ -68,14 +87,14 @@ async function main() {
   });
 
   try {
-    console.log(`Fetching: ${LPA_ENDPOINT}`);
+    console.log(`Fetching LPA dataset (paginated): ${LPA_FIRST_PAGE}`);
     const entities = await fetchLocalPlanningAuthorities();
-    console.log(`Fetched ${entities.length} local planning authority entities`);
+    console.log(`Fetched ${entities.length} local planning authority entities (all pages)`);
 
     const source = await getOrCreateSource({
       name: "Planning Data - Local Planning Authorities",
       sourceType: "other",
-      url: LPA_ENDPOINT,
+      url: LPA_FIRST_PAGE,
       excerpt: `Imported ${entities.length} local planning authority entities from planning.data.gov.uk.`,
     });
 

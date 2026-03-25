@@ -149,7 +149,7 @@ export async function getBurstActivity(opts: {
     })
     .filter(
       (r): r is { id: number; date: Date; evidenceBand: string } =>
-        Boolean(r) && Boolean(r.date) && !Number.isNaN(r.date.getTime()),
+        r !== null && r.date != null && !Number.isNaN(r.date.getTime()),
     );
 
   if (dated.length === 0) {

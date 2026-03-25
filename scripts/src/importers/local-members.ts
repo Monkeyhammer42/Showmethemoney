@@ -1,15 +1,26 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve as resolvePath } from "node:path";
+import crypto from "node:crypto";
 
 import { and, eq, inArray } from "drizzle-orm";
 import { createIngestionRun, updateIngestionRunStatus } from "@workspace/db/queries";
 import { councils, people, wards, councilMemberships } from "@workspace/db";
 import { db } from "@workspace/db/ingestion/pipeline";
-import { getOrCreateSource, pool } from "../pipeline.js";
+import { ensureEntityIdentity, getOrCreateSource, pool } from "../pipeline.js";
 
+/** Demo-scale York-area extract (not nationwide). Prefer `LOCAL_MEMBERS_CSV_URL` or `LOCAL_MEMBERS_CSV_URLS`. */
 const DEFAULT_MEMBERS_CSV_URL =
   "https://opendata.arcgis.com/datasets/095ffa990984427d83bbf1ddac04fe6c_5.csv";
+
+/** Comma-separated HTTP(S) URLs; merged with a single header row from the first file. */
+const MEMBERS_CSV_URLS_LIST =
+  process.env.LOCAL_MEMBERS_CSV_URLS?.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean) ?? [];
 const MEMBERS_CSV_URL = process.env.LOCAL_MEMBERS_CSV_URL || DEFAULT_MEMBERS_CSV_URL;
+const MEMBERS_CSV_PATH = process.env.LOCAL_MEMBERS_CSV_PATH?.trim()
+  ? resolvePath(process.cwd(), process.env.LOCAL_MEMBERS_CSV_PATH.trim())
+  : undefined;
 /** When CSV has no council column, use this name to match a council (best-effort). */
 const DEFAULT_COUNCIL_NAME = process.env.LOCAL_DEFAULT_COUNCIL_NAME || "York";
 
@@ -21,6 +32,12 @@ type MemberRow = {
   party?: string;
   role?: string;
 };
+
+/** Composite key: council + name + ward (v1) for entity_identities. */
+function localMemberIdentityV1(councilId: number, name: string, ward?: string): string {
+  const p = `${councilId}|${name.trim().toLowerCase()}|${(ward ?? "").trim().toLowerCase()}`;
+  return crypto.createHash("sha256").update(p, "utf8").digest("hex").slice(0, 40);
+}
 
 function slugify(text: string): string {
   return text
@@ -75,6 +92,44 @@ function parseCsv(content: string): string[][] {
   }
 
   return rows;
+}
+
+/** Drop the first line (header) for appending additional CSV bodies. */
+function stripCsvHeader(body: string): string {
+  const m = body.match(/\r?\n/);
+  if (!m || m.index === undefined) return "";
+  return body.slice(m.index + m[0].length);
+}
+
+function mergeCsvBodies(bodies: string[]): string {
+  if (bodies.length === 0) return "";
+  if (bodies.length === 1) return bodies[0]!;
+  const rest = bodies.slice(1).map((b) => stripCsvHeader(b)).filter((s) => s.trim().length > 0);
+  return [bodies[0]!.replace(/\s+$/, ""), ...rest].join("\n");
+}
+
+async function loadMembersCsvText(): Promise<{ text: string; provenance: string }> {
+  if (MEMBERS_CSV_PATH) {
+    const text = await readFile(MEMBERS_CSV_PATH, "utf8");
+    return { text, provenance: MEMBERS_CSV_PATH };
+  }
+  const urls = MEMBERS_CSV_URLS_LIST.length > 0 ? MEMBERS_CSV_URLS_LIST : [MEMBERS_CSV_URL];
+  const bodies: string[] = [];
+  for (const url of urls) {
+    console.log(`Fetching: ${url}`);
+    const response = await fetch(url, {
+      headers: {
+        Accept: "text/csv, text/plain;q=0.9, */*;q=0.8",
+        "User-Agent": "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`Members CSV source returned ${response.status}: ${response.statusText} (${url})`);
+    }
+    bodies.push(await response.text());
+  }
+  const merged = mergeCsvBodies(bodies);
+  return { text: merged, provenance: urls.join(" | ") };
 }
 
 function pickField(record: Record<string, string>, candidates: string[]): string {
@@ -220,19 +275,8 @@ async function main() {
   });
 
   try {
-    console.log(`Fetching: ${MEMBERS_CSV_URL}`);
-    const response = await fetch(MEMBERS_CSV_URL, {
-      headers: {
-        Accept: "text/csv, text/plain;q=0.9, */*;q=0.8",
-        "User-Agent": "UK-Political-Influence-Tracker/1.0 (civic transparency research)",
-      },
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Members CSV source returned ${response.status}: ${response.statusText}`,
-      );
-    }
-    const csv = await response.text();
+    const { text: csv, provenance } = await loadMembersCsvText();
+    console.log(`Source: ${provenance}`);
     const rows = parseCsv(csv);
     const members = normaliseRows(rows);
     console.log(`Parsed ${members.length} member rows`);
@@ -240,7 +284,7 @@ async function main() {
     const source = await getOrCreateSource({
       name: "Local Council Members CSV",
       sourceType: "other",
-      url: MEMBERS_CSV_URL,
+      url: provenance.slice(0, 2048),
       excerpt: `Imported ${members.length} member rows from CSV feed.`,
     });
 
@@ -368,6 +412,13 @@ async function main() {
           createdPeople++;
         }
 
+        await ensureEntityIdentity(
+          { type: "person", id: personId },
+          "local_council_member_v1",
+          localMemberIdentityV1(councilId, member.councillorName, member.wardName),
+          "medium",
+        );
+
         let wardId: number | null = null;
         if (member.wardName) {
           const wardSlug = slugify(member.wardName);
@@ -467,9 +518,13 @@ async function main() {
     console.log(
       `Local members diagnostics: unmatchedCouncil=${skippedUnmatchedCouncil}, duplicateMembership=${skippedDuplicateMembership}, defaultCouncilFallbackUsed=${usedDefaultCouncilFallback}`,
     );
-    if (!process.env.LOCAL_MEMBERS_CSV_URL) {
+    if (
+      !process.env.LOCAL_MEMBERS_CSV_URL &&
+      !MEMBERS_CSV_URLS_LIST.length &&
+      !MEMBERS_CSV_PATH
+    ) {
       console.log(
-        "Note: using default public CSV feed. For your own feed, set LOCAL_MEMBERS_CSV_URL.",
+        "Note: using default public CSV feed (demo-scale). For a national roster, set LOCAL_MEMBERS_CSV_URL, LOCAL_MEMBERS_CSV_URLS, or LOCAL_MEMBERS_CSV_PATH (see docs/FULL_IMPORT_RUNBOOK.md).",
       );
     }
   } catch (err) {

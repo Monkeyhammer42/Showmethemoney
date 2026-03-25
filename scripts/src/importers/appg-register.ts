@@ -8,8 +8,15 @@ import {
   insertAppgOfficerDetail,
   insertAppgSupportDetail,
   linkEntity,
+  touchSourceSuccess,
   pool,
 } from "../pipeline.js";
+import { parseImportCli } from "../lib/import-cli.js";
+import {
+  appgDateIso,
+  appgOfficerExternalId,
+  appgSupportExternalId,
+} from "../lib/appg-external-id.js";
 import {
   createIngestionRun,
   updateIngestionRunStatus,
@@ -222,6 +229,12 @@ async function main() {
   console.log("APPG Register Importer");
   console.log("======================");
 
+  const { dryRun } = parseImportCli(process.argv);
+  if (dryRun) {
+    console.log("Dry run: no database writes. Would parse APPG entries and upsert records.");
+    process.exit(0);
+  }
+
   const run = await createIngestionRun({});
   await updateIngestionRunStatus(run.id, {
     status: "running",
@@ -289,6 +302,7 @@ async function main() {
             });
 
             const title = `${officer.role} of ${appgEntry.appgName}`;
+            const dateIso = appgDateIso(appgEntry.date ?? null);
             const record = await upsertCanonicalRecord({
               title,
               summary: `${officer.name} serves as ${officer.role} of the All-Party Parliamentary Group on ${appgEntry.appgName}.`,
@@ -299,6 +313,15 @@ async function main() {
               date: appgEntry.date ?? undefined,
               sourceId: source.id,
               rawSourceRowId: rawRowIds[0],
+              externalIdType: "appg_entry_v1",
+              externalId: appgOfficerExternalId(
+                appgEntry.appgName,
+                officer.name,
+                officer.role,
+                dateIso,
+              ),
+              parseVersion: "appg_v1",
+              parseConfidence: 0.65,
               personId: person.id,
               appgId: appg.id,
             });
@@ -353,6 +376,7 @@ async function main() {
 
           try {
             const title = `Financial support for ${appgEntry.appgName}`;
+            const dateIso = appgDateIso(appgEntry.date ?? null);
             const record = await upsertCanonicalRecord({
               title,
               summary: `${support.provider} provided ${support.supportType.toLowerCase()} support${support.value ? ` valued at £${support.value}` : ""} to the APPG on ${appgEntry.appgName}.`,
@@ -364,6 +388,16 @@ async function main() {
               date: appgEntry.date ?? undefined,
               sourceId: source.id,
               rawSourceRowId: rawRowIds[0],
+              externalIdType: "appg_entry_v1",
+              externalId: appgSupportExternalId(
+                appgEntry.appgName,
+                support.provider,
+                support.supportType,
+                support.value,
+                dateIso,
+              ),
+              parseVersion: "appg_v1",
+              parseConfidence: 0.65,
               appgId: appg.id,
             });
 
@@ -425,6 +459,8 @@ async function main() {
       recordsUpdated: updated,
       recordsErrored: errored,
     });
+
+    await touchSourceSuccess(source.id);
 
     console.log(
       `\nDone! Created: ${created}, Updated: ${updated}, Errored: ${errored}`,

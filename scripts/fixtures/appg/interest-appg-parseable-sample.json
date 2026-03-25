@@ -1,0 +1,30 @@
+{
+  "id": 14820,
+  "summary": "Officer of the All-Party Parliamentary Group on Azerbaijan (Chair).",
+  "parentInterestId": null,
+  "registrationDate": "2026-03-23",
+  "publishedDate": "2026-03-23",
+  "updatedDates": [],
+  "category": {
+    "id": 8,
+    "number": "7",
+    "name": "Shareholdings",
+    "parentCategoryIds": [],
+    "type": "Commons",
+    "links": [{ "rel": "self", "href": "https://interests-api.parliament.uk/api/v1/Categories/8", "method": "GET" }]
+  },
+  "member": {
+    "id": 4462,
+    "nameDisplayAs": "Tom Tugendhat",
+    "nameListAs": "Tugendhat, Tom",
+    "house": "Commons",
+    "memberFrom": "Tonbridge",
+    "party": "Conservative",
+    "links": [{ "rel": "self", "href": "https://members-api.parliament.uk/api/Members/4462", "method": "GET" }]
+  },
+  "fields": [],
+  "childInterests": [],
+  "links": [{ "rel": "self", "href": "https://interests-api.parliament.uk/api/v1/Interests/14820", "method": "GET" }],
+  "rectified": false,
+  "rectifiedDetails": null
+}

@@ -51,6 +51,7 @@ export async function getCentralPeople(opts?: { limit?: number }): Promise<Centr
   const byId = new Map(peopleRows.map((p) => [p.id, p]));
   const result: CentralPerson[] = [];
   for (const r of rows.slice(0, limit)) {
+    if (r.personId == null) continue;
     const p = byId.get(r.personId);
     if (p) {
       result.push({
@@ -96,6 +97,7 @@ export async function getCentralOrganisations(opts?: { limit?: number }): Promis
   const byId = new Map(orgRows.map((o) => [o.id, o]));
   const result: CentralOrganisation[] = [];
   for (const r of rows.slice(0, limit)) {
+    if (r.organisationId == null) continue;
     const o = byId.get(r.organisationId);
     if (o) {
       result.push({

@@ -121,7 +121,7 @@ export async function getSourcePageData(id: number): Promise<SourcePageData | nu
     const fromTravelCost = r.recordType === "travel" && (r as { travelCost?: string | null }).travelCost
       ? (r as { travelCost?: string | null }).travelCost
       : null;
-    const effectiveAmount = r.amount ?? fromDesc ?? fromSummary ?? fromTravelCost;
+    const effectiveAmount = (r.amount ?? fromDesc ?? fromSummary ?? fromTravelCost) ?? null;
 
     formattedRecords.push({
       id: r.id,

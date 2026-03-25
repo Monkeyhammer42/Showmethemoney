@@ -7,8 +7,12 @@ import {
   upsertInterestDetail,
   upsertTravelDetail,
   linkEntity,
+  insertIngestionStructuredError,
+  touchSourceSuccess,
   pool,
 } from "../pipeline.js";
+import { parseImportCli } from "../lib/import-cli.js";
+import { loadRmfiContract, validateRmfiInterestShape } from "../lib/contract-check.js";
 import { db, relationships } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import {
@@ -70,6 +74,17 @@ async function main() {
   console.log("Register of Members' Financial Interests Importer");
   console.log("==================================================");
 
+  const { dryRun, since } = parseImportCli(process.argv);
+  if (dryRun) {
+    console.log("Dry run: no database writes. Would fetch RMFI interests and upsert records.");
+    process.exit(0);
+  }
+  if (since) {
+    console.warn(
+      "Note: --since is not applied to RMFI (API has no documented date filter); running full scan.",
+    );
+  }
+
   const run = await createIngestionRun({});
   await updateIngestionRunStatus(run.id, {
     status: "running",
@@ -80,6 +95,17 @@ async function main() {
     console.log(`Fetching: ${INTERESTS_ENDPOINT}`);
     const interests = await fetchAllInterests();
     console.log(`Fetched ${interests.length} interests from API`);
+
+    const rmfiContract = loadRmfiContract();
+    const sample = interests[0] as unknown as Record<string, unknown> | undefined;
+    if (sample) {
+      const missing = validateRmfiInterestShape(sample, rmfiContract);
+      if (missing.length > 0) {
+        console.warn(
+          `[rmfi contract] Missing required fields (upstream may have changed): ${missing.join(", ")}`,
+        );
+      }
+    }
 
     const source = await getOrCreateSource({
       name: "Register of Members' Financial Interests",
@@ -103,6 +129,26 @@ async function main() {
       const interest = interests[i];
       let recordId = 0;
       try {
+        if (interest.id == null) {
+          await insertIngestionStructuredError({
+            runId: run.id,
+            sourceId: source.id,
+            rawRowId: rawRowIds[i],
+            errorType: "missing_interest_id",
+            severity: "warning",
+            message: "Parliament Interests API item missing id — skipped",
+            payloadSnapshot: JSON.stringify(interest).slice(0, 4000),
+          });
+          errored++;
+          continue;
+        }
+
+        const ext = {
+          externalIdType: "rmfi_interest_id" as const,
+          externalId: String(interest.id),
+          parseVersion: "rmfi_v1",
+        };
+
         const travelEntry = parseTravelFromApiInterest(interest);
 
         if (travelEntry) {
@@ -134,6 +180,7 @@ async function main() {
             amount: travelEntry.cost ?? undefined,
             sourceId: source.id,
             rawSourceRowId: rawRowIds[i],
+            ...ext,
             personId: person.id,
             organisationId: orgId ?? undefined,
           });
@@ -250,6 +297,8 @@ async function main() {
       recordsUpdated: updated,
       recordsErrored: errored,
     });
+
+    await touchSourceSuccess(source.id);
 
     console.log(
       `\nDone! Created: ${created}, Updated: ${updated}, Errored: ${errored} (${travelCount} travel records)`,

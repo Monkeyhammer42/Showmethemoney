@@ -10,6 +10,7 @@ import {
   upsertCanonicalRecord,
   upsertDonationDetail,
   linkEntity,
+  touchSourceSuccess,
 } from "./pipeline.js";
 import { extractEcRefFromEcCsvRow } from "./ecRef.js";
 import { updateIngestionRunStatus, createIngestionRunItem } from "../queries/ingestion.js";
@@ -287,6 +288,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             sourceId: source.id,
             rawSourceRowId: rawRowIds[i],
             ecRef,
+            parseVersion: "ec_v1",
             personId: person.id,
             organisationId: org?.id ?? undefined,
           });
@@ -349,6 +351,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
         ? "Warning: pagination repeated pages; import completed with date-cursor fallback/early stop."
         : undefined,
     });
+    await touchSourceSuccess(source.id);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     await updateIngestionRunStatus(runId, {

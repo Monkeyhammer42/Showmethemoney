@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "source": "appg_register",
+  "expectedFields": ["summary", "category", "fields"],
+  "requiredFields": ["summary"],
+  "parser": "appg_v1"
+}

@@ -79,3 +79,25 @@ export const personLinkReviewStatusEnum = pgEnum("person_link_review_status", [
   "accepted",
   "rejected",
 ]);
+
+/** sources.trust_level — editorial quality / provenance for UI */
+export const trustLevelEnum = pgEnum("trust_level", ["low", "medium", "high"]);
+
+/** ingestion_errors.severity */
+export const ingestionErrorSeverityEnum = pgEnum("ingestion_error_severity", [
+  "info",
+  "warning",
+  "error",
+]);
+
+/** entity_links.link_type — cross-source edge semantics */
+export const entityLinkTypeEnum = pgEnum("entity_link_type", [
+  "donated_to",
+  "received_donation_from",
+  "member_of",
+  "officer_of",
+  "supports",
+  "sponsored_travel",
+  "associated_with",
+  "other",
+]);

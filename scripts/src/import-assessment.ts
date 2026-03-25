@@ -1,6 +1,7 @@
 /**
  * Lists rows that were not categorised into records, or failed during ingest,
- * for manual QA. Writes JSONL under scripts/.cache/import-uncategorised/
+ * for manual QA. Writes JSONL under scripts/.cache/import-uncategorised/ or
+ * scripts/.cache/import-runs/<IMPORT_ASSESSMENT_RUN_ID>/ when set.
  *
  * Run: pnpm --filter @workspace/scripts import:assessment
  */
@@ -8,13 +9,25 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { db, pool } from "@workspace/db";
-import { records, sources, sourceRecordsRaw, ingestionRunItems } from "@workspace/db";
+import {
+  records,
+  sources,
+  sourceRecordsRaw,
+  ingestionRunItems,
+  ingestionErrors,
+} from "@workspace/db";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 
 import type { ApiInterest } from "./lib/rmfi-api-parse.js";
 import { classifyRmfiInterest } from "./lib/rmfi-api-parse.js";
 
-const OUT_DIR = join(process.cwd(), ".cache", "import-uncategorised");
+function resolveOutDir(): string {
+  const runId = process.env.IMPORT_ASSESSMENT_RUN_ID?.trim();
+  if (runId) {
+    return join(process.cwd(), ".cache", "import-runs", runId);
+  }
+  return join(process.cwd(), ".cache", "import-uncategorised");
+}
 
 function maxLines(): number {
   const n = parseInt(process.env.IMPORT_ASSESSMENT_MAX_LINES ?? "50000", 10);
@@ -26,19 +39,23 @@ function appgHintLimit(): number {
   return Number.isFinite(n) && n > 0 ? n : 500;
 }
 
-async function writeJsonl(filename: string, lines: unknown[]): Promise<string> {
-  await mkdir(OUT_DIR, { recursive: true });
-  const path = join(OUT_DIR, filename);
+async function writeJsonl(outDir: string, filename: string, lines: unknown[]): Promise<string> {
+  await mkdir(outDir, { recursive: true });
+  const path = join(outDir, filename);
   const body = lines.map((o) => JSON.stringify(o)).join("\n") + (lines.length ? "\n" : "");
   await writeFile(path, body, "utf8");
   return path;
 }
 
 async function main() {
+  const OUT_DIR = resolveOutDir();
   console.log("Import assessment (uncategorised / failed rows)");
   console.log("==============================================");
   const cap = maxLines();
   console.log(`Output directory: ${OUT_DIR}`);
+  if (process.env.IMPORT_ASSESSMENT_RUN_ID?.trim()) {
+    console.log(`(IMPORT_ASSESSMENT_RUN_ID namespaces output under .cache/import-runs/)`);
+  }
   console.log(`Max lines per DB-backed section: ${cap} (IMPORT_ASSESSMENT_MAX_LINES)`);
 
   const written: string[] = [];
@@ -83,7 +100,7 @@ async function main() {
       rawData: row.rawData,
     });
   }
-  written.push(await writeJsonl("rmfi-raw-without-record.jsonl", rmfiLines));
+  written.push(await writeJsonl(OUT_DIR, "rmfi-raw-without-record.jsonl", rmfiLines));
   console.log(
     `\nRMFI raw rows with no linked record: ${rmfiUnlinked.length} (written)${rmfiMismatch ? `; WARNING: ${rmfiMismatch} classify as travel/interest but DB has no record — investigate` : ""}`,
   );
@@ -114,7 +131,7 @@ async function main() {
     rawRowId: r.rawRowId,
     rawData: r.rawData,
   }));
-  written.push(await writeJsonl("electoral-commission-failed.jsonl", ecLines));
+  written.push(await writeJsonl(OUT_DIR, "electoral-commission-failed.jsonl", ecLines));
   console.log(`Electoral Commission failed rows (from ingestion_run_items): ${ecFailed.length}`);
 
   // --- Heuristic: RMFI raw text that may mention APPG (for manual cross-check vs APPG importer)
@@ -143,10 +160,63 @@ async function main() {
       rawData: r.raw_data,
     });
   }
-  written.push(await writeJsonl("rmfi-appg-keyword-hints.jsonl", appgHintLines));
+  written.push(await writeJsonl(OUT_DIR, "rmfi-appg-keyword-hints.jsonl", appgHintLines));
   console.log(
     `RMFI rows with APPG / all-party text (heuristic, limit ${hintLimit}): ${appgHintLines.length}`,
   );
+
+  // --- ingestion_errors (pipeline-level diagnostics)
+  const ingErrRows = await db
+    .select({
+      id: ingestionErrors.id,
+      runId: ingestionErrors.runId,
+      sourceId: ingestionErrors.sourceId,
+      rawRowId: ingestionErrors.rawRowId,
+      recordReference: ingestionErrors.recordReference,
+      errorType: ingestionErrors.errorType,
+      severity: ingestionErrors.severity,
+      message: ingestionErrors.message,
+      payloadSnapshot: ingestionErrors.payloadSnapshot,
+      createdAt: ingestionErrors.createdAt,
+    })
+    .from(ingestionErrors)
+    .orderBy(desc(ingestionErrors.id))
+    .limit(cap);
+
+  const ingErrLines = ingErrRows.map((r) => ({ kind: "ingestion_error" as const, ...r }));
+  written.push(await writeJsonl(OUT_DIR, "ingestion-errors.jsonl", ingErrLines));
+  console.log(`ingestion_errors rows: ${ingErrRows.length}`);
+
+  // --- Councils with no council_memberships (coverage gap)
+  const councilNoMembers = await db.execute(sql`
+    SELECT c.id AS council_id, c.slug, c.name, c.gss_code AS "gssCode"
+    FROM councils c
+    WHERE NOT EXISTS (SELECT 1 FROM council_memberships cm WHERE cm.council_id = c.id)
+    ORDER BY c.id
+    LIMIT ${cap}
+  `);
+  const councilGapLines = ((councilNoMembers.rows ?? []) as Array<Record<string, unknown>>).map((r) => ({
+    kind: "council_without_memberships" as const,
+    ...r,
+  }));
+  written.push(await writeJsonl(OUT_DIR, "councils-without-memberships.jsonl", councilGapLines));
+  console.log(`Councils with zero memberships (cap ${cap}): ${councilGapLines.length}`);
+
+  // --- MPs (parliament_member_id set) with no local council membership row
+  const mpNoLocal = await db.execute(sql`
+    SELECT p.id AS person_id, p.slug, p.name, p.parliament_member_id AS "parliamentMemberId"
+    FROM people p
+    WHERE p.parliament_member_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM council_memberships cm WHERE cm.person_id = p.id)
+    ORDER BY p.id
+    LIMIT ${cap}
+  `);
+  const mpLines = ((mpNoLocal.rows ?? []) as Array<Record<string, unknown>>).map((r) => ({
+    kind: "mp_without_local_membership" as const,
+    ...r,
+  }));
+  written.push(await writeJsonl(OUT_DIR, "mps-without-local-membership.jsonl", mpLines));
+  console.log(`People with parliament_member_id but no council_membership (cap ${cap}): ${mpLines.length}`);
 
   console.log("\nFiles written:");
   for (const p of written) {

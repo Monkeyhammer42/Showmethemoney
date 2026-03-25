@@ -12,6 +12,7 @@
     "./ingestion/electoralCommissionIngest": "./src/ingestion/electoralCommissionIngest.ts",
     "./ingestion/ecRef": "./src/ingestion/ecRef.ts",
     "./ingestion/executor": "./src/ingestion/executor.ts",
+    "./ingestion/cursors": "./src/ingestion/cursors.ts",
     "./extract-amount": "./src/extract-amount.ts"
   },
   "scripts": {

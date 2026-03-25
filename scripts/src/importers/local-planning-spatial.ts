@@ -49,6 +49,11 @@ function parseDateOrNull(value: string | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+function toPgDateString(d: Date | null): string | null {
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
+}
+
 function parseWktPoint(wkt: string | undefined): LonLat | null {
   if (!wkt) return null;
   const s = wkt.trim();
@@ -381,7 +386,7 @@ async function main() {
         }
 
         const title = entry.name?.trim() || entry.description?.trim() || null;
-        const decidedAt = parseDateOrNull(entry["decision-date"]);
+        const decidedAt = toPgDateString(parseDateOrNull(entry["decision-date"]));
         const addressText = entry["address-text"]?.trim() || null;
 
         const rawPoint = entry.point?.trim() || entry.geometry?.trim();

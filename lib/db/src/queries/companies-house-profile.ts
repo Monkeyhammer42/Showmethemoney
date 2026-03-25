@@ -133,6 +133,13 @@ export async function getCompaniesHouseSnapshot(companyNumberRaw: string): Promi
   const cacheHit = Boolean(cacheRow);
   const summary = extractSummary(cacheRow?.profileJson ?? null);
 
+  const dayStr = (d: unknown): string | null => {
+    if (d == null) return null;
+    if (d instanceof Date) return d.toISOString().slice(0, 10);
+    if (typeof d === "string") return d.slice(0, 10);
+    return null;
+  };
+
   return {
     companyNumber,
     chUrl,
@@ -142,13 +149,13 @@ export async function getCompaniesHouseSnapshot(companyNumberRaw: string): Promi
     officers: officersRows.map((r) => ({
       name: r.name,
       officerRole: r.officerRole,
-      appointedOn: r.appointedOn ? r.appointedOn.toISOString().slice(0, 10) : null,
-      resignedOn: r.resignedOn ? r.resignedOn.toISOString().slice(0, 10) : null,
+      appointedOn: dayStr(r.appointedOn),
+      resignedOn: dayStr(r.resignedOn),
     })),
     pscs: pscRows.map((r) => ({
       name: r.name,
-      notifiedOn: r.notifiedOn ? r.notifiedOn.toISOString().slice(0, 10) : null,
-      ceasedOn: r.ceasedOn ? r.ceasedOn.toISOString().slice(0, 10) : null,
+      notifiedOn: dayStr(r.notifiedOn),
+      ceasedOn: dayStr(r.ceasedOn),
     })),
   };
 }

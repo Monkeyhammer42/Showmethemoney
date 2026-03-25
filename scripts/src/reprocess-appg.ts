@@ -11,6 +11,7 @@ import {
   pool,
   upsertCanonicalRecord,
 } from "./pipeline.js";
+import { appgDateIso, appgOfficerExternalId, appgSupportExternalId } from "./lib/appg-external-id.js";
 
 type ApiField = {
   name?: string | null;
@@ -422,6 +423,7 @@ async function main() {
               name: parsed.memberName,
               chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
             });
+            const dateIso = appgDateIso(parsed.registrationDate ?? null);
             const record = await upsertCanonicalRecord({
               title: `${parsed.role} of ${parsed.appgName}`,
               summary: `${parsed.memberName} serves as ${parsed.role} of the All-Party Parliamentary Group on ${parsed.appgName}.`,
@@ -432,6 +434,15 @@ async function main() {
               date: parsed.registrationDate ?? undefined,
               sourceId,
               rawSourceRowId: row.id,
+              externalIdType: "appg_entry_v1",
+              externalId: appgOfficerExternalId(
+                parsed.appgName,
+                parsed.memberName,
+                parsed.role,
+                dateIso,
+              ),
+              parseVersion: "appg_v1",
+              parseConfidence: 0.65,
               personId: person.id,
               appgId: appg.id,
             });
@@ -469,6 +480,7 @@ async function main() {
               }
               providerOrgIdByKey.set(providerKey, orgId);
             }
+            const dateIso = appgDateIso(parsed.registrationDate ?? null);
             const record = await upsertCanonicalRecord({
               title: `Support for APPG on ${parsed.appgName}`,
               summary: `Declared support for APPG on ${parsed.appgName}: ${providerName}`,
@@ -479,6 +491,16 @@ async function main() {
               date: parsed.registrationDate ?? undefined,
               sourceId,
               rawSourceRowId: row.id,
+              externalIdType: "appg_entry_v1",
+              externalId: appgSupportExternalId(
+                parsed.appgName,
+                providerName,
+                "Declared support",
+                undefined,
+                dateIso,
+              ),
+              parseVersion: "appg_v1",
+              parseConfidence: 0.65,
               organisationId: orgId,
               appgId: appg.id,
             });

@@ -120,8 +120,8 @@ type DateFilter = { dateFrom?: string; dateTo?: string };
 
 function dateFilterConditions(filter?: DateFilter) {
   const conds: ReturnType<typeof and>[] = [];
-  if (filter?.dateFrom) conds.push(gte(records.date, filter.dateFrom));
-  if (filter?.dateTo) conds.push(lte(records.date, filter.dateTo));
+  if (filter?.dateFrom) conds.push(gte(records.date, new Date(filter.dateFrom)));
+  if (filter?.dateTo) conds.push(lte(records.date, new Date(filter.dateTo)));
   return conds.length > 0 ? and(...conds) : undefined;
 }
 

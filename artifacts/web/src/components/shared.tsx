@@ -22,9 +22,13 @@ export function Container({ children, className }: { children: ReactNode; classN
 }
 
 // UI Blocks
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
+export function Card({ children, className, onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {
   return (
-    <div className={cn("bg-card border border-border/50 rounded-xl shadow-sm overflow-hidden", className)}>
+    <div
+      className={cn("bg-card border border-border/50 rounded-xl shadow-sm overflow-hidden", className)}
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+    >
       {children}
     </div>
   );
@@ -47,11 +51,13 @@ export function PageIntro({ title, description }: { title: ReactNode; descriptio
 export function Badge({ 
   children, 
   variant = "default",
-  className 
+  className,
+  title,
 }: { 
   children: ReactNode; 
-  variant?: "default" | "outline" | "success" | "warning" | "danger" | "neutral";
+  variant?: "default" | "outline" | "success" | "warning" | "danger" | "neutral" | "secondary";
   className?: string;
+  title?: string;
 }) {
   const variants = {
     default: "bg-primary text-primary-foreground",

@@ -18,6 +18,7 @@ type ApiField = {
 };
 
 type ApiInterest = {
+  id?: number;
   summary?: string | null;
   category?: { name?: string | null } | null;
   member?: {
@@ -259,6 +260,15 @@ async function main() {
               travelCount++;
               continue;
             }
+            if (interest.id == null) {
+              errored++;
+              continue;
+            }
+            const ext = {
+              externalIdType: "rmfi_interest_id" as const,
+              externalId: String(interest.id),
+              parseVersion: "rmfi_v1",
+            };
             const person = await findOrCreatePerson({
               name: travel.mpName,
               chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
@@ -283,6 +293,7 @@ async function main() {
               amount: travel.cost ?? undefined,
               sourceId,
               rawSourceRowId: row.id,
+              ...ext,
               personId: person.id,
               organisationId: orgId ?? undefined,
             });
@@ -329,6 +340,15 @@ async function main() {
               interestCount++;
               continue;
             }
+            if (interest.id == null) {
+              errored++;
+              continue;
+            }
+            const ext = {
+              externalIdType: "rmfi_interest_id" as const,
+              externalId: String(interest.id),
+              parseVersion: "rmfi_v1",
+            };
             const person = await findOrCreatePerson({
               name: entry.mpName,
               chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
@@ -345,6 +365,7 @@ async function main() {
               date: entry.registeredDate ?? undefined,
               sourceId,
               rawSourceRowId: row.id,
+              ...ext,
               personId: person.id,
             });
             recordId = record.id;
@@ -366,7 +387,7 @@ async function main() {
                 runId: run.id,
                 rawRowId: row.id,
                 rowIndex: row.rowIndex ?? null,
-                recordId,
+                recordId: recordId ?? undefined,
                 status: "completed",
               });
             }

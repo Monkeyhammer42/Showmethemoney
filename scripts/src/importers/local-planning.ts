@@ -38,6 +38,12 @@ function parseDateOrNull(value: string | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Drizzle `date` columns expect `YYYY-MM-DD` strings, not `Date` objects. */
+function toPgDateString(d: Date | null): string | null {
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
+}
+
 async function fetchAllEntities<T>(url: string, maxPages: number): Promise<T[]> {
   const out: T[] = [];
   let nextUrl: string | undefined = url;
@@ -318,7 +324,7 @@ async function main() {
         }
 
         const title = entry.name?.trim() || entry.description?.trim() || null;
-        const decidedAt = parseDateOrNull(entry["decision-date"]);
+        const decidedAt = toPgDateString(parseDateOrNull(entry["decision-date"]));
 
         const existing = await db
           .select({ id: planningApplications.id })

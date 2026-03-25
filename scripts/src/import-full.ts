@@ -16,7 +16,7 @@ type State = {
   failedStep?: string;
 };
 
-const steps: Step[] = [
+const baseSteps: Step[] = [
   { id: "parliament-members", script: "import:parliament-members", required: true, notes: "Sync people + parliament_member_id" },
   { id: "rmfi", script: "import:rmfi", required: true, notes: "Register of Members' Financial Interests + travel" },
   { id: "appg", script: "import:appg", required: true, notes: "APPG officers/support" },
@@ -25,6 +25,20 @@ const steps: Step[] = [
   { id: "local-members", script: "import:local-members", required: false, notes: "Local membership links" },
   { id: "local-planning-api", script: "import:local-planning-api", required: false, notes: "Planning applications via API" },
 ];
+
+const spatialPlanningStep: Step = {
+  id: "local-planning-spatial",
+  script: "import:local-planning",
+  required: false,
+  notes: "Planning applications via spatial crawl (heavy; use FULL_IMPORT_INCLUDE_SPATIAL_PLANNING=true)",
+};
+
+function buildSteps(): Step[] {
+  const includeSpatial =
+    (process.env.FULL_IMPORT_INCLUDE_SPATIAL_PLANNING ?? "false").toLowerCase() === "true";
+  if (!includeSpatial) return [...baseSteps];
+  return [...baseSteps, spatialPlanningStep];
+}
 
 const stateFile = resolve(process.cwd(), ".cache", "full-import-state.json");
 
@@ -76,6 +90,7 @@ async function main() {
     completedSteps: [],
   };
 
+  const steps = buildSteps();
   const selectedSteps = steps.filter((s) => (only.length ? only.includes(s.id) : true)).filter((s) => !skip.has(s.id));
 
   console.log("Full import orchestrator");
@@ -83,6 +98,9 @@ async function main() {
   console.log(`State file: ${stateFile}`);
   console.log(`Resume: ${resume ? "on" : "off"}`);
   console.log(`Steps: ${selectedSteps.map((s) => s.id).join(", ")}`);
+  if ((process.env.FULL_IMPORT_INCLUDE_SPATIAL_PLANNING ?? "false").toLowerCase() !== "true") {
+    console.log(`Spatial planning: off (set FULL_IMPORT_INCLUDE_SPATIAL_PLANNING=true to append import:local-planning)`);
+  }
 
   let state = initial;
   writeState(state);
