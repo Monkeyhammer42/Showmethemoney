@@ -96,6 +96,26 @@ export function edgeLineStyle(directness: string): "solid" | "dashed" {
   return directness === "direct" ? "solid" : "dashed";
 }
 
+/**
+ * Short human-readable direction for graph edge tooltips (who → who, money flow where relevant).
+ */
+export function describeEdgeDirection(
+  relationType: string,
+  sourceName: string,
+  targetName: string,
+): string {
+  const r = relationType.toLowerCase();
+  if (r === "donated_to") return `Payment: ${sourceName} → ${targetName}`;
+  if (r === "received_donation_from") return `Payment: ${sourceName} → ${targetName} (donation received)`;
+  if (r === "has_interest_in") return `Declared: ${sourceName} → ${targetName}`;
+  if (r === "officer_of" || r === "director_of" || r === "psc_of") return `Role: ${sourceName} → ${targetName}`;
+  if (r === "supports_appg") return `APPG link: ${sourceName} ↔ ${targetName}`;
+  if (r === "sponsored_travel_for") return `Travel: ${sourceName} → ${targetName}`;
+  if (r === "lobbied_by") return `Lobbying: ${targetName} ← ${sourceName}`;
+  if (r === "associated_with") return `Link: ${sourceName} ↔ ${targetName}`;
+  return `${sourceName} → ${targetName}`;
+}
+
 export function reviewStatusShort(status: string): string {
   const m: Record<string, string> = {
     unreviewed: "Unreviewed",

@@ -1,20 +1,12 @@
 import * as React from "react";
 import { Container, Card, Badge, EmptyState } from "@/components/shared";
 import { Link, useSearch, useLocation } from "wouter";
-import { Loader2, Link2, AlertCircle, Network, ExternalLink, Copy, Download } from "lucide-react";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
-import ExplainDataPanel from "@/components/ExplainDataPanel";
+import { Loader2, Link2, AlertCircle, Network, Copy, Download, LayoutGrid } from "lucide-react";
+import { GraphEvidenceSheet, type SelectedGraphEdge } from "@/components/GraphEvidenceSheet";
 import { GraphEntityPicker, type PickedEntity } from "@/components/GraphEntityPicker";
-import { getRelationVisual } from "@/lib/influenceTokens";
-import { formatMoney } from "@/lib/format";
-import { getEntityRoute, getRecordRoute } from "@/lib/routes";
+import { getEntityRoute } from "@/lib/routes";
 import { ConnectionGraph } from "@/components/ConnectionGraph";
+import { GraphExplorerCardTree } from "@/components/GraphExplorerCardTree";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -70,6 +62,7 @@ type EgoGraphResponse = {
     recordDate: string | null;
     sourceId: number;
     sourceName: string;
+    amount?: string | null;
   }>;
 };
 
@@ -110,6 +103,7 @@ function evidenceBadgeVariant(band: "High" | "Medium" | "Low") {
 }
 
 export default function GraphExplorer() {
+  const [viewLayout, setViewLayout] = React.useState<"graph" | "cards">("graph");
   const [mode, setMode] = React.useState<"explore" | "path">("explore");
   const [explorePick, setExplorePick] = React.useState<PickedEntity | null>(null);
   const [fromPick, setFromPick] = React.useState<PickedEntity | null>(null);
@@ -121,21 +115,7 @@ export default function GraphExplorer() {
   const [shared, setShared] = React.useState<SharedIntermediariesResponse | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
-  const [selectedEdge, setSelectedEdge] = React.useState<{
-    relationType: string;
-    label: string | null;
-    directness: string;
-    confidenceBand: string;
-    reviewStatus: string;
-    recordId: number;
-    recordTitle: string;
-    recordDate: string | null;
-    sourceId: number;
-    sourceName: string;
-    sourceNodeName?: string;
-    targetNodeName?: string;
-    amount?: string | null;
-  } | null>(null);
+  const [selectedEdge, setSelectedEdge] = React.useState<SelectedGraphEdge | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [hiddenNodeIds, setHiddenNodeIds] = React.useState<Set<string>>(new Set());
   const [pinnedNodeIds, setPinnedNodeIds] = React.useState<Set<string>>(new Set());
@@ -282,7 +262,7 @@ export default function GraphExplorer() {
           recordDate: e.recordDate,
           sourceId: e.sourceId,
           sourceName: e.sourceName,
-          amount: (e as { amount?: string | null }).amount ?? null,
+          amount: "amount" in e ? (e as { amount?: string | null }).amount ?? null : null,
         }));
         setEgoData({
           center: pathData.path.nodes[0],
@@ -600,10 +580,36 @@ export default function GraphExplorer() {
         {egoData && graphData.nodes.length > 0 && (
           <>
             <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
-              <span className="text-sm font-medium text-foreground bg-white/95 dark:bg-slate-800/95 border border-border px-3 py-1.5 rounded-lg shadow-sm">
-                {graphData.nodes.length} nodes · {graphData.links.length} connection{graphData.links.length !== 1 ? "s" : ""}
-              </span>
-              {hiddenNodeIds.size > 0 && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <span className="text-sm font-medium text-foreground bg-white/95 dark:bg-slate-800/95 border border-border px-3 py-1.5 rounded-lg shadow-sm">
+                  {graphData.nodes.length} nodes · {graphData.links.length} connection{graphData.links.length !== 1 ? "s" : ""}
+                </span>
+                <div className="flex rounded-lg border border-border bg-white/95 dark:bg-slate-800/95 p-0.5 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setViewLayout("graph")}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
+                      viewLayout === "graph" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/80"
+                    }`}
+                    title="Radial graph"
+                  >
+                    <Network className="h-3.5 w-3.5" />
+                    Graph
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewLayout("cards")}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
+                      viewLayout === "cards" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/80"
+                    }`}
+                    title="Layered card tree"
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    Cards
+                  </button>
+                </div>
+              </div>
+              {hiddenNodeIds.size > 0 && viewLayout === "graph" && (
                 <button
                   type="button"
                   onClick={() => setHiddenNodeIds(new Set())}
@@ -613,6 +619,7 @@ export default function GraphExplorer() {
                 </button>
               )}
             </div>
+            {viewLayout === "graph" ? (
             <ConnectionGraph
               center={egoData.center}
               nodes={graphData.nodes}
@@ -636,7 +643,7 @@ export default function GraphExplorer() {
                 setSelectedEdge({
                   relationType: l.relationType,
                   label: l.label,
-                  directness: "direct",
+                  directness: l.directness ?? "direct",
                   confidenceBand: "medium",
                   reviewStatus: "human_checked",
                   recordId: l.recordId,
@@ -646,11 +653,40 @@ export default function GraphExplorer() {
                   sourceName: l.sourceName,
                   sourceNodeName: srcNode?.name,
                   targetNodeName: tgtNode?.name,
-                  amount: (l as { amount?: string | null }).amount ?? null,
+                  amount: l.amount ?? null,
                 });
                 setSheetOpen(true);
               }}
             />
+            ) : (
+              <div className="h-full min-h-[50vh] w-full overflow-y-auto bg-slate-50 dark:bg-slate-950/50">
+                <GraphExplorerCardTree
+                  centerKey={`${egoData.center.entityType}:${egoData.center.entityId}`}
+                  nodes={graphData.nodes}
+                  links={graphData.links}
+                  onLinkActivate={(l) => {
+                    const srcNode = graphData.nodes.find((n) => n.id === l.source);
+                    const tgtNode = graphData.nodes.find((n) => n.id === l.target);
+                    setSelectedEdge({
+                      relationType: l.relationType,
+                      label: l.label,
+                      directness: l.directness ?? "direct",
+                      confidenceBand: "medium",
+                      reviewStatus: "human_checked",
+                      recordId: l.recordId,
+                      recordTitle: l.recordTitle,
+                      recordDate: l.recordDate,
+                      sourceId: l.sourceId,
+                      sourceName: l.sourceName,
+                      sourceNodeName: srcNode?.name,
+                      targetNodeName: tgtNode?.name,
+                      amount: l.amount ?? null,
+                    });
+                    setSheetOpen(true);
+                  }}
+                />
+              </div>
+            )}
           </>
         )}
 
@@ -727,55 +763,7 @@ export default function GraphExplorer() {
         </div>
       )}
 
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>Evidence for this link</SheetTitle>
-            <SheetDescription>Open the record to verify the source.</SheetDescription>
-          </SheetHeader>
-          {selectedEdge && (
-            <div className="mt-6 space-y-4">
-              <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 text-sm">
-                <div className="font-semibold text-foreground mb-1">Why am I seeing this?</div>
-                <p className="text-muted-foreground">
-                  {selectedEdge.sourceNodeName && selectedEdge.targetNodeName ? (
-                    <>This connection exists because <strong>{selectedEdge.sourceNodeName}</strong> is linked to <strong>{selectedEdge.targetNodeName}</strong> via the record below. Source: {selectedEdge.sourceName}.</>
-                  ) : (
-                    <>This connection is recorded in the canonical record below. Source: {selectedEdge.sourceName}.</>
-                  )}
-                </p>
-              </div>
-              {(() => {
-                const v = getRelationVisual(selectedEdge.relationType);
-                return (
-                  <div className={`rounded-xl border p-4 ${v.chipClass}`}>
-                    <div className="text-xs font-semibold uppercase opacity-80">{v.friendlyLabel}</div>
-                    {selectedEdge.label && <div className="mt-1 text-sm font-medium">{selectedEdge.label}</div>}
-                  </div>
-                );
-              })()}
-              <div>
-                <div className="text-sm font-semibold">{selectedEdge.recordTitle}</div>
-                {selectedEdge.recordDate && (
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {new Date(selectedEdge.recordDate).toLocaleDateString()}
-                  </div>
-                )}
-              </div>
-              <Link
-                href={getRecordRoute(selectedEdge.recordId)}
-                className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
-              >
-                Open record <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-              <ExplainDataPanel
-                sources={[{ id: selectedEdge.sourceId, name: selectedEdge.sourceName }]}
-                note={`Relationship from record #${selectedEdge.recordId}.`}
-              />
-            </div>
-          )}
-        </SheetContent>
-      </Sheet>
+      <GraphEvidenceSheet open={sheetOpen} onOpenChange={setSheetOpen} selectedEdge={selectedEdge} />
     </div>
   );
 }

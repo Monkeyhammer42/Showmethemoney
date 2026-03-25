@@ -35,7 +35,7 @@ export {
   getFilingBehaviour,
 } from "./analytics";
 export { getAppgProfilePageData, getAppgAssociatedOrganisations, getAppgLinkedPeopleParliament } from "./appgs";
-export { getGraphPath, getSharedIntermediaries, getEgoGraph } from "./graph";
+export { getGraphPath, getSharedIntermediaries, getEgoGraph, type GraphPathEdge } from "./graph";
 export { getCompareEntities } from "./compare";
 export { getTrendingDonations } from "./trending";
 export { getContractsByOrganisation } from "./government-contracts";

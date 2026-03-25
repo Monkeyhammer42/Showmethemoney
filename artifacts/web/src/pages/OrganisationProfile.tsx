@@ -23,7 +23,8 @@ import {
 } from "@/lib/profile-financials";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
-import { InfluenceTree } from "@/components/InfluenceTree";
+import { ProfileEgoGraph } from "@/components/ProfileEgoGraph";
+import { ProfileCollapsibleSection } from "@/components/ProfileCollapsibleSection";
 import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
 import { WatchlistButton } from "@/components/WatchlistButton";
 import { AnnotationsSection } from "@/components/AnnotationsSection";
@@ -359,12 +360,9 @@ export default function OrganisationProfile() {
   }
 
   const subtitle =
-    [
-      organisation.orgType && organisation.orgType !== "Other" && organisation.orgType,
-      organisation.sector && organisation.sector,
-    ]
+    [organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]
       .filter(Boolean)
-      .join(" · ") || (organisation.orgType ?? null);
+      .join(" · ") || null;
 
   const chCompanyNo = organisation.companiesHouseId?.trim().replace(/\s+/g, "") ?? "";
   const chRegisterUrlFallback = chCompanyNo
@@ -410,7 +408,7 @@ export default function OrganisationProfile() {
         tags={profileTags.length > 0 ? profileTags : undefined}
       />
       <Container className="pb-24">
-        <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur">
+        <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <a href="#connections" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Connections</a>
             <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
@@ -427,19 +425,19 @@ export default function OrganisationProfile() {
             {parliamentOrg && parliamentOrg.configuredCount > 0 && (
               <a href="#parliament" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Parliament.uk</a>
             )}
-            <div className="ml-auto flex items-center gap-2">
-              <WatchlistButton
-                entityType="organisation"
-                entityId={organisation.id}
-                slug={organisation.slug}
-                name={organisation.name}
-              />
-              <SaveInvestigationButton
-                type="entity"
-                payload={{ entityType: "organisation", slug: organisation.slug }}
-                defaultName={organisation.name}
-              />
-            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <WatchlistButton
+              entityType="organisation"
+              entityId={organisation.id}
+              slug={organisation.slug}
+              name={organisation.name}
+            />
+            <SaveInvestigationButton
+              type="entity"
+              payload={{ entityType: "organisation", slug: organisation.slug }}
+              defaultName={organisation.name}
+            />
           </div>
         </div>
 
@@ -449,6 +447,11 @@ export default function OrganisationProfile() {
 
         {chCompanyNo && (
           <section id="companies-house" className="scroll-mt-28 mb-10">
+            <ProfileCollapsibleSection
+              title="Companies House"
+              subtitle="UK company register snapshot and officers when available."
+              defaultOpen
+            >
             {!organisation.companyProfile ? (
               <Card className="p-5 sm:p-6 border-primary/20">
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -457,7 +460,6 @@ export default function OrganisationProfile() {
                       <Building2 className="h-5 w-5" aria-hidden />
                     </div>
                     <div>
-                      <h2 className="text-lg font-semibold text-foreground">Companies House</h2>
                       <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
                         This organisation has a UK company number. Open the official register for full filings. If officers and PSCs don’t appear here, restart the API
                         after updating <code className="text-xs bg-muted px-1 rounded">@workspace/db</code> so the profile includes the Companies House snapshot.
@@ -485,7 +487,6 @@ export default function OrganisationProfile() {
                     <Building2 className="h-5 w-5" aria-hidden />
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold text-foreground">Companies House</h2>
                     <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
                       UK company register snapshot linked to this organisation. Officers and PSCs are from our ingest; open the official register for the latest filing.
                     </p>
@@ -594,37 +595,32 @@ export default function OrganisationProfile() {
               )}
             </Card>
             )}
+            </ProfileCollapsibleSection>
           </section>
         )}
 
         <section id="connections" className="scroll-mt-28">
-        {organisation.donationInsights && organisation.donationInsights.topRecipients.length > 0 && (
-          <InfluenceTree
-            title="Donations and gifts"
-            root={{
-              id: String(organisation.id),
-              name: organisation.name,
-              subtitle,
-            }}
-            children={organisation.donationInsights.topRecipients.slice(0, 6).map((r) => ({
-              id: String(r.personId),
-              name: r.personName,
-              subtitle: r.relationLabel ?? (r.hasInterest ? "Donations and declared interests" : "Donations"),
-              relationLabel: undefined,
-              amountLabel: `${formatMoney(r.totalAmount)} · ${r.donationCount} record${r.donationCount === 1 ? "" : "s"}`,
-              volatilityLabel: r.volatilityLabel ?? null,
-              evidenceBand: r.evidenceBand ?? null,
-              href: getPersonRoute(r.personSlug),
-            }))}
-          />
-        )}
+        <ProfileCollapsibleSection
+          title="Connections"
+          subtitle="Interactive network graph and card tree (same as Graph Explorer), plus financial summaries."
+          defaultOpen
+          contentClassName="space-y-6"
+        >
+        <ProfileEgoGraph
+          entityType="organisation"
+          entityId={organisation.id}
+          name={organisation.name}
+          slug={organisation.slug}
+          title="Donations and gifts (network)"
+          description="Explore connections from this organisation to people, APPGs, and others."
+        />
 
         <Link
           href={getGraphExplorerExploreRoute("organisation", organisation.id, organisation.name, organisation.slug)}
-          className="inline-flex items-center gap-2 mt-6 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
         >
           <Network className="h-4 w-4" />
-          Explore their network
+          Explore full network in Graph Explorer
         </Link>
         {organisation.donationInsights && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
@@ -720,12 +716,17 @@ export default function OrganisationProfile() {
             </Card>
           </div>
         )}
+        </ProfileCollapsibleSection>
         </section>
 
         {parliamentOrg && parliamentOrg.configuredCount > 0 && (
           <section id="parliament" className="scroll-mt-28 mb-10">
+            <ProfileCollapsibleSection
+              title="Parliament activity"
+              subtitle="Live signals for members linked to this organisation in our data."
+              defaultOpen
+            >
             <Card className="p-5 sm:p-6 border-primary/25 bg-gradient-to-br from-primary/5 to-background">
-              <h2 className="text-lg font-semibold text-foreground mb-1">Parliament activity for linked members</h2>
               <p className="text-sm text-muted-foreground mb-4">
                 Live voting, questions, and contribution signals for members linked to this organisation in our records.
               </p>
@@ -831,10 +832,17 @@ export default function OrganisationProfile() {
                 ))}
               </div>
             </Card>
+            </ProfileCollapsibleSection>
           </section>
         )}
 
         <section id="context" className="scroll-mt-28">
+        <ProfileCollapsibleSection
+          title="Contracts, planning & signals"
+          subtitle="Government contracts, planning links, and comparative absence signals when available."
+          defaultOpen
+          contentClassName="space-y-6"
+        >
         {contractsData && contractsData.contracts && contractsData.contracts.length > 0 && (
           <Card className="p-5 mb-10">
             <div className="flex items-center gap-2 mb-4">
@@ -932,18 +940,25 @@ export default function OrganisationProfile() {
             </p>
           </Card>
         )}
+        </ProfileCollapsibleSection>
         </section>
 
         <section id="analysis" className="scroll-mt-28">
-        <div className="mb-10 rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/8 via-background to-amber-50/30 dark:to-amber-950/10 p-6 sm:p-8 shadow-sm">
+        <ProfileCollapsibleSection
+          title="Patterns, charts & timeline"
+          subtitle="Filters apply to patterns and timeline analysis below."
+          defaultOpen
+          contentClassName="space-y-10"
+        >
+        <div className="rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/8 via-background to-amber-50/30 dark:to-amber-950/10 p-6 sm:p-8 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
               <SlidersHorizontal className="h-6 w-6" aria-hidden />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl sm:text-2xl font-bold font-serif text-foreground leading-tight">
-                Filters for patterns, charts &amp; records
-              </h2>
+              <h3 className="text-lg sm:text-xl font-bold font-serif text-foreground leading-tight">
+                Shared filters
+              </h3>
               <p className="mt-2 text-sm leading-relaxed text-foreground/85 max-w-3xl">
                 Patterns, timeline analysis, and the list below all respect these filters. Each chart includes plain-English
                 guidance so you never have to guess what “median lag” or a “cluster” means.
@@ -1015,17 +1030,16 @@ export default function OrganisationProfile() {
           recordTypeFilter={recordTypeFilter}
           timeWindowFilter={timeWindowFilter}
         />
+        </ProfileCollapsibleSection>
         </section>
 
         <section id="records" className="scroll-mt-28">
-        <div className="flex items-center gap-2 mb-4 mt-12">
-          <CalendarClock className="w-6 h-6 text-primary" />
-          <h2 className="text-2xl font-serif font-bold text-foreground">Public funds &amp; related records</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-6 max-w-3xl leading-relaxed">
-          Chronological list of disclosures involving this organisation. Open any row for detail and source links.
-        </p>
-
+        <ProfileCollapsibleSection
+          title="Public funds & related records"
+          subtitle="Chronological list of disclosures. Open any row for detail and source links."
+          defaultOpen
+          contentClassName="space-y-6"
+        >
         <TimelineList records={filteredTimelineRecords} />
 
         <ExplainDataPanel
@@ -1035,6 +1049,7 @@ export default function OrganisationProfile() {
           }))}
           note="These records are derived from structured data linked back to public source documents."
         />
+        </ProfileCollapsibleSection>
         </section>
       </Container>
     </>

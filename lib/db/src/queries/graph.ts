@@ -345,6 +345,59 @@ async function fetchOutgoingEdges(
   return edges;
 }
 
+export type GraphPathEdge = {
+  from: { entityType: EntityType; entityId: number };
+  to: { entityType: EntityType; entityId: number };
+  relationType: string;
+  label: string | null;
+  directness: string;
+  confidenceBand: string;
+  reviewStatus: string;
+  recordId: number;
+  recordTitle: string;
+  recordDate: string | null;
+  sourceId: number;
+  sourceName: string;
+  amount: string | null;
+};
+
+/** All record-backed edges from `from` → `to` (same hop, parallel evidence). */
+async function fetchAllEdgesBetween(
+  fromType: EntityType,
+  fromId: number,
+  toType: EntityType,
+  toId: number,
+  dateFilter?: DateFilter,
+): Promise<GraphPathEdge[]> {
+  const outgoing = await fetchOutgoingEdges(fromType, fromId, dateFilter);
+  const rows: GraphPathEdge[] = [];
+  for (const e of outgoing) {
+    if (e.targetEntityType !== toType || e.targetEntityId !== toId) continue;
+    rows.push({
+      from: { entityType: fromType, entityId: fromId },
+      to: { entityType: toType, entityId: toId },
+      relationType: String(e.relationType),
+      label: e.label ? String(e.label) : null,
+      directness: String(e.directness),
+      confidenceBand: String(e.confidenceBand),
+      reviewStatus: String(e.reviewStatus),
+      recordId: e.recordId as number,
+      recordTitle: String(e.recordTitle),
+      recordDate: e.recordDate ? new Date(e.recordDate).toISOString() : null,
+      sourceId: e.sourceId as number,
+      sourceName: String(e.sourceName),
+      amount: e.amount ?? null,
+    });
+  }
+  rows.sort((a, b) => {
+    const ta = a.recordDate ? new Date(a.recordDate).getTime() : 0;
+    const tb = b.recordDate ? new Date(b.recordDate).getTime() : 0;
+    if (tb !== ta) return tb - ta;
+    return b.recordId - a.recordId;
+  });
+  return rows;
+}
+
 export type GraphPathResponse = {
   from: { entityType: EntityType; entityId: number };
   to: { entityType: EntityType; entityId: number };
@@ -360,21 +413,7 @@ export type GraphPathResponse = {
       interests?: number;
       travel?: number;
     }>;
-    edges: Array<{
-      from: { entityType: EntityType; entityId: number };
-      to: { entityType: EntityType; entityId: number };
-      relationType: string;
-      label: string | null;
-      directness: string;
-      confidenceBand: string;
-      reviewStatus: string;
-      recordId: number;
-      recordTitle: string;
-      recordDate: string | null;
-      sourceId: number;
-      sourceName: string;
-      amount: string | null;
-    }>;
+    edges: GraphPathEdge[];
   };
 };
 
@@ -470,6 +509,20 @@ export async function getGraphPath(opts: {
     };
   }
 
+  /** BFS picks one record per hop; include every approved record for each hop (parallel links). */
+  const dateFilterOpts: DateFilter = { dateFrom: opts.dateFrom, dateTo: opts.dateTo };
+  const expandedPathEdges: GraphPathEdge[] = [];
+  for (const hop of bestPathEdges) {
+    const parallel = await fetchAllEdgesBetween(
+      hop.from.entityType,
+      hop.from.entityId,
+      hop.to.entityType,
+      hop.to.entityId,
+      dateFilterOpts,
+    );
+    expandedPathEdges.push(...(parallel.length > 0 ? parallel : [hop]));
+  }
+
   const nodeList: Array<{ entityType: EntityType; entityId: number }> = [];
   nodeList.push({ entityType: opts.fromType, entityId: opts.fromId });
   for (const edge of bestPathEdges) nodeList.push(edge.to);
@@ -508,7 +561,7 @@ export async function getGraphPath(opts: {
           travel: stats?.travel ?? 0,
         };
       }),
-      edges: bestPathEdges,
+      edges: expandedPathEdges,
     },
   };
 }

@@ -1,12 +1,16 @@
 /**
  * Simple SVG graph - fixed radial layout, visible connection lines, no physics.
+ * Link hit-areas are rendered above nodes so hover works between nodes.
  */
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { getEntityRoute } from "@/lib/routes";
+import { formatMoney } from "@/lib/format";
+import { describeEdgeDirection, getRelationVisual } from "@/lib/influenceTokens";
 
 type EntityType = "person" | "organisation" | "appg";
 
-type Node = {
+export type GraphNode = {
   id: string;
   entityType: EntityType;
   entityId: number;
@@ -18,11 +22,12 @@ type Node = {
   travel?: number;
 };
 
-type LinkData = {
+export type LinkData = {
   source: string;
   target: string;
   relationType: string;
   label: string | null;
+  directness?: string;
   recordId: number;
   recordTitle: string;
   recordDate: string | null;
@@ -57,7 +62,7 @@ function linkColor(rt: string) {
 const RADIUS = 220;
 const NODE_R = 16;
 
-function computePositions(nodes: Node[], centerKey: string): Map<string, { x: number; y: number }> {
+function computePositions(nodes: GraphNode[], centerKey: string): Map<string, { x: number; y: number }> {
   const pos = new Map<string, { x: number; y: number }>();
   if (!centerKey || nodes.length === 0) return pos;
   const others = nodes.filter((n) => n.id !== centerKey);
@@ -69,9 +74,17 @@ function computePositions(nodes: Node[], centerKey: string): Map<string, { x: nu
   return pos;
 }
 
+type LinkTooltipState = {
+  clientX: number;
+  clientY: number;
+  link: LinkData;
+  sourceName: string;
+  targetName: string;
+};
+
 type Props = {
   center: { entityType: EntityType; entityId: number; name: string; slug: string | null };
-  nodes: Node[];
+  nodes: GraphNode[];
   links: LinkData[];
   width: number;
   height: number;
@@ -100,6 +113,7 @@ export function ConnectionGraph({
   const panDragRef = React.useRef<{ x: number; y: number } | null>(null);
   const nodeDragRef = React.useRef<{ nodeId: string; startX: number; startY: number; moved: boolean } | null>(null);
   const lastNodeClickRef = React.useRef<{ nodeId: string; wasDrag: boolean } | null>(null);
+  const [linkTooltip, setLinkTooltip] = React.useState<LinkTooltipState | null>(null);
 
   const centerKey = `${center.entityType}:${center.entityId}`;
   const initialPositions = React.useMemo(() => computePositions(nodes, centerKey), [nodes, centerKey]);
@@ -111,6 +125,8 @@ export function ConnectionGraph({
 
   const cx = width / 2 + pan.x;
   const cy = height / 2 + pan.y;
+
+  const nodeById = React.useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
   const screenToGraph = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
@@ -186,142 +202,243 @@ export function ConnectionGraph({
     return () => el.removeEventListener("wheel", prevent);
   }, []);
 
+  /** Per-pair offset for duplicate edges (same visual as before). */
+  const linkGeometry = React.useMemo(() => {
+    const pairCounters = new Map<string, number>();
+    const rows: Array<{
+      link: LinkData;
+      srcId: string;
+      tgtId: string;
+      perpX: number;
+      perpY: number;
+      key: string;
+    }> = [];
+    for (const link of links) {
+      const srcId = typeof link.source === "string" ? link.source : (link.source as GraphNode).id;
+      const tgtId = typeof link.target === "string" ? link.target : (link.target as GraphNode).id;
+      const pairKey = srcId < tgtId ? `${srcId}|${tgtId}` : `${tgtId}|${srcId}`;
+      const idx = pairCounters.get(pairKey) ?? 0;
+      pairCounters.set(pairKey, idx + 1);
+      const total = pairCounters.get(pairKey)!;
+      const src = positions.get(srcId);
+      const tgt = positions.get(tgtId);
+      if (!src || !tgt) continue;
+      const dx = tgt.x - src.x;
+      const dy = tgt.y - src.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const perpX = (-dy / len) * (idx - (total - 1) / 2) * 3;
+      const perpY = (dx / len) * (idx - (total - 1) / 2) * 3;
+      rows.push({
+        link,
+        srcId,
+        tgtId,
+        perpX,
+        perpY,
+        key: `${link.source}-${link.target}-${link.recordId}`,
+      });
+    }
+    return rows;
+  }, [links, positions]);
+
   if (nodes.length === 0) return null;
 
-  return (
-    <svg
-      ref={svgRef}
-      width={width}
-      height={height}
-      className="cursor-grab active:cursor-grabbing"
-      onWheel={handleWheel}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseLeave}
-    >
-      <g transform={`translate(${cx}, ${cy}) scale(${zoom}) translate(0,0)`}>
-        {/* Links first - offset duplicates between same pair for visibility */}
-        {(() => {
-          const pairCounters = new Map<string, number>();
-          return links.map((link) => {
-            const srcId = typeof link.source === "string" ? link.source : (link.source as Node).id;
-            const tgtId = typeof link.target === "string" ? link.target : (link.target as Node).id;
-            const pairKey = srcId < tgtId ? `${srcId}|${tgtId}` : `${tgtId}|${srcId}`;
-            const idx = pairCounters.get(pairKey) ?? 0;
-            pairCounters.set(pairKey, idx + 1);
-            const total = pairCounters.get(pairKey)!;
+  const tooltipEl =
+    linkTooltip &&
+    typeof document !== "undefined" &&
+    createPortal(
+      <div
+        className="pointer-events-none fixed z-[100] max-w-xs rounded-lg border border-border bg-popover px-3 py-2 text-popover-foreground shadow-lg"
+        style={{
+          left: Math.min(linkTooltip.clientX + 14, window.innerWidth - 280),
+          top: Math.min(linkTooltip.clientY + 14, window.innerHeight - 160),
+        }}
+      >
+        <div className="text-xs font-semibold text-foreground">
+          {getRelationVisual(linkTooltip.link.relationType).friendlyLabel}
+        </div>
+        <div className="mt-1 text-xs text-muted-foreground leading-snug">
+          {describeEdgeDirection(
+            linkTooltip.link.relationType,
+            linkTooltip.sourceName,
+            linkTooltip.targetName,
+          )}
+        </div>
+        {linkTooltip.link.amount && (
+          <div className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+            {formatMoney(linkTooltip.link.amount)}
+          </div>
+        )}
+        {!linkTooltip.link.amount && getRelationVisual(linkTooltip.link.relationType).family === "money" && (
+          <div className="mt-1 text-xs text-muted-foreground">Amount not on this edge — open record for detail</div>
+        )}
+        {linkTooltip.link.label && (
+          <div className="mt-1 border-t border-border pt-1 text-xs text-muted-foreground">{linkTooltip.link.label}</div>
+        )}
+        <div className="mt-1 text-[10px] text-muted-foreground">Click for full evidence</div>
+      </div>,
+      document.body,
+    );
 
+  return (
+    <>
+      {tooltipEl}
+      <svg
+        ref={svgRef}
+        width={width}
+        height={height}
+        className="cursor-grab active:cursor-grabbing"
+        onWheel={handleWheel}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={() => {
+          handleMouseLeave();
+          setLinkTooltip(null);
+        }}
+      >
+        <g transform={`translate(${cx}, ${cy}) scale(${zoom}) translate(0,0)`}>
+          {/* 1) Link visuals (under nodes) */}
+          {linkGeometry.map(({ link, srcId, tgtId, perpX, perpY, key }) => {
             const src = positions.get(srcId);
             const tgt = positions.get(tgtId);
             if (!src || !tgt) return null;
-            const dx = tgt.x - src.x;
-            const dy = tgt.y - src.y;
-            const len = Math.hypot(dx, dy) || 1;
-            const perpX = (-dy / len) * (idx - (total - 1) / 2) * 3;
-            const perpY = (dx / len) * (idx - (total - 1) / 2) * 3;
+            return (
+              <line
+                key={`v-${key}`}
+                x1={src.x + perpX}
+                y1={src.y + perpY}
+                x2={tgt.x + perpX}
+                y2={tgt.y + perpY}
+                stroke={linkColor(link.relationType)}
+                strokeWidth={2}
+                strokeOpacity={0.85}
+                strokeDasharray={link.directness && link.directness !== "direct" ? "6 4" : undefined}
+                className="pointer-events-none"
+              />
+            );
+          })}
+
+          {/* 2) Nodes */}
+          {nodes.map((node) => {
+            const p = positions.get(node.id);
+            if (!p) return null;
+            const isCenter = node.id === centerKey;
+            const r = isCenter ? NODE_R + 4 : NODE_R;
+            const color = NODE_COLORS[node.entityType] ?? "#94a3b8";
+            const href = node.slug ? getEntityRoute(node.entityType, node.slug) : null;
+            const isPinned = pinnedNodeIds?.has(node.id);
 
             return (
               <g
-                key={`${link.source}-${link.target}-${link.recordId}`}
+                key={node.id}
+                transform={`translate(${p.x}, ${p.y})`}
+                className="cursor-move"
+                onClick={() => {
+                  const last = lastNodeClickRef.current;
+                  if (last?.nodeId === node.id && !last.wasDrag && href) {
+                    window.open(href, "_blank");
+                  }
+                  lastNodeClickRef.current = null;
+                }}
+              >
+                <circle r={r + 2} fill="white" stroke={color} strokeWidth={2} />
+                <circle r={r} fill={color} fillOpacity={0.9} />
+                {isPinned && (
+                  <circle r={4} cx={r - 2} cy={-r + 2} fill="white" stroke={color} strokeWidth={1} />
+                )}
+                <text
+                  y={r + 14}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fill="#1e293b"
+                  className="dark:fill-slate-100"
+                  fontWeight={isCenter ? 600 : 500}
+                >
+                  {(node.name ?? node.id).length > 14
+                    ? (node.name ?? node.id).slice(0, 12) + "…"
+                    : node.name ?? node.id}
+                </text>
+                {onHideNode && !isCenter && (
+                  <g
+                    className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onHideNode(node.id);
+                    }}
+                  >
+                    <circle r={10} cx={r + 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
+                    <text x={r + 4} y={-r + 4} textAnchor="middle" fontSize={10} fill="#64748b">
+                      ×
+                    </text>
+                  </g>
+                )}
+                {onPinNode && (
+                  <g
+                    className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPinNode(node.id);
+                    }}
+                  >
+                    <circle r={8} cx={-r - 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
+                    <text x={-r - 4} y={-r + 3} textAnchor="middle" fontSize={9} fill="#64748b">
+                      {isPinned ? "📌" : "○"}
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* 3) Link hit targets (on top so hover works) */}
+          {linkGeometry.map(({ link, srcId, tgtId, perpX, perpY, key }) => {
+            const src = positions.get(srcId);
+            const tgt = positions.get(tgtId);
+            if (!src || !tgt) return null;
+            const srcN = nodeById.get(srcId);
+            const tgtN = nodeById.get(tgtId);
+            const sourceName = srcN?.name ?? srcId;
+            const targetName = tgtN?.name ?? tgtId;
+            return (
+              <line
+                key={`h-${key}`}
+                x1={src.x + perpX}
+                y1={src.y + perpY}
+                x2={tgt.x + perpX}
+                y2={tgt.y + perpY}
+                stroke="transparent"
+                strokeWidth={18}
+                className="cursor-pointer"
+                onMouseEnter={(e) => {
+                  e.stopPropagation();
+                  setLinkTooltip({
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                    link,
+                    sourceName,
+                    targetName,
+                  });
+                }}
+                onMouseMove={(e) => {
+                  e.stopPropagation();
+                  setLinkTooltip({
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                    link,
+                    sourceName,
+                    targetName,
+                  });
+                }}
+                onMouseLeave={() => setLinkTooltip(null)}
                 onClick={(e) => {
                   e.stopPropagation();
                   onLinkClick?.(link);
                 }}
-              >
-                <line
-                  x1={src.x + perpX}
-                  y1={src.y + perpY}
-                  x2={tgt.x + perpX}
-                  y2={tgt.y + perpY}
-                  stroke="transparent"
-                  strokeWidth={12}
-                  className="cursor-pointer"
-                />
-                <line
-                  x1={src.x + perpX}
-                  y1={src.y + perpY}
-                  x2={tgt.x + perpX}
-                  y2={tgt.y + perpY}
-                  stroke={linkColor(link.relationType)}
-                  strokeWidth={2}
-                  strokeOpacity={0.7}
-                  className="pointer-events-none"
-                />
-              </g>
+              />
             );
-          });
-        })()}
-
-        {/* Nodes */}
-        {nodes.map((node) => {
-          const p = positions.get(node.id);
-          if (!p) return null;
-          const isCenter = node.id === centerKey;
-          const r = isCenter ? NODE_R + 4 : NODE_R;
-          const color = NODE_COLORS[node.entityType] ?? "#94a3b8";
-          const href = node.slug ? getEntityRoute(node.entityType, node.slug) : null;
-          const isPinned = pinnedNodeIds?.has(node.id);
-
-          return (
-            <g
-              key={node.id}
-              transform={`translate(${p.x}, ${p.y})`}
-              className="cursor-move"
-              onClick={() => {
-                const last = lastNodeClickRef.current;
-                if (last?.nodeId === node.id && !last.wasDrag && href) {
-                  window.open(href, "_blank");
-                }
-                lastNodeClickRef.current = null;
-              }}
-            >
-              <circle r={r + 2} fill="white" stroke={color} strokeWidth={2} />
-              <circle r={r} fill={color} fillOpacity={0.9} />
-              {isPinned && (
-                <circle r={4} cx={r - 2} cy={-r + 2} fill="white" stroke={color} strokeWidth={1} />
-              )}
-              <text
-                y={r + 14}
-                textAnchor="middle"
-                fontSize={11}
-                fill="#1e293b"
-                fontWeight={isCenter ? 600 : 500}
-              >
-                {(node.name ?? node.id).length > 14
-                  ? (node.name ?? node.id).slice(0, 12) + "…"
-                  : node.name ?? node.id}
-              </text>
-              {onHideNode && !isCenter && (
-                <g
-                  className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onHideNode(node.id);
-                  }}
-                >
-                  <circle r={10} cx={r + 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
-                  <text x={r + 4} y={-r + 4} textAnchor="middle" fontSize={10} fill="#64748b">×</text>
-                </g>
-              )}
-              {onPinNode && (
-                <g
-                  className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onPinNode(node.id);
-                  }}
-                >
-                  <circle r={8} cx={-r - 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
-                  <text x={-r - 4} y={-r + 3} textAnchor="middle" fontSize={9} fill="#64748b">
-                    {isPinned ? "📌" : "○"}
-                  </text>
-                </g>
-              )}
-            </g>
-          );
-        })}
-      </g>
-    </svg>
+          })}
+        </g>
+      </svg>
+    </>
   );
 }

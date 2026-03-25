@@ -13,7 +13,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { getOrganisationRoute, getRecordRoute, getCouncilRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
-import { InfluenceTree } from "@/components/InfluenceTree";
+import { ProfileEgoGraph } from "@/components/ProfileEgoGraph";
+import { ProfileCollapsibleSection } from "@/components/ProfileCollapsibleSection";
 import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
 import { WatchlistButton } from "@/components/WatchlistButton";
 import { AnnotationsSection } from "@/components/AnnotationsSection";
@@ -157,7 +158,7 @@ export default function PersonProfile() {
     staleTime: 60 * 60 * 1000,
   });
 
-  const { data: localMemberships } = useQuery({
+  const { data: localMemberships, isPending: localMembershipsPending } = useQuery({
     queryKey: ["person-local-memberships", slug],
     queryFn: async () => {
       const res = await fetch(`/api/people/${encodeURIComponent(slug)}/local-memberships`);
@@ -234,7 +235,7 @@ export default function PersonProfile() {
       : formatPersonSubtitle(person.party, person.chamber, person.constituency);
   const showOneConnectedGraph = hasNationalRole && hasLocalRole;
 
-  const parliamentMemberId = (person as unknown as Record<string, unknown>).parliamentMemberId ?? null;
+  const parliamentMemberId = person.parliamentMemberId ?? null;
   const parliamentConfigured = !!parliament && "configured" in parliament && parliament.configured;
   const parliamentActivity = parliamentConfigured ? parliament.activity : undefined;
   const parliamentSynopsis = (parliamentActivity?.synopsis ?? "").replace(/<[^>]*>/g, "").trim();
@@ -294,7 +295,7 @@ export default function PersonProfile() {
       <Container className="pb-24">
         <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <a href="#connections" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Connections</a>
+            <a href="#connections" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Local</a>
             <a href="#context" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Context</a>
             <a href="#analysis" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Analysis</a>
             <a href="#records" className="rounded-full border border-border px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40">Records</a>
@@ -324,9 +325,13 @@ export default function PersonProfile() {
         </div>
 
         {parliamentMemberId != null && (
-          <section id="parliament" className="scroll-mt-28 mb-10">
+          <section id="parliament" className="scroll-mt-28">
+            <ProfileCollapsibleSection
+              title="UK Parliament (live)"
+              subtitle="Official biography, voting, and activity from parliament.uk when linked."
+              defaultOpen
+            >
             <Card className="p-5 sm:p-6 border-primary/25 bg-gradient-to-br from-primary/5 to-background">
-              <h2 className="text-lg font-semibold text-foreground mb-1">UK Parliament (live)</h2>
               <p className="text-sm text-muted-foreground mb-4 max-w-3xl">
                 Official biography, contact points, and portrait from{" "}
                 <a
@@ -348,7 +353,7 @@ export default function PersonProfile() {
 
               {!parliamentLoading && parliamentConfigured && "unavailable" in parliament && parliament.unavailable && (
                 <p className="text-sm text-muted-foreground">
-                  Parliament&apos;s API did not return data for biography ID {String(parliamentMemberId ?? "")}. Try again later or check the ID in your database.
+                  Parliament&apos;s API did not return data for biography ID {parliamentMemberId}. Try again later or check the ID in your database.
                 </p>
               )}
 
@@ -532,49 +537,24 @@ export default function PersonProfile() {
                   </div>
                 )}
             </Card>
+            </ProfileCollapsibleSection>
           </section>
         )}
 
         <section id="connections" className="scroll-mt-28">
-        {insights && insights.topDonors.length > 0 && (
-          <InfluenceTree
-            title="Donations and interests"
-            root={{
-              id: String(person.id),
-              name: person.name,
-              subtitle: subtitle,
-            }}
-            children={insights.topDonors.slice(0, 6).map((d) => {
-              const cash =
-                Number(d.totalAmount) > 0
-                  ? formatMoney(d.totalAmount)
-                  : d.hasInterest
-                    ? "Declared interest (no cash total)"
-                    : formatMoney(d.totalAmount);
-              return {
-                id: String(d.organisationId),
-                name: d.organisationName,
-                subtitle: d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations"),
-                relationLabel: undefined,
-                amountLabel: `${cash} · ${d.recordCount ?? d.donationCount} record${(d.recordCount ?? d.donationCount) === 1 ? "" : "s"}`,
-                volatilityLabel: d.volatilityLabel ?? null,
-                evidenceBand: d.evidenceBand ?? null,
-                href: getOrganisationRoute(d.organisationSlug),
-              };
-            })}
-          />
-        )}
-
-        <Link
-          href={getGraphExplorerExploreRoute("person", person.id, person.name, person.slug)}
-          className="inline-flex items-center gap-2 mt-6 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
+        <ProfileCollapsibleSection
+          title="Local government"
+          subtitle="Council and committee roles when this person is linked in our local data."
+          defaultOpen
+          contentClassName="space-y-6"
         >
-          <Network className="h-4 w-4" />
-          Explore their network
-        </Link>
-
-        {localMemberships && (localMemberships.councils?.length > 0 || localMemberships.committees?.length > 0) && (
-          <Card className="p-5 mb-10">
+        {localMembershipsPending ? (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Loading local roles…
+          </div>
+        ) : localMemberships && (localMemberships.councils?.length > 0 || localMemberships.committees?.length > 0) ? (
+          <Card className="p-5">
             <div className="flex items-center gap-2 mb-4">
               <MapPin className="h-5 w-5 text-primary" aria-hidden />
               <h2 className="text-lg font-semibold text-foreground">Local government</h2>
@@ -621,11 +601,42 @@ export default function PersonProfile() {
               </div>
             )}
           </Card>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No council or committee links in our data yet. National roles, the network graph, and financial totals are in{" "}
+            <a href="#context" className="text-primary font-medium hover:underline">
+              Context
+            </a>
+            .
+          </p>
         )}
+        </ProfileCollapsibleSection>
         </section>
 
         <section id="context" className="scroll-mt-28">
-        {insights && (
+        <ProfileCollapsibleSection
+          title="Financial context"
+          subtitle="Interactive network (same as Graph Explorer), then totals from ingested records (donations, interests, travel) and top counterparties."
+          defaultOpen
+          contentClassName="space-y-6"
+        >
+          <ProfileEgoGraph
+            entityType="person"
+            entityId={person.id}
+            name={person.name}
+            slug={person.slug}
+            title="Donations and interests (network)"
+            description="Explore connections from this person to organisations, APPGs, and others. Switch between graph and card tree; hover edges for amounts."
+          />
+
+          <Link
+            href={getGraphExplorerExploreRoute("person", person.id, person.name, person.slug)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
+          >
+            <Network className="h-4 w-4" />
+            Explore full network in Graph Explorer
+          </Link>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
             <Card className="p-5">
               <div className="text-sm text-muted-foreground">Donations (known amounts)</div>
@@ -694,7 +705,9 @@ export default function PersonProfile() {
                 <div className="text-sm font-medium text-foreground">Top donor organisations</div>
                 <Badge variant="neutral">Donations</Badge>
               </div>
-              {insights.topDonors.length === 0 ? (
+              {!insights ? (
+                <div className="mt-3 text-sm text-muted-foreground">Loading donor summary…</div>
+              ) : insights.topDonors.length === 0 ? (
                 <div className="mt-3 text-sm text-muted-foreground">No donation-linked organisations found yet.</div>
               ) : (
                 <ul className="mt-3 space-y-2">
@@ -718,7 +731,6 @@ export default function PersonProfile() {
               )}
             </Card>
           </div>
-        )}
 
         {insights && insights.biggestDonations.length > 0 && (
           <Card className="p-5 mb-10">
@@ -740,18 +752,25 @@ export default function PersonProfile() {
             </ul>
           </Card>
         )}
+        </ProfileCollapsibleSection>
         </section>
 
         <section id="analysis" className="scroll-mt-28">
-        <div className="mb-10 rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/8 via-background to-amber-50/30 dark:to-amber-950/10 p-6 sm:p-8 shadow-sm">
+        <ProfileCollapsibleSection
+          title="Patterns, charts & timeline"
+          subtitle="Filters apply to everything in this section. Collapse when you want more vertical space."
+          defaultOpen
+          contentClassName="space-y-10"
+        >
+        <div className="rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/8 via-background to-amber-50/30 dark:to-amber-950/10 p-6 sm:p-8 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
               <SlidersHorizontal className="h-6 w-6" aria-hidden />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl sm:text-2xl font-bold font-serif text-foreground leading-tight">
-                Filters for patterns, charts &amp; timeline
-              </h2>
+              <h3 className="text-lg sm:text-xl font-bold font-serif text-foreground leading-tight">
+                Shared filters
+              </h3>
               <p className="mt-2 text-sm leading-relaxed text-foreground/85 max-w-3xl">
                 Everything below—busy-day clusters, timeline analysis (median lag, gaps, role mix), and the
                 chronological list—uses <strong>the same filters</strong>. Narrow by disclosure type or time window to
@@ -824,18 +843,16 @@ export default function PersonProfile() {
           recordTypeFilter={recordTypeFilter}
           timeWindowFilter={timeWindowFilter}
         />
+        </ProfileCollapsibleSection>
         </section>
 
         <section id="records" className="scroll-mt-28">
-        <div className="flex items-center gap-2 mb-4 mt-12">
-          <CalendarClock className="w-6 h-6 text-primary" />
-          <h2 className="text-2xl font-serif font-bold text-foreground">Chronological record list</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-6 max-w-3xl leading-relaxed">
-          Every row is a structured entry from a public source. Open a record to see amounts, dates, and links to the
-          original disclosure. Order is newest-first within your selected filters.
-        </p>
-
+        <ProfileCollapsibleSection
+          title="Chronological record list"
+          subtitle="Every row is a structured entry from a public source. Newest-first within your filters."
+          defaultOpen
+          contentClassName="space-y-6"
+        >
         <TimelineList records={filteredTimelineRecords} />
 
         <ExplainDataPanel
@@ -845,6 +862,7 @@ export default function PersonProfile() {
           }))}
           note="This timeline is built from structured records derived from public source documents."
         />
+        </ProfileCollapsibleSection>
         </section>
       </Container>
     </>
