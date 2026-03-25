@@ -234,7 +234,7 @@ export default function PersonProfile() {
       : formatPersonSubtitle(person.party, person.chamber, person.constituency);
   const showOneConnectedGraph = hasNationalRole && hasLocalRole;
 
-  const parliamentMemberId = (person as Record<string, unknown>).parliamentMemberId ?? null;
+  const parliamentMemberId = (person as unknown as Record<string, unknown>).parliamentMemberId ?? null;
   const parliamentConfigured = !!parliament && "configured" in parliament && parliament.configured;
   const parliamentActivity = parliamentConfigured ? parliament.activity : undefined;
   const parliamentSynopsis = (parliamentActivity?.synopsis ?? "").replace(/<[^>]*>/g, "").trim();
@@ -348,7 +348,7 @@ export default function PersonProfile() {
 
               {!parliamentLoading && parliamentConfigured && "unavailable" in parliament && parliament.unavailable && (
                 <p className="text-sm text-muted-foreground">
-                  Parliament&apos;s API did not return data for biography ID {parliamentMemberId}. Try again later or check the ID in your database.
+                  Parliament&apos;s API did not return data for biography ID {String(parliamentMemberId ?? "")}. Try again later or check the ID in your database.
                 </p>
               )}
 
