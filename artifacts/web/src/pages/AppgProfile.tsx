@@ -7,6 +7,7 @@ import { Link } from "wouter";
 import { formatMoney } from "@/lib/format";
 import { getOrganisationRoute, getPersonRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
+import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 
 type AppgProfileResponse = {
   id: number;
@@ -132,6 +133,7 @@ export default function AppgProfile() {
 
   return (
     <>
+      <ReportIssueSubjectSetter subjectType="appg" subjectId={appg.id} />
       <ProfileHeader
         title={appg.name}
         subtitle={subtitle || null}

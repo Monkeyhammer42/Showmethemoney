@@ -101,3 +101,16 @@ export const entityLinkTypeEnum = pgEnum("entity_link_type", [
   "associated_with",
   "other",
 ]);
+
+export const issueReportSubjectTypeEnum = pgEnum("issue_report_subject_type", [
+  "record",
+  "person",
+  "organisation",
+  "appg",
+  "council",
+  "other",
+]);
+
+export const issueReportStatusEnum = pgEnum("issue_report_status", ["open", "triaged", "resolved"]);
+
+export const issueReportSourceEnum = pgEnum("issue_report_source", ["user", "admin"]);

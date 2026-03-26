@@ -29,7 +29,13 @@ import AdminVerification from "./pages/admin/AdminVerification";
 import AdminQualityDashboard from "./pages/admin/AdminQualityDashboard";
 import AdminRecordEdit from "./pages/admin/AdminRecordEdit";
 import AdminRecordCreate from "./pages/admin/AdminRecordCreate";
+import AdminLogin from "./pages/admin/AdminLogin";
+import AdminRecordSearch from "./pages/admin/AdminRecordSearch";
+import AdminRecordCompare from "./pages/admin/AdminRecordCompare";
 import NotFound from "@/pages/not-found";
+import { ReportIssueProvider } from "@/contexts/ReportIssueContext";
+import { ReportIssueDialog } from "@/components/ReportIssueDialog";
+import AdminIssues from "./pages/admin/AdminIssues";
 import LocalHome from "@/pages/local/LocalHome";
 import LocalCouncils from "@/pages/local/LocalCouncils";
 import LocalCouncilProfile from "@/pages/local/LocalCouncilProfile";
@@ -76,6 +82,9 @@ function Router() {
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />
         <Route path="/journalist" component={JournalistMode} />
+        <Route path="/admin/login" component={AdminLogin} />
+        <Route path="/admin/search" component={AdminRecordSearch} />
+        <Route path="/admin/records/compare" component={AdminRecordCompare} />
         <Route path="/admin" component={AdminRedirect} />
         <Route path="/admin/quality" component={AdminQualityDashboard} />
         <Route path="/admin/watchlist" component={AdminWatchlist} />
@@ -93,12 +102,15 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
+      <ReportIssueProvider>
+        <TooltipProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <Router />
+          </WouterRouter>
+          <ReportIssueDialog />
+          <Toaster />
+        </TooltipProvider>
+      </ReportIssueProvider>
     </QueryClientProvider>
   );
 }

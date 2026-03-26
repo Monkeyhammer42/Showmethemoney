@@ -22,12 +22,31 @@ export function Container({ children, className }: { children: ReactNode; classN
 }
 
 // UI Blocks
-export function Card({ children, className, onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {
+export function Card({
+  children,
+  className,
+  onClick,
+}: {
+  children: ReactNode;
+  className?: string;
+  onClick?: () => void;
+}) {
   return (
     <div
       className={cn("bg-card border border-border/50 rounded-xl shadow-sm overflow-hidden", className)}
       onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
     >
       {children}
     </div>
@@ -55,24 +74,24 @@ export function Badge({
   title,
 }: { 
   children: ReactNode; 
-  variant?: "default" | "outline" | "success" | "warning" | "danger" | "neutral" | "secondary";
+  variant?: "default" | "outline" | "success" | "warning" | "danger" | "neutral";
   className?: string;
+  /** Native tooltip (evidence / helper text). */
   title?: string;
 }) {
-  const variants: Record<string, string> = {
+  const variants = {
     default: "bg-primary text-primary-foreground",
     outline: "border border-border text-foreground",
     success: "bg-emerald-100 text-emerald-800 border border-emerald-200",
     warning: "bg-amber-100 text-amber-800 border border-amber-200",
     danger: "bg-red-100 text-red-800 border border-red-200",
     neutral: "bg-slate-100 text-slate-700 border border-slate-200",
-    secondary: "bg-slate-100 text-slate-700 border border-slate-200",
   };
   
   return (
     <span
       title={title}
-      className={cn("inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium", variants[variant ?? "default"], className)}
+      className={cn("inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium", variants[variant], className)}
     >
       {children}
     </span>
@@ -266,7 +285,7 @@ export function TimelineList({ records }: { records: TimelineRecord[] }) {
                 const variant = band === "High" ? "success" : band === "Medium" ? "warning" : "neutral";
                 return (
                   <Badge
-                    variant={variant as any}
+                    variant={variant}
                     title="Evidence density estimate (computed from directness + review status). Not a legal finding."
                   >
                     Evidence: {band}
@@ -299,20 +318,23 @@ export function ProfileHeader({
   return (
     <div className="bg-white border-b border-border py-10 mb-8">
       <Container>
-        <div className="min-w-0">
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-foreground break-words">{title}</h1>
-          {subtitle && <p className="mt-3 text-lg sm:text-xl text-muted-foreground break-words">{subtitle}</p>}
-          {tags && tags.length > 0 && (
-            <div className="mt-5">
-              <TagStrip tags={tags} />
-            </div>
-          )}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 min-w-0">
+          <div className="min-w-0">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-foreground break-words">{title}</h1>
+            {subtitle && <p className="mt-3 text-lg sm:text-xl text-muted-foreground break-words">{subtitle}</p>}
+            {tags && tags.length > 0 && (
+              <div className="mt-5">
+                <TagStrip tags={tags} />
+              </div>
+            )}
+          </div>
+          
           {stats && stats.length > 0 && (
-            <div className="mt-6 flex flex-wrap gap-4 sm:gap-6 bg-slate-50 px-5 py-4 rounded-xl border border-border/50">
+            <div className="flex flex-wrap gap-4 sm:gap-6 shrink-0 bg-slate-50 p-4 rounded-xl border border-border/50 overflow-x-auto">
               {stats.map((stat, i) => (
-                <div key={i} className="text-center px-2 min-w-0">
-                  <div className="text-2xl sm:text-3xl font-bold text-primary">{stat.value}</div>
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground mt-1 font-medium whitespace-nowrap">{stat.label}</div>
+                <div key={i} className="text-center px-2">
+                  <div className="text-3xl font-bold text-primary">{stat.value}</div>
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground mt-1 font-medium">{stat.label}</div>
                 </div>
               ))}
             </div>

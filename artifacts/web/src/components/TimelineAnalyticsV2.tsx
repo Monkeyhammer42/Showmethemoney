@@ -220,7 +220,7 @@ export function TimelineAnalyticsV2(props: {
                       </div>
                       {e.kind === "record" && <div className="text-sm font-medium truncate">{e.title}</div>}
                     </div>
-                    <Badge variant="secondary">{e.dateKey}</Badge>
+                    <Badge variant="neutral">{e.dateKey}</Badge>
                   </li>
                 ))}
             </ul>

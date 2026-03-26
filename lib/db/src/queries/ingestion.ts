@@ -1,6 +1,6 @@
 import { db } from "../index";
 import { sourceWatchlist, ingestionRuns, ingestionRunItems } from "../schema/ingestion";
-import { sources } from "../schema/sources";
+import { sources, sourceRecordsRaw } from "../schema/sources";
 import { eq, desc, count, sql, and, isNull } from "drizzle-orm";
 
 export type IngestionStatus = "pending" | "running" | "completed" | "failed";
@@ -29,6 +29,9 @@ export type IngestionRunItemSummary = {
   id: number;
   rowIndex: number | null;
   recordId: number | null;
+  rawRowId: number | null;
+  /** Raw CSV/API row JSON when stored on the item or linked source row. */
+  rawData: string | null;
   status: string;
   errorMessage: string | null;
   createdAt: string;
@@ -223,9 +226,20 @@ export async function getIngestionRunDetail(id: number): Promise<IngestionRunDet
   if (rows.length === 0) return null;
   const r = rows[0];
 
-  const items = await db
-    .select()
+  const itemRows = await db
+    .select({
+      id: ingestionRunItems.id,
+      rowIndex: ingestionRunItems.rowIndex,
+      recordId: ingestionRunItems.recordId,
+      rawRowId: ingestionRunItems.rawRowId,
+      itemRaw: ingestionRunItems.rawData,
+      sourceRaw: sourceRecordsRaw.rawData,
+      status: ingestionRunItems.status,
+      errorMessage: ingestionRunItems.errorMessage,
+      createdAt: ingestionRunItems.createdAt,
+    })
     .from(ingestionRunItems)
+    .leftJoin(sourceRecordsRaw, eq(ingestionRunItems.rawRowId, sourceRecordsRaw.id))
     .where(eq(ingestionRunItems.runId, id))
     .orderBy(ingestionRunItems.rowIndex);
 
@@ -243,16 +257,19 @@ export async function getIngestionRunDetail(id: number): Promise<IngestionRunDet
     recordsErrored: r.recordsErrored,
     errorMessage: r.errorMessage,
     createdAt: r.createdAt.toISOString(),
-    items: items.map((i) => ({
+    items: itemRows.map((i) => ({
       id: i.id,
       rowIndex: i.rowIndex,
       recordId: i.recordId,
+      rawRowId: i.rawRowId,
+      rawData: i.itemRaw ?? i.sourceRaw ?? null,
       status: i.status,
       errorMessage: i.errorMessage,
       createdAt: i.createdAt.toISOString(),
     })),
   };
 }
+
 
 export async function createIngestionRun(data: {
   watchlistId?: number;

@@ -2,8 +2,9 @@ import React, { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useReportIssue } from "@/contexts/ReportIssueContext";
 
 export function SiteHeader() {
   const [location] = useLocation();
@@ -50,7 +51,8 @@ export function SiteHeader() {
           </nav>
         </div>
 
-        <div className="flex-1 flex justify-end">
+        <div className="flex-1 flex justify-end items-center gap-2">
+          <ReportIssueHeaderButton />
           <HeaderSearch />
         </div>
       </Container>
@@ -58,7 +60,22 @@ export function SiteHeader() {
   );
 }
 
+function ReportIssueHeaderButton() {
+  const { openDialog } = useReportIssue();
+  return (
+    <button
+      type="button"
+      onClick={openDialog}
+      className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-slate-100 hover:text-foreground"
+    >
+      <MessageSquareWarning className="w-4 h-4" />
+      Report issue
+    </button>
+  );
+}
+
 export function SiteFooter() {
+  const { openDialog } = useReportIssue();
   return (
     <footer className="bg-slate-900 text-slate-300 py-12 mt-auto border-t border-slate-800">
       <Container>
@@ -90,6 +107,16 @@ export function SiteFooter() {
             <ul className="space-y-2 text-sm">
               <li><Link href="/methodology" className="hover:text-white transition-colors">Methodology</Link></li>
               <li><Link href="/corrections" className="hover:text-white transition-colors">Corrections & Review</Link></li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openDialog}
+                  className="hover:text-white transition-colors text-left w-full flex items-center gap-1.5"
+                >
+                  <MessageSquareWarning className="w-3.5 h-3.5" />
+                  Report an issue
+                </button>
+              </li>
               <li><Link href="/admin" className="hover:text-white transition-colors text-slate-400">Admin</Link></li>
             </ul>
           </div>

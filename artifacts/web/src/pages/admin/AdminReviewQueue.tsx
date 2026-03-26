@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ClipboardList, AlertCircle, Check, AlertTriangle, Pencil, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 import { formatDate, formatRecordTypeLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getAdminRecordEditRoute, getEntityRouteFromParts, getSourceRoute } from "@/lib/routes";
+import { adminFetch } from "@/lib/adminFetch";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -64,7 +65,7 @@ type PossibleDuplicatesResponse = {
 };
 
 async function fetchReviewQueue(page: number, limit: number): Promise<ReviewQueueResponse> {
-  const res = await fetch(`${baseUrl}/api/admin/records/review-queue?page=${page}&limit=${limit}`);
+  const res = await adminFetch(`${baseUrl}/api/admin/records/review-queue?page=${page}&limit=${limit}`);
   if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
   return res.json();
 }
@@ -73,7 +74,7 @@ async function updateReviewStatus(
   recordId: number,
   body: { status: string; note?: string | null }
 ): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/admin/records/${recordId}/review-status`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/records/${recordId}/review-status`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -85,7 +86,7 @@ async function updateReviewStatus(
 }
 
 async function bulkApprove(opts: { sourceType?: string; recordType?: string; limit?: number }): Promise<{ updated: number }> {
-  const res = await fetch(`${baseUrl}/api/admin/records/bulk-approve`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/records/bulk-approve`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(opts),

@@ -22,6 +22,12 @@ tags:
     description: Organisation profiles
   - name: admin-ingest
     description: Admin data ingestion management
+  - name: issue-reports
+    description: Public issue reporting
+  - name: admin-issues
+    description: Admin issue report management
+  - name: admin-verification
+    description: Admin deduplication and verification tools
 paths:
   /healthz:
     get:
@@ -123,6 +129,38 @@ paths:
           in: query
           schema:
             type: string
+        - name: amountMin
+          in: query
+          required: false
+          schema:
+            type: number
+          description: Minimum canonical amount (numeric comparison)
+        - name: amountMax
+          in: query
+          required: false
+          schema:
+            type: number
+          description: Maximum canonical amount (numeric comparison)
+        - name: dateFrom
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Filter records on or after this date (ISO)
+        - name: dateTo
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Filter records on or before this date (ISO)
+        - name: sector
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter by linked organisation sector
         - name: page
           in: query
           schema:
@@ -140,6 +178,119 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RecordsIndexResponse"
+
+  /public/issue-reports:
+    post:
+      operationId: createPublicIssueReport
+      tags: [issue-reports]
+      summary: Submit a public issue report
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicIssueReportCreateRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicIssueReportCreateResponse"
+        "400":
+          description: Bad request
+        "500":
+          description: Server error
+
+  /admin/issue-reports:
+    get:
+      operationId: listAdminIssueReports
+      tags: [admin-issues]
+      summary: List issue reports (admin)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, triaged, resolved]
+      responses:
+        "200":
+          description: Paginated issue reports
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminIssueReportsListResponse"
+        "500":
+          description: Server error
+
+  /admin/issue-reports/{id}:
+    patch:
+      operationId: patchAdminIssueReport
+      tags: [admin-issues]
+      summary: Update issue report status or notes (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminIssueReportPatchRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          description: Bad request
+        "404":
+          description: Not found
+        "500":
+          description: Server error
+
+  /admin/verification/dismissed-duplicate-pairs:
+    get:
+      operationId: listDismissedDuplicatePairs
+      tags: [admin-verification]
+      summary: List dismissed duplicate record pairs (admin)
+      description: Newest first. For debugging; pair dismissals only affect two-record duplicate groups.
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Paginated dismissals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DismissedDuplicatePairsListResponse"
+        "500":
+          description: Server error
 
   /records/{id}:
     get:
@@ -540,6 +691,14 @@ components:
           type: string
         confidenceBand:
           type: string
+        ecRef:
+          type: string
+          nullable: true
+          description: Electoral Commission / register reference when present
+        disclosureNote:
+          type: string
+          nullable: true
+          description: Note when amount or value is withheld or not applicable
         source:
           $ref: "#/components/schemas/SourceInfo"
         linkedEntities:
@@ -621,6 +780,7 @@ components:
         - reviewStatus
         - directness
         - confidenceBand
+        - ecRef
         - source
         - linkedEntities
 
@@ -644,6 +804,9 @@ components:
           nullable: true
         reviewStatus:
           type: string
+        linkedRecordsTotal:
+          type: integer
+          description: Total records linked to this source (may exceed linkedRecords length)
         linkedRecords:
           type: array
           items:
@@ -657,8 +820,170 @@ components:
         - name
         - sourceType
         - reviewStatus
+        - linkedRecordsTotal
         - linkedRecords
         - linkedEntities
+
+    PublicIssueReportCreateRequest:
+      type: object
+      properties:
+        subjectType:
+          type: string
+          enum:
+            - record
+            - person
+            - organisation
+            - appg
+            - council
+            - other
+        subjectId:
+          type: integer
+          nullable: true
+        pageUrl:
+          type: string
+          maxLength: 2000
+        message:
+          type: string
+          maxLength: 8000
+        contactEmail:
+          type: string
+          nullable: true
+        website:
+          type: string
+          nullable: true
+          description: Honeypot field; must be empty
+      required:
+        - subjectType
+        - pageUrl
+        - message
+
+    PublicIssueReportCreateResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        id:
+          type: integer
+      required:
+        - ok
+        - id
+
+    IssueReportRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        subjectType:
+          type: string
+        subjectId:
+          type: integer
+          nullable: true
+        pageUrl:
+          type: string
+        message:
+          type: string
+        contactEmail:
+          type: string
+          nullable: true
+        status:
+          type: string
+        adminNotes:
+          type: string
+          nullable: true
+        source:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - subjectType
+        - pageUrl
+        - message
+        - status
+        - source
+        - createdAt
+        - updatedAt
+
+    AdminIssueReportsListResponse:
+      type: object
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueReportRow"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - reports
+        - total
+        - page
+        - limit
+
+    AdminIssueReportPatchRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [open, triaged, resolved]
+        adminNotes:
+          type: string
+          nullable: true
+
+    OkResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+      required:
+        - ok
+
+    DismissedDuplicatePairRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        recordIdLow:
+          type: integer
+        recordIdHigh:
+          type: integer
+        note:
+          type: string
+          nullable: true
+        createdBy:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - recordIdLow
+        - recordIdHigh
+        - createdAt
+
+    DismissedDuplicatePairsListResponse:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/DismissedDuplicatePairRow"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - rows
+        - total
+        - page
+        - limit
 
     PersonRecord:
       type: object
@@ -918,6 +1243,13 @@ components:
         recordId:
           type: integer
           nullable: true
+        rawRowId:
+          type: integer
+          nullable: true
+        rawData:
+          type: string
+          nullable: true
+          description: Original source row JSON/text when available (failed rows, manual recovery).
         status:
           type: string
         errorMessage:

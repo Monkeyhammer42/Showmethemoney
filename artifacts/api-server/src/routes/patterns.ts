@@ -17,9 +17,9 @@ router.get("/patterns/org/:id", async (req, res) => {
     const safeRecordType = typeof recordType === "string" && recordType.length > 0 ? recordType : "donation";
 
     const missingLimitRaw = req.query.limit;
-    const missingLimit = missingLimitRaw
-      ? parseInt(Array.isArray(missingLimitRaw) ? missingLimitRaw[0] : missingLimitRaw, 10)
-      : 10;
+    const limitStr = Array.isArray(missingLimitRaw) ? missingLimitRaw[0] : missingLimitRaw;
+    const missingLimit =
+      typeof limitStr === "string" && limitStr.length > 0 ? parseInt(limitStr, 10) : NaN;
 
     const result = await getOrganisationAbsenceSignals({
       organisationId,

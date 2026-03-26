@@ -11,7 +11,7 @@ import { appgOfficerDetails, appgSupportDetails } from "../schema/record-details
 import { extractAmountFromText } from "../extract-amount";
 import { relationships } from "../schema/relationships";
 import { ingestionRunItems } from "../schema/ingestion";
-import { eq, sql, and, count, inArray, desc, gte, lte } from "drizzle-orm";
+import { eq, sql, and, or, count, inArray, desc, gte, lte, ilike } from "drizzle-orm";
 import { sourceRecordsRaw } from "../schema/sources";
 
 type RecordType = typeof records.recordType.enumValues[number];
@@ -143,6 +143,129 @@ export async function getRecordsIndex(opts: {
     } else if (r.appgId) {
       const a = await db.select({ name: appgs.name, slug: appgs.slug }).from(appgs).where(eq(appgs.id, r.appgId)).limit(1);
       if (a[0]) { entityName = a[0].name; entitySlug = a[0].slug; entityType = "appg"; }
+    }
+
+    formattedRecords.push({
+      id: r.id,
+      title: r.title,
+      recordType: r.recordType,
+      date: r.date ? r.date.toISOString() : null,
+      reviewStatus: r.reviewStatus,
+      directness: r.directness,
+      amount: effectiveAmount,
+      entityName,
+      entitySlug,
+      entityType,
+      linksPerson: r.personId != null,
+      linksOrganisation: r.organisationId != null,
+      linksAppg: r.appgId != null,
+      sourceName: r.sourceName,
+      sourceId: r.sourceId,
+    });
+  }
+
+  return {
+    records: formattedRecords,
+    total: totalResult[0].count,
+    page,
+    limit,
+  };
+}
+
+/** Admin-only: search by title, summary, EC ref, or numeric id (includes approved records). */
+export async function searchAdminRecords(opts: {
+  q: string;
+  page?: number;
+  limit?: number;
+}): Promise<RecordsIndexResult> {
+  const raw = opts.q.trim();
+  if (!raw) {
+    return { records: [], total: 0, page: 1, limit: opts.limit ?? 20 };
+  }
+  const page = opts.page ?? 1;
+  const limit = Math.min(100, Math.max(1, opts.limit ?? 20));
+  const offset = (page - 1) * limit;
+  const pattern = `%${raw}%`;
+  const idNum = parseInt(raw, 10);
+  const idMatch = Number.isFinite(idNum) && idNum > 0 && String(idNum) === raw;
+
+  const searchCond = idMatch
+    ? or(ilike(records.title, pattern), ilike(records.summary, pattern), ilike(records.ecRef, pattern), eq(records.id, idNum))
+    : or(ilike(records.title, pattern), ilike(records.summary, pattern), ilike(records.ecRef, pattern));
+
+  const where = searchCond!;
+
+  const [totalResult, rows] = await Promise.all([
+    db.select({ count: count() }).from(records).where(where),
+    db
+      .select({
+        id: records.id,
+        title: records.title,
+        summary: records.summary,
+        recordType: records.recordType,
+        date: records.date,
+        reviewStatus: records.reviewStatus,
+        directness: records.directness,
+        amount: records.amount,
+        sourceId: sources.id,
+        sourceName: sources.name,
+        personId: records.personId,
+        organisationId: records.organisationId,
+        appgId: records.appgId,
+        interestDescription: interestDetails.description,
+        travelCost: travelDetails.cost,
+      })
+      .from(records)
+      .innerJoin(sources, eq(records.sourceId, sources.id))
+      .leftJoin(interestDetails, eq(interestDetails.recordId, records.id))
+      .leftJoin(travelDetails, eq(travelDetails.recordId, records.id))
+      .where(where)
+      .orderBy(desc(records.updatedAt))
+      .limit(limit)
+      .offset(offset),
+  ]);
+
+  const formattedRecords: RecordSummary[] = [];
+  for (const r of rows) {
+    const fromDesc =
+      r.recordType === "interest" && (r as { interestDescription?: string | null }).interestDescription
+        ? extractAmountFromText((r as { interestDescription?: string | null }).interestDescription)
+        : null;
+    const fromSummary = r.recordType === "interest" && r.summary ? extractAmountFromText(r.summary) : null;
+    const fromTravelCost =
+      r.recordType === "travel" && (r as { travelCost?: string | null }).travelCost
+        ? (r as { travelCost?: string | null }).travelCost
+        : null;
+    const effectiveAmount = (r.amount ?? fromDesc ?? fromSummary ?? fromTravelCost) ?? null;
+    let entityName: string | null = null;
+    let entitySlug: string | null = null;
+    let entityType: string | null = null;
+
+    if (r.personId) {
+      const p = await db.select({ name: people.name, slug: people.slug }).from(people).where(eq(people.id, r.personId)).limit(1);
+      if (p[0]) {
+        entityName = p[0].name;
+        entitySlug = p[0].slug;
+        entityType = "person";
+      }
+    } else if (r.organisationId) {
+      const o = await db
+        .select({ name: organisations.name, slug: organisations.slug })
+        .from(organisations)
+        .where(eq(organisations.id, r.organisationId))
+        .limit(1);
+      if (o[0]) {
+        entityName = o[0].name;
+        entitySlug = o[0].slug;
+        entityType = "organisation";
+      }
+    } else if (r.appgId) {
+      const a = await db.select({ name: appgs.name, slug: appgs.slug }).from(appgs).where(eq(appgs.id, r.appgId)).limit(1);
+      if (a[0]) {
+        entityName = a[0].name;
+        entitySlug = a[0].slug;
+        entityType = "appg";
+      }
     }
 
     formattedRecords.push({
@@ -699,9 +822,84 @@ export type AdminRecordUpdateInput = Partial<{
   appgSupportDetail: { supportType: string; value: string | null; provider: string | null };
 }>;
 
+async function ensureDefaultDetailRowsForRecordType(recordId: number, recordType: RecordType): Promise<void> {
+  switch (recordType) {
+    case "donation": {
+      const existing = await db.select({ id: donationDetails.id }).from(donationDetails).where(eq(donationDetails.recordId, recordId)).limit(1);
+      if (existing.length === 0) {
+        await db.insert(donationDetails).values({
+          recordId,
+          donorName: "",
+          donorType: null,
+          amount: "0",
+        });
+      }
+      break;
+    }
+    case "interest": {
+      const existing = await db.select({ id: interestDetails.id }).from(interestDetails).where(eq(interestDetails.recordId, recordId)).limit(1);
+      if (existing.length === 0) {
+        await db.insert(interestDetails).values({
+          recordId,
+          interestType: "",
+          description: null,
+        });
+      }
+      break;
+    }
+    case "travel": {
+      const existing = await db.select({ id: travelDetails.id }).from(travelDetails).where(eq(travelDetails.recordId, recordId)).limit(1);
+      if (existing.length === 0) {
+        await db.insert(travelDetails).values({
+          recordId,
+          destination: "",
+          purpose: null,
+          cost: null,
+          sponsor: null,
+          travelDates: null,
+        });
+      }
+      break;
+    }
+    case "appg_officer": {
+      const existing = await db.select({ id: appgOfficerDetails.id }).from(appgOfficerDetails).where(eq(appgOfficerDetails.recordId, recordId)).limit(1);
+      if (existing.length === 0) {
+        await db.insert(appgOfficerDetails).values({
+          recordId,
+          role: "",
+          appointedDate: null,
+        });
+      }
+      break;
+    }
+    case "appg_support": {
+      const existing = await db.select({ id: appgSupportDetails.id }).from(appgSupportDetails).where(eq(appgSupportDetails.recordId, recordId)).limit(1);
+      if (existing.length === 0) {
+        await db.insert(appgSupportDetails).values({
+          recordId,
+          supportType: "",
+          value: null,
+          provider: null,
+        });
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
 export async function adminUpdateRecord(recordId: number, patch: AdminRecordUpdateInput): Promise<boolean> {
-  const row = await db.select({ id: records.id }).from(records).where(eq(records.id, recordId)).limit(1);
-  if (row.length === 0) return false;
+  const [current] = await db
+    .select({ id: records.id, recordType: records.recordType })
+    .from(records)
+    .where(eq(records.id, recordId))
+    .limit(1);
+  if (!current) return false;
+
+  if (patch.recordType !== undefined && patch.recordType !== current.recordType) {
+    await ensureDefaultDetailRowsForRecordType(recordId, patch.recordType);
+  }
 
   const recordPatch: Partial<typeof records.$inferInsert> = { updatedAt: new Date() };
   if (patch.title !== undefined) recordPatch.title = patch.title;
@@ -877,8 +1075,23 @@ export async function adminCreateRecord(input: AdminRecordCreateInput): Promise<
   return { id };
 }
 
-/** Hard-delete a canonical record and dependent rows (admin / verification). */
+/** Hard-delete a canonical record and dependent rows (admin / verification). Approved records cannot be deleted. */
 export async function deleteRecordById(recordId: number): Promise<{ ok: boolean; error?: string }> {
+  const [existing] = await db
+    .select({ reviewStatus: records.reviewStatus })
+    .from(records)
+    .where(eq(records.id, recordId))
+    .limit(1);
+  if (!existing) {
+    return { ok: false, error: "Record not found" };
+  }
+  if (APPROVED_STATUSES.includes(existing.reviewStatus as ReviewStatus)) {
+    return {
+      ok: false,
+      error: "Approved records cannot be deleted. Edit or dispute them instead to preserve transparency.",
+    };
+  }
+
   try {
     await db.transaction(async (tx) => {
       await tx.update(ingestionRunItems).set({ recordId: null }).where(eq(ingestionRunItems.recordId, recordId));

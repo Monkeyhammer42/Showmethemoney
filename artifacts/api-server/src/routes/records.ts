@@ -4,6 +4,11 @@ import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawS
 
 const router: IRouter = Router();
 
+function queryDateToIsoDate(d: Date | undefined): string | undefined {
+  if (d === undefined) return undefined;
+  return d.toISOString().slice(0, 10);
+}
+
 router.get("/records", async (req, res) => {
   try {
     const params = GetRecordsQueryParams.parse(req.query);
@@ -13,8 +18,8 @@ router.get("/records", async (req, res) => {
       directness: params.directness,
       amountMin: params.amountMin,
       amountMax: params.amountMax,
-      dateFrom: params.dateFrom,
-      dateTo: params.dateTo,
+      dateFrom: queryDateToIsoDate(params.dateFrom),
+      dateTo: queryDateToIsoDate(params.dateTo),
       sector: params.sector,
       page: params.page,
       limit: params.limit,

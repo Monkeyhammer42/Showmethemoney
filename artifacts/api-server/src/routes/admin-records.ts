@@ -7,6 +7,7 @@ import {
   adminUpdateRecord,
   adminCreateRecord,
   deleteRecordById,
+  searchAdminRecords,
   listSourcesBrief,
   type AdminRecordCreateInput,
   type AdminRecordUpdateInput,
@@ -15,6 +16,19 @@ import {
 const router: IRouter = Router();
 
 const ALLOWED_STATUSES = ["human_checked", "disputed", "corrected"] as const;
+
+router.get("/admin/records/search", async (req, res) => {
+  try {
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
+    const result = await searchAdminRecords({ q, page, limit });
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
 
 router.get("/admin/sources/brief", async (_req, res) => {
   try {
@@ -235,6 +249,14 @@ router.delete("/admin/records/:id", async (req, res) => {
     }
     const result = await deleteRecordById(id);
     if (!result.ok) {
+      if (result.error === "Record not found") {
+        res.status(404).json({ error: result.error });
+        return;
+      }
+      if (result.error?.includes("Approved")) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
       res.status(500).json({ error: result.error ?? "Delete failed" });
       return;
     }

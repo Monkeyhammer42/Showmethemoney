@@ -7,6 +7,7 @@ import { appgs } from "../schema/appgs";
 import { personLinkSuggestions } from "../schema/person-links";
 import { chPersonMatches } from "../schema/companies-house";
 import { eq, and, sql, inArray, isNotNull, isNull } from "drizzle-orm";
+import { getDismissedDuplicatePairKeySet } from "./duplicate-dismissals";
 
 export type VerificationReport = {
   duplicatePeople: Array<{ ids: number[]; names: string[]; slugs: string[] }>;
@@ -167,6 +168,8 @@ async function findDuplicateOrganisations(limit: number) {
 
 /** Records with same type, title, amount, source, and ec_ref (exact duplicates). Different EC refs ⇒ not duplicates. */
 async function findDuplicateRecords(limit: number) {
+  const dismissed = await getDismissedDuplicatePairKeySet();
+
   const dupKeys = await db
     .select({
       recordType: records.recordType,
@@ -193,14 +196,24 @@ async function findDuplicateRecords(limit: number) {
     const whereClause =
       k.amount == null ? and(base, isNull(records.amount)) : and(base, eq(records.amount, k.amount));
     const rows = await db.select({ id: records.id }).from(records).where(whereClause);
+    const recordIds = rows.map((r) => r.id);
+    if (recordIds.length === 2) {
+      const a = recordIds[0]!;
+      const b = recordIds[1]!;
+      const low = Math.min(a, b);
+      const high = Math.max(a, b);
+      if (dismissed.has(`${low}:${high}`)) {
+        continue;
+      }
+    }
     result.push({
       recordType: String(k.recordType),
       title: k.title,
       amount: k.amount ? String(k.amount) : null,
       sourceId: Number(k.sourceId),
       ecRef: k.ecRef != null ? String(k.ecRef) : null,
-      count: rows.length,
-      recordIds: rows.map((r) => r.id),
+      count: recordIds.length,
+      recordIds,
     });
   }
   return result;

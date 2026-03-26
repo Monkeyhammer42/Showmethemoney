@@ -21,6 +21,7 @@ export {
   adminUpdateRecord,
   adminCreateRecord,
   deleteRecordById,
+  searchAdminRecords,
   type AdminRecordFull,
   type AdminRecordUpdateInput,
   type AdminRecordCreateInput,
@@ -53,6 +54,21 @@ export {
   deleteDuplicateRecords,
   deleteOrphanRecord,
 } from "./verification";
+export {
+  dismissDuplicateRecordPair,
+  getDismissedDuplicatePairKeySet,
+  listDuplicatePairDismissals,
+  type DuplicatePairDismissalRow,
+} from "./duplicate-dismissals";
+export {
+  createIssueReport,
+  listIssueReportsAdmin,
+  updateIssueReportAdmin,
+  type IssueReportRow,
+  type IssueReportSubjectType,
+  type IssueReportStatus,
+} from "./issue-reports";
+export { setPersonAdminFlagged, setOrganisationAdminFlagged, setAppgAdminFlagged } from "./entity-flags";
 export {
   listCouncils,
   getCouncilBySlug,

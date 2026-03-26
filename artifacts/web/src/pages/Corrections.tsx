@@ -15,16 +15,20 @@ export default function Corrections() {
         </p>
 
         <Card className="my-8 p-8 border-yellow-200 bg-yellow-50 shadow-sm">
-          <h3 className="text-xl font-bold text-yellow-900 mt-0 mb-4">Report an Inaccuracy</h3>
-          <p className="text-yellow-800 mb-3">
-            If you represent an entity listed on this site or are an independent researcher who has spotted an error, please email us immediately at <strong>corrections@influencetracker.example.com</strong>.
+          <h3 className="text-xl font-bold text-yellow-900 mt-0 mb-4">Report an inaccuracy</h3>
+          <p className="text-yellow-800 mb-0">
+            If you represent an entity listed on this site or are an independent researcher who has spotted an error, use{" "}
+            <strong>Report an issue</strong> in the site header from the relevant profile or record page. Your report is
+            sent securely through our system with the page URL and context attached.
           </p>
-          <p className="text-yellow-800 mb-2">Please include:</p>
-          <ul className="mt-1 mb-0 text-yellow-800 list-disc pl-5 space-y-1">
-            <li>The URL of the page containing the error</li>
-            <li>The specific claim that is incorrect</li>
-            <li>A link to the correct public record or primary source proving the inaccuracy</li>
-          </ul>
+          <p className="text-yellow-800 mt-4 mb-0">
+            Please include in your message:
+            <ul className="mt-2 mb-0">
+              <li>The URL of the page containing the error (pre-filled when you report from that page)</li>
+              <li>The specific claim that is incorrect</li>
+              <li>A link to the correct public record or primary source proving the inaccuracy</li>
+            </ul>
+          </p>
         </Card>
 
         <SectionHeading>How We Handle Disputes</SectionHeading>

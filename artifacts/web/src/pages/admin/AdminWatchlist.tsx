@@ -6,9 +6,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ListTodo, AlertCircle, Play, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { adminFetch } from "@/lib/adminFetch";
+
+const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
 async function triggerIngestion(watchlistId: number) {
-  const res = await fetch(`/api/admin/ingest/trigger`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/ingest/trigger`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sourceWatchlistId: watchlistId }),
@@ -26,7 +29,7 @@ async function createWatchlistEntry(payload: {
   sourceType: string;
   checkFrequency: string;
 }) {
-  const res = await fetch(`/api/admin/ingest/watchlist`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/ingest/watchlist`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -39,7 +42,7 @@ async function createWatchlistEntry(payload: {
 }
 
 async function updateWatchlistEntry(payload: { id: number; isActive: boolean }) {
-  const res = await fetch(`/api/admin/ingest/watchlist/${payload.id}`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/ingest/watchlist/${payload.id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ isActive: payload.isActive }),
@@ -52,7 +55,7 @@ async function updateWatchlistEntry(payload: { id: number; isActive: boolean }) 
 }
 
 async function deleteWatchlistEntryRequest(id: number) {
-  const res = await fetch(`/api/admin/ingest/watchlist/${id}`, { method: "DELETE" });
+  const res = await adminFetch(`${baseUrl}/api/admin/ingest/watchlist/${id}`, { method: "DELETE" });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || "Failed to delete watchlist entry");
@@ -159,14 +162,14 @@ export default function AdminWatchlist() {
             onChange={(e) => setForm((f) => ({ ...f, sourceType: e.target.value }))}
             className="px-3 py-2 rounded border border-border bg-background text-sm"
           >
-            <option value="electoral_commission">Electoral Commission</option>
-            <option value="register_of_interests">Register of Interests</option>
-            <option value="appg_register">APPG Register</option>
-            <option value="companies_house">Companies House</option>
-            <option value="parliamentary_record">Parliamentary Record</option>
-            <option value="lobbying_register">Lobbying Register</option>
-            <option value="manual_entry">Manual Entry</option>
-            <option value="other">Other</option>
+            <option value="electoral_commission">electoral_commission</option>
+            <option value="register_of_interests">register_of_interests</option>
+            <option value="appg_register">appg_register</option>
+            <option value="companies_house">companies_house</option>
+            <option value="parliamentary_record">parliamentary_record</option>
+            <option value="lobbying_register">lobbying_register</option>
+            <option value="manual_entry">manual_entry</option>
+            <option value="other">other</option>
           </select>
           <select
             value={form.checkFrequency}

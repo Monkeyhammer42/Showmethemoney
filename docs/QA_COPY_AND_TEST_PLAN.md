@@ -163,3 +163,15 @@ Env: `IMPORT_ASSESSMENT_MAX_LINES`, `IMPORT_ASSESSMENT_APPG_HINT_LIMIT`, `LOCAL_
 - `PersonProfile.tsx`, `OrganisationProfile.tsx`, `AppgProfile.tsx`, `SourceDetail.tsx`, `QueryBuilder.tsx`
 - `AnnotationsSection.tsx`, `AnnotationCard.tsx`, `ExplainDataPanel.tsx`
 - `HeaderSearch.tsx`, `SaveInvestigationButton.tsx`, `WatchlistButton.tsx`
+
+---
+
+## 6. Database schema sync (environments)
+
+Schema changes live in [`lib/db`](lib/db) (Drizzle). This repo uses **`drizzle-kit push`** rather than checked-in SQL migrations. After pulling changes that add tables or columns (for example `issue_reports`, `record_duplicate_pair_dismissals`, `admin_flagged`, `disclosure_note`, etc.), apply the schema to each database:
+
+```bash
+pnpm --filter @workspace/db push
+```
+
+Use a role with DDL permissions. Run the same command (or your hosting provider’s equivalent) in staging and production when deploying code that depends on new columns or tables.

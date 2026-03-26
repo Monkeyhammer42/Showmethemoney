@@ -141,6 +141,44 @@ router.get("/admin/ingest/runs/:id", async (req, res) => {
   }
 });
 
+/** Failed ingestion rows with raw source payloads (JSON array or JSONL download). */
+router.get("/admin/ingest/runs/:id/failed-rows", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid run ID" });
+      return;
+    }
+    const run = await getIngestionRunDetail(id);
+    if (!run) {
+      res.status(404).json({ error: "Ingestion run not found" });
+      return;
+    }
+    const failed = run.items.filter((i) => i.status === "failed");
+    const format = typeof req.query.format === "string" ? req.query.format : "json";
+    if (format === "jsonl") {
+      res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="ingestion-run-${id}-failed.jsonl"`);
+      for (const row of failed) {
+        const line = JSON.stringify({
+          rowIndex: row.rowIndex,
+          rawRowId: row.rawRowId,
+          errorMessage: row.errorMessage,
+          rawData: row.rawData,
+          recordId: row.recordId,
+        });
+        res.write(line + "\n");
+      }
+      res.end();
+      return;
+    }
+    res.json({ runId: id, failed });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
 router.post("/admin/ingest/local-members", async (req, res) => {
   try {
     const body = (req.body ?? {}) as {

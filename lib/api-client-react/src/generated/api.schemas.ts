@@ -139,6 +139,8 @@ export interface SourceDetailResponse {
   excerpt?: string | null;
   reviewStatus: string;
   linkedRecords: RecordSummary[];
+  /** When present, may exceed `linkedRecords.length` (paginated sample). */
+  linkedRecordsTotal?: number;
   linkedEntities: LinkedEntity[];
 }
 

@@ -17,3 +17,6 @@ export * from "./entity-identities";
 export * from "./entity-links";
 export * from "./events";
 export * from "./government-contracts";
+export * from "./issue-reports";
+export * from "./duplicate-dismissals";
+

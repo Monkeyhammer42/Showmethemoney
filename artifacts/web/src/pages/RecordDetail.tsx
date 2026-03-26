@@ -17,6 +17,7 @@ import { Loader2, ArrowLeft, AlertCircle, Link as LinkIcon, FileText, Database }
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { useQuery } from "@tanstack/react-query";
 import { parsedRawDataToDetailItems } from "@/lib/formatRawSource";
+import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 
 type DetailItem = { label: string; value: React.ReactNode; fullWidth?: boolean };
 
@@ -194,7 +195,9 @@ export default function RecordDetail() {
   ];
 
   return (
-    <Container className="py-12">
+    <>
+      <ReportIssueSubjectSetter subjectType="record" subjectId={record.id} />
+      <Container className="py-12">
       <div className="mb-6">
         <Link href="/records" className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors inline-flex items-center">
           <ArrowLeft className="w-4 h-4 mr-1" /> Back to Records
@@ -216,14 +219,7 @@ export default function RecordDetail() {
             return <div className="mt-4 text-2xl font-bold text-emerald-700">{display}</div>;
           })()}
           {record.summary && (
-            record.summary.includes("|") ? (
-              <div className="mt-4">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground block mb-1">Source excerpt</span>
-                <pre className="mt-1 text-xs text-slate-600 bg-white/60 border border-slate-200 rounded-lg px-4 py-3 whitespace-pre-wrap break-words font-mono leading-relaxed max-w-4xl overflow-x-auto">{record.summary}</pre>
-              </div>
-            ) : (
-              <p className="mt-4 text-lg text-slate-600 max-w-4xl leading-relaxed">{record.summary}</p>
-            )
+            <p className="mt-4 text-lg text-slate-600 max-w-4xl leading-relaxed">{record.summary}</p>
           )}
         </div>
 
@@ -314,5 +310,6 @@ export default function RecordDetail() {
         </div>
       </div>
     </Container>
+    </>
   );
 }

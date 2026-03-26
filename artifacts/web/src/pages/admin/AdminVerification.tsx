@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { formatRecordTypeLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getPersonRoute, getOrganisationRoute } from "@/lib/routes";
+import { adminFetch } from "@/lib/adminFetch";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -53,13 +54,13 @@ type VerificationReport = {
 };
 
 async function fetchVerification(): Promise<VerificationReport> {
-  const res = await fetch(`${baseUrl}/api/admin/verification`);
+  const res = await adminFetch(`${baseUrl}/api/admin/verification`);
   if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
   return res.json();
 }
 
 async function mergePeople(keepId: number, mergeId: number): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/admin/verification/merge-people`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/verification/merge-people`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ keepId, mergeId }),
@@ -71,7 +72,7 @@ async function mergePeople(keepId: number, mergeId: number): Promise<void> {
 }
 
 async function mergeOrganisations(keepId: number, mergeId: number): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/admin/verification/merge-organisations`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/verification/merge-organisations`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ keepId, mergeId }),
@@ -83,7 +84,7 @@ async function mergeOrganisations(keepId: number, mergeId: number): Promise<void
 }
 
 async function deleteDuplicateRecords(keepId: number, deleteIds: number[]): Promise<{ deleted: number }> {
-  const res = await fetch(`${baseUrl}/api/admin/verification/delete-duplicate-records`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/verification/delete-duplicate-records`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ keepId, deleteIds }),
@@ -95,8 +96,20 @@ async function deleteDuplicateRecords(keepId: number, deleteIds: number[]): Prom
   return res.json();
 }
 
+async function dismissDuplicatePair(recordIdA: number, recordIdB: number): Promise<void> {
+  const res = await adminFetch(`${baseUrl}/api/admin/verification/dismiss-duplicate-pair`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ recordIdA, recordIdB }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error ?? "Dismiss failed");
+  }
+}
+
 async function deleteOrphanRecord(recordId: number): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/admin/verification/delete-orphan-record`, {
+  const res = await adminFetch(`${baseUrl}/api/admin/verification/delete-orphan-record`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ recordId }),
@@ -146,6 +159,13 @@ export default function AdminVerification() {
 
   const deleteOrphanMut = useMutation({
     mutationFn: (recordId: number) => deleteOrphanRecord(recordId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "verification"] });
+    },
+  });
+
+  const dismissPairMut = useMutation({
+    mutationFn: ({ a, b }: { a: number; b: number }) => dismissDuplicatePair(a, b),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "verification"] });
     },
@@ -369,6 +389,10 @@ export default function AdminVerification() {
                 <FileStack className="w-5 h-5" />
                 Duplicate records (same type, title, amount, source, and EC ref when set)
               </h3>
+              <p className="text-sm text-muted-foreground mb-3">
+                Compare two rows side-by-side, then edit titles or EC refs if they are not true duplicates. Records with
+                approved review status cannot be deleted from here — resolve by editing or disputing instead.
+              </p>
               <div className="space-y-3">
                 {data.duplicateRecords.map((g, idx) => (
                   <div
@@ -431,6 +455,23 @@ export default function AdminVerification() {
                         </React.Fragment>
                       ))}
                     </span>
+                    {g.recordIds.length >= 2 && (
+                      <>
+                        <Link href="/admin/records/compare" className="text-xs font-medium text-primary hover:underline">
+                          Compare (search)
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={dismissPairMut.isPending}
+                          onClick={() =>
+                            dismissPairMut.mutate({ a: g.recordIds[0]!, b: g.recordIds[1]! })
+                          }
+                          className="text-xs font-medium text-slate-600 hover:underline disabled:opacity-50"
+                        >
+                          {dismissPairMut.isPending ? "…" : "Not duplicates (first pair)"}
+                        </button>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>

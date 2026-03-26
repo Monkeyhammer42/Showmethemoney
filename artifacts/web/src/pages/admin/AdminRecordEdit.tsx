@@ -5,6 +5,7 @@ import { Card, Badge, EmptyState } from "@/components/shared";
 import { Loader2, Save, Trash2, ExternalLink, Flag } from "lucide-react";
 import { formatRecordTypeLabel } from "@/lib/format";
 import { getRecordRoute, getAdminRecordEditRoute } from "@/lib/routes";
+import { adminFetch } from "@/lib/adminFetch";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -50,9 +51,34 @@ type AdminRecord = {
     sponsor: string | null;
     travelDates: string | null;
   } | null;
+  appgOfficerDetail: { role: string; appointedDate: string | null } | null;
+  appgSupportDetail: { supportType: string; value: string | null; provider: string | null } | null;
 };
 
 const REVIEW_STATUSES = ["unreviewed", "auto_ingested", "human_checked", "disputed", "corrected"] as const;
+
+const RECORD_TYPES = [
+  "donation",
+  "interest",
+  "travel",
+  "appg_officer",
+  "appg_support",
+  "local_register_entry",
+  "planning_application",
+  "committee_membership",
+  "ch_officer_snapshot",
+] as const;
+
+/** No per-type detail table in admin UI; use core fields and entity link IDs. */
+const RECORD_TYPES_WITHOUT_TYPED_DETAIL = new Set<string>([
+  "local_register_entry",
+  "planning_application",
+  "committee_membership",
+  "ch_officer_snapshot",
+]);
+
+const DIRECTNESS_OPTIONS = ["direct", "inferred"] as const;
+const CONFIDENCE_OPTIONS = ["low", "medium", "high"] as const;
 
 export default function AdminRecordEdit() {
   const params = useParams();
@@ -77,7 +103,7 @@ export default function AdminRecordEdit() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`${baseUrl}/api/admin/records/${id}`);
+        const res = await adminFetch(`${baseUrl}/api/admin/records/${id}`);
         if (!res.ok) {
           throw new Error(await res.text().catch(() => res.statusText));
         }
@@ -113,6 +139,11 @@ export default function AdminRecordEdit() {
           travelCost: data.travelDetail?.cost ?? "",
           travelSponsor: data.travelDetail?.sponsor ?? "",
           travelDates: data.travelDetail?.travelDates ?? "",
+          appgRole: data.appgOfficerDetail?.role ?? "",
+          appgAppointed: data.appgOfficerDetail?.appointedDate ? data.appgOfficerDetail.appointedDate.slice(0, 10) : "",
+          appgSupportType: data.appgSupportDetail?.supportType ?? "",
+          appgSupportValue: data.appgSupportDetail?.value ?? "",
+          appgSupportProvider: data.appgSupportDetail?.provider ?? "",
         });
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load record");
@@ -152,9 +183,13 @@ export default function AdminRecordEdit() {
         personId: numOrNull(form.personId),
         organisationId: numOrNull(form.organisationId),
         appgId: numOrNull(form.appgId),
+        councilId: numOrNull(form.councilId),
+        planningApplicationId: numOrNull(form.planningApplicationId),
+        committeeId: numOrNull(form.committeeId),
       };
 
-      if (record.recordType === "donation") {
+      const detailType = String(form.recordType ?? record.recordType);
+      if (detailType === "donation") {
         body.donationDetail = {
           donorName: String(form.donationDonorName ?? ""),
           donorType: form.donationDonorType === "" ? null : String(form.donationDonorType),
@@ -163,14 +198,14 @@ export default function AdminRecordEdit() {
           acceptedDate: form.donationAccepted === "" ? null : String(form.donationAccepted),
         };
       }
-      if (record.recordType === "interest") {
+      if (detailType === "interest") {
         body.interestDetail = {
           interestType: String(form.interestType ?? ""),
           description: form.interestDescription === "" ? null : String(form.interestDescription),
           registeredDate: form.interestRegistered === "" ? null : String(form.interestRegistered),
         };
       }
-      if (record.recordType === "travel") {
+      if (detailType === "travel") {
         body.travelDetail = {
           destination: String(form.travelDestination ?? ""),
           purpose: form.travelPurpose === "" ? null : String(form.travelPurpose),
@@ -179,8 +214,21 @@ export default function AdminRecordEdit() {
           travelDates: form.travelDates === "" ? null : String(form.travelDates),
         };
       }
+      if (detailType === "appg_officer") {
+        body.appgOfficerDetail = {
+          role: String(form.appgRole ?? ""),
+          appointedDate: form.appgAppointed === "" ? null : String(form.appgAppointed),
+        };
+      }
+      if (detailType === "appg_support") {
+        body.appgSupportDetail = {
+          supportType: String(form.appgSupportType ?? ""),
+          value: form.appgSupportValue === "" ? null : String(form.appgSupportValue),
+          provider: form.appgSupportProvider === "" ? null : String(form.appgSupportProvider),
+        };
+      }
 
-      const res = await fetch(`${baseUrl}/api/admin/records/${id}`, {
+      const res = await adminFetch(`${baseUrl}/api/admin/records/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -191,6 +239,12 @@ export default function AdminRecordEdit() {
       }
       const json = (await res.json()) as { record: AdminRecord };
       setRecord(json.record);
+      setForm((f) => ({
+        ...f,
+        councilId: json.record.councilId ?? "",
+        planningApplicationId: json.record.planningApplicationId ?? "",
+        committeeId: json.record.committeeId ?? "",
+      }));
       setSaveMsg("Saved.");
     } catch (e) {
       setSaveMsg(e instanceof Error ? e.message : "Save failed");
@@ -199,11 +253,14 @@ export default function AdminRecordEdit() {
     }
   }
 
+  const isApproved = record?.reviewStatus === "human_checked" || record?.reviewStatus === "corrected";
+
   async function handleDelete() {
+    if (isApproved) return;
     if (!record || !window.confirm(`Permanently delete record #${record.id}? This cannot be undone.`)) return;
     setDeleting(true);
     try {
-      const res = await fetch(`${baseUrl}/api/admin/records/${id}`, { method: "DELETE" });
+      const res = await adminFetch(`${baseUrl}/api/admin/records/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(await res.text());
       window.location.href = "/admin/review";
     } catch (e) {
@@ -237,6 +294,8 @@ export default function AdminRecordEdit() {
 
   const inputCls =
     "w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/30";
+
+  const effectiveType = String(form.recordType ?? record.recordType);
 
   return (
     <AdminLayout>
@@ -273,15 +332,21 @@ export default function AdminRecordEdit() {
             <Save className="w-4 h-4" />
             {saving ? "Saving…" : "Save"}
           </button>
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={deleting}
-            className="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"
-          >
-            <Trash2 className="w-4 h-4" />
-            {deleting ? "…" : "Delete"}
-          </button>
+          {!isApproved ? (
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              <Trash2 className="w-4 h-4" />
+              {deleting ? "…" : "Delete"}
+            </button>
+          ) : (
+            <span className="text-xs text-muted-foreground max-w-[14rem] text-right">
+              Approved records cannot be deleted (audit trail).
+            </span>
+          )}
         </div>
       </div>
 
@@ -307,7 +372,20 @@ export default function AdminRecordEdit() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-xs text-muted-foreground">Record type</label>
-              <input className={inputCls} value={String(form.recordType ?? "")} onChange={(e) => setForm((f) => ({ ...f, recordType: e.target.value }))} />
+              <select
+                className={inputCls}
+                value={effectiveType}
+                onChange={(e) => setForm((f) => ({ ...f, recordType: e.target.value }))}
+              >
+                {!RECORD_TYPES.includes(effectiveType as (typeof RECORD_TYPES)[number]) && (
+                  <option value={effectiveType}>{formatRecordTypeLabel(effectiveType)}</option>
+                )}
+                {RECORD_TYPES.map((rt) => (
+                  <option key={rt} value={rt}>
+                    {formatRecordTypeLabel(rt)}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="block text-xs text-muted-foreground">Date</label>
@@ -338,6 +416,43 @@ export default function AdminRecordEdit() {
             value={String(form.reviewNote ?? "")}
             onChange={(e) => setForm((f) => ({ ...f, reviewNote: e.target.value }))}
           />
+          <label className="block text-xs text-muted-foreground">Disclosure note (data gaps)</label>
+          <textarea
+            className={`${inputCls} min-h-[50px]`}
+            placeholder="When amount is withheld or not applicable"
+            value={String(form.disclosureNote ?? "")}
+            onChange={(e) => setForm((f) => ({ ...f, disclosureNote: e.target.value }))}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs text-muted-foreground">Directness</label>
+              <select
+                className={inputCls}
+                value={String(form.directness ?? "")}
+                onChange={(e) => setForm((f) => ({ ...f, directness: e.target.value }))}
+              >
+                {DIRECTNESS_OPTIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-muted-foreground">Confidence</label>
+              <select
+                className={inputCls}
+                value={String(form.confidenceBand ?? "")}
+                onChange={(e) => setForm((f) => ({ ...f, confidenceBand: e.target.value }))}
+              >
+                {CONFIDENCE_OPTIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           <label className="block text-xs text-muted-foreground">EC / register reference</label>
           <input
             className={`${inputCls} font-mono text-sm`}
@@ -376,10 +491,35 @@ export default function AdminRecordEdit() {
               <label className="block text-xs text-muted-foreground">appg_id</label>
               <input className={inputCls} value={String(form.appgId ?? "")} onChange={(e) => setForm((f) => ({ ...f, appgId: e.target.value }))} />
             </div>
+            <div>
+              <label className="block text-xs text-muted-foreground">council_id</label>
+              <input className={inputCls} value={String(form.councilId ?? "")} onChange={(e) => setForm((f) => ({ ...f, councilId: e.target.value }))} />
+            </div>
+            <div>
+              <label className="block text-xs text-muted-foreground">planning_application_id</label>
+              <input
+                className={inputCls}
+                value={String(form.planningApplicationId ?? "")}
+                onChange={(e) => setForm((f) => ({ ...f, planningApplicationId: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-muted-foreground">committee_id</label>
+              <input className={inputCls} value={String(form.committeeId ?? "")} onChange={(e) => setForm((f) => ({ ...f, committeeId: e.target.value }))} />
+            </div>
           </div>
         </Card>
 
-        {record.recordType === "donation" && (
+        {RECORD_TYPES_WITHOUT_TYPED_DETAIL.has(effectiveType) && (
+          <Card className="p-4 space-y-2 md:col-span-2 border-dashed border-amber-200 bg-amber-50/50">
+            <h3 className="font-medium text-foreground">Record type: {formatRecordTypeLabel(effectiveType)}</h3>
+            <p className="text-sm text-muted-foreground">
+              There is no separate typed detail table for this record type in this editor. Use the core fields and entity link IDs above (including council / planning / committee when relevant).
+            </p>
+          </Card>
+        )}
+
+        {effectiveType === "donation" && (
           <Card className="p-4 space-y-3 md:col-span-2">
             <h3 className="font-medium text-foreground">Donation details</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -431,7 +571,7 @@ export default function AdminRecordEdit() {
           </Card>
         )}
 
-        {record.recordType === "interest" && (
+        {effectiveType === "interest" && (
           <Card className="p-4 space-y-3 md:col-span-2">
             <h3 className="font-medium text-foreground">Interest details</h3>
             <input
@@ -450,7 +590,7 @@ export default function AdminRecordEdit() {
           </Card>
         )}
 
-        {record.recordType === "travel" && (
+        {effectiveType === "travel" && (
           <Card className="p-4 space-y-3 md:col-span-2">
             <h3 className="font-medium text-foreground">Travel details</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -484,6 +624,63 @@ export default function AdminRecordEdit() {
                 value={String(form.travelDates ?? "")}
                 onChange={(e) => setForm((f) => ({ ...f, travelDates: e.target.value }))}
               />
+            </div>
+          </Card>
+        )}
+
+        {effectiveType === "appg_officer" && (
+          <Card className="p-4 space-y-3 md:col-span-2">
+            <h3 className="font-medium text-foreground">APPG officer details</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs text-muted-foreground">Role</label>
+                <input
+                  className={inputCls}
+                  value={String(form.appgRole ?? "")}
+                  onChange={(e) => setForm((f) => ({ ...f, appgRole: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-muted-foreground">Appointed</label>
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={String(form.appgAppointed ?? "")}
+                  onChange={(e) => setForm((f) => ({ ...f, appgAppointed: e.target.value }))}
+                />
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {effectiveType === "appg_support" && (
+          <Card className="p-4 space-y-3 md:col-span-2">
+            <h3 className="font-medium text-foreground">APPG support details</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs text-muted-foreground">Support type</label>
+                <input
+                  className={inputCls}
+                  value={String(form.appgSupportType ?? "")}
+                  onChange={(e) => setForm((f) => ({ ...f, appgSupportType: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-muted-foreground">Value</label>
+                <input
+                  className={inputCls}
+                  value={String(form.appgSupportValue ?? "")}
+                  onChange={(e) => setForm((f) => ({ ...f, appgSupportValue: e.target.value }))}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-muted-foreground">Provider</label>
+                <input
+                  className={inputCls}
+                  value={String(form.appgSupportProvider ?? "")}
+                  onChange={(e) => setForm((f) => ({ ...f, appgSupportProvider: e.target.value }))}
+                />
+              </div>
             </div>
           </Card>
         )}

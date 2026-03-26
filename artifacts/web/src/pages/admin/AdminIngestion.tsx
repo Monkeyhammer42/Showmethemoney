@@ -7,8 +7,11 @@ import {
   getGetIngestionRunsQueryKey,
   getGetIngestionRunDetailQueryKey,
 } from "@workspace/api-client-react";
-import { Loader2, History, AlertCircle, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Loader2, History, AlertCircle, ChevronLeft, ChevronRight, X, Download } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
+import { adminFetch } from "@/lib/adminFetch";
+
+const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
 function statusVariant(status: string): "success" | "warning" | "danger" | "neutral" {
   switch (status) {
@@ -44,7 +47,7 @@ export default function AdminIngestion() {
     setLaunchingLocalImport(true);
     setLaunchMessage(null);
     try {
-      const res = await fetch("/api/admin/ingest/local-members", {
+      const res = await adminFetch(`${baseUrl}/api/admin/ingest/local-members`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -211,10 +214,25 @@ export default function AdminIngestion() {
 }
 
 function RunDetailDrawer({ runId, onClose }: { runId: number; onClose: () => void }) {
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const { data, isLoading } = useGetIngestionRunDetail(
     runId,
     { query: { queryKey: getGetIngestionRunDetailQueryKey(runId) } }
   );
+
+  const failedItems = data?.items?.filter((i) => i.status === "failed") ?? [];
+
+  async function downloadFailedJsonl() {
+    const res = await adminFetch(`${baseUrl}/api/admin/ingest/runs/${runId}/failed-rows?format=jsonl`);
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ingestion-run-${runId}-failed.jsonl`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -246,17 +264,47 @@ function RunDetailDrawer({ runId, onClose }: { runId: number; onClose: () => voi
               {data.errorMessage && (
                 <div className="p-3 rounded-lg bg-red-50 text-red-800 text-sm">{data.errorMessage}</div>
               )}
-              {data.items && data.items.filter((i) => i.status === "failed").length > 0 && (
+              {failedItems.length > 0 && (
                 <div>
-                  <h4 className="font-medium text-foreground mb-2">Failed items</h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <h4 className="font-medium text-foreground">Failed items</h4>
+                    <button
+                      type="button"
+                      onClick={() => void downloadFailedJsonl()}
+                      className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded border border-border hover:bg-slate-100"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download JSONL (raw rows)
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    Each line includes <code className="text-[10px]">rawData</code> from the source file so you can fix and
+                    re-enter valid rows that failed parsing.
+                  </p>
                   <ul className="space-y-2">
-                    {data.items
-                      .filter((i) => i.status === "failed")
-                      .map((i) => (
-                        <li key={i.id} className="text-sm p-2 rounded bg-slate-50 border border-border">
-                          Row {i.rowIndex ?? "?"}: {i.errorMessage ?? "Unknown error"}
-                        </li>
-                      ))}
+                    {failedItems.map((i) => (
+                      <li key={i.id} className="text-sm p-2 rounded bg-slate-50 border border-border">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span>
+                            Row {i.rowIndex ?? "?"}: {i.errorMessage ?? "Unknown error"}
+                          </span>
+                          {i.rawData && (
+                            <button
+                              type="button"
+                              className="text-xs text-primary hover:underline"
+                              onClick={() => setExpandedId((cur) => (cur === i.id ? null : i.id))}
+                            >
+                              {expandedId === i.id ? "Hide raw" : "View raw"}
+                            </button>
+                          )}
+                        </div>
+                        {expandedId === i.id && i.rawData && (
+                          <pre className="mt-2 text-[11px] overflow-x-auto whitespace-pre-wrap break-all bg-white p-2 rounded border border-border">
+                            {i.rawData}
+                          </pre>
+                        )}
+                      </li>
+                    ))}
                   </ul>
                 </div>
               )}

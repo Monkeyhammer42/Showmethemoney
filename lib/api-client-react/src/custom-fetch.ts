@@ -285,6 +285,18 @@ export async function customFetch<T = unknown>(
 
   const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, headersInit);
 
+  const urlStr = resolveUrl(input);
+  if (
+    typeof window !== "undefined" &&
+    urlStr.includes("/api/admin") &&
+    !urlStr.includes("/api/admin/auth/login")
+  ) {
+    const token = window.sessionStorage.getItem("admin_api_key");
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+
   if (
     typeof init.body === "string" &&
     !headers.has("content-type") &&

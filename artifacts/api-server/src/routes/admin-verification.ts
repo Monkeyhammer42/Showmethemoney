@@ -5,7 +5,9 @@ import {
   mergeOrganisations,
   deleteDuplicateRecords,
   deleteOrphanRecord,
-} from "@workspace/db/queries/verification";
+  dismissDuplicateRecordPair,
+  listDuplicatePairDismissals,
+} from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -81,6 +83,44 @@ router.post("/admin/verification/delete-duplicate-records", async (req, res) => 
       return;
     }
     res.json({ ok: true, deleted: result.deleted });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.get("/admin/verification/dismissed-duplicate-pairs", async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(String(req.query.page ?? 1), 10) || 1);
+    const limit = Math.min(500, Math.max(1, parseInt(String(req.query.limit ?? 50), 10) || 50));
+    const result = await listDuplicatePairDismissals({ page, limit });
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.post("/admin/verification/dismiss-duplicate-pair", async (req, res) => {
+  try {
+    const { recordIdA, recordIdB, note } = req.body as {
+      recordIdA?: number;
+      recordIdB?: number;
+      note?: string | null;
+    };
+    if (!Number.isFinite(recordIdA) || !Number.isFinite(recordIdB)) {
+      res.status(400).json({ error: "recordIdA and recordIdB required" });
+      return;
+    }
+    const result = await dismissDuplicateRecordPair(Number(recordIdA), Number(recordIdB), {
+      note: note ?? null,
+      createdBy: null,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error ?? "Failed" });
+      return;
+    }
+    res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });

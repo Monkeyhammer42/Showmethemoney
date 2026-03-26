@@ -3,6 +3,8 @@
  * Read-only endpoints. No auth required.
  */
 import { Router, type IRouter } from "express";
+import { publicIssueReportRateLimit } from "../middleware/publicRateLimit";
+import { createIssueReport, type IssueReportSubjectType } from "@workspace/db/queries";
 import {
   listCouncils,
   getRecordsIndex,
@@ -166,6 +168,73 @@ router.get("/public/graph/path", async (req, res) => {
       dateTo,
     });
     res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+const SUBJECT_TYPES: IssueReportSubjectType[] = [
+  "record",
+  "person",
+  "organisation",
+  "appg",
+  "council",
+  "other",
+];
+
+router.post("/public/issue-reports", publicIssueReportRateLimit, async (req, res) => {
+  try {
+    const body = req.body as {
+      subjectType?: string;
+      subjectId?: number | null;
+      pageUrl?: string;
+      message?: string;
+      contactEmail?: string | null;
+      website?: string | null;
+    };
+    if (body.website != null && String(body.website).trim() !== "") {
+      res.status(400).json({ error: "Invalid submission" });
+      return;
+    }
+    const subjectType = body.subjectType as IssueReportSubjectType | undefined;
+    if (!subjectType || !SUBJECT_TYPES.includes(subjectType)) {
+      res.status(400).json({ error: "subjectType is required" });
+      return;
+    }
+    const pageUrl = typeof body.pageUrl === "string" ? body.pageUrl.trim() : "";
+    if (!pageUrl || pageUrl.length > 2000) {
+      res.status(400).json({ error: "pageUrl is required" });
+      return;
+    }
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message || message.length > 8000) {
+      res.status(400).json({ error: "message is required (max 8000 characters)" });
+      return;
+    }
+    let subjectId: number | null = null;
+    if (body.subjectId != null) {
+      const n = Number(body.subjectId);
+      if (!Number.isFinite(n) || n <= 0) {
+        res.status(400).json({ error: "subjectId must be a positive integer when provided" });
+        return;
+      }
+      subjectId = n;
+    }
+    const contactEmail =
+      body.contactEmail == null || body.contactEmail === ""
+        ? null
+        : String(body.contactEmail).trim().slice(0, 320);
+
+    const { id } = await createIssueReport({
+      subjectType,
+      subjectId,
+      pageUrl,
+      message,
+      contactEmail,
+      website: body.website ?? null,
+    });
+    res.status(201).json({ ok: true, id });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });

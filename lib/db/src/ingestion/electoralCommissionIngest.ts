@@ -242,6 +242,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
               runId,
               rawRowId: rawRowIds[i],
               rowIndex: i,
+              rawData: JSON.stringify(row),
               status: "failed",
               errorMessage: "Missing recipient or donor name",
             });
@@ -328,6 +329,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             runId,
             rawRowId: rawRowIds[i],
             rowIndex: i,
+            rawData: JSON.stringify(row),
             status: "failed",
             errorMessage: msg,
           });

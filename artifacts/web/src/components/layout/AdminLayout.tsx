@@ -1,34 +1,70 @@
-import React, { ReactNode } from "react";
+import React, { ReactNode, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { cn } from "@/lib/utils";
-import { ListTodo, History, ClipboardList, ArrowLeft, ShieldCheck, Activity, FilePlus2 } from "lucide-react";
+import { getAdminSession, clearAdminSession } from "@/lib/adminSession";
+import {
+  ListTodo,
+  History,
+  ClipboardList,
+  ArrowLeft,
+  ShieldCheck,
+  Activity,
+  FilePlus2,
+  Search,
+  GitCompare,
+  Inbox,
+} from "lucide-react";
 
 const nav = [
   { href: "/admin/quality", label: "Quality dashboard", icon: Activity },
   { href: "/admin/watchlist", label: "Watchlist", icon: ListTodo },
   { href: "/admin/ingestion", label: "Ingestion history", icon: History },
   { href: "/admin/review", label: "Review queue", icon: ClipboardList },
+  { href: "/admin/issues", label: "Issue reports", icon: Inbox },
+  { href: "/admin/search", label: "Search records", icon: Search },
   { href: "/admin/record/new", label: "New record", icon: FilePlus2 },
   { href: "/admin/verification", label: "Verification & cleanup", icon: ShieldCheck },
+  { href: "/admin/records/compare", label: "Compare records", icon: GitCompare },
 ];
 
 export function AdminLayout({ children }: { children: ReactNode }) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (location === "/admin/login") return;
+    if (!getAdminSession()) {
+      setLocation("/admin/login");
+    }
+  }, [location, setLocation]);
 
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="border-b border-border bg-white">
         <Container className="py-4">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-1"
-            >
-              <ArrowLeft className="w-4 h-4" /> Back to site
-            </Link>
-            <span className="text-slate-300">|</span>
-            <h1 className="text-lg font-semibold text-foreground">Admin</h1>
+          <div className="flex flex-wrap items-center gap-4 justify-between">
+            <div className="flex items-center gap-4">
+              <Link
+                href="/"
+                className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-1"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back to site
+              </Link>
+              <span className="text-slate-300">|</span>
+              <h1 className="text-lg font-semibold text-foreground">Admin</h1>
+            </div>
+            {getAdminSession() && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearAdminSession();
+                  setLocation("/admin/login");
+                }}
+                className="text-sm text-muted-foreground hover:text-foreground"
+              >
+                Sign out
+              </button>
+            )}
           </div>
         </Container>
       </div>

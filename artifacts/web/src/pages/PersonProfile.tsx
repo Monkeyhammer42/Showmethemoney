@@ -20,6 +20,7 @@ import { WatchlistButton } from "@/components/WatchlistButton";
 import { AnnotationsSection } from "@/components/AnnotationsSection";
 import { PatternsPanel } from "@/components/PatternsPanel";
 import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
+import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 
 export default function PersonProfile() {
   const params = useParams();
@@ -267,6 +268,7 @@ export default function PersonProfile() {
 
   return (
     <>
+      <ReportIssueSubjectSetter subjectType="person" subjectId={person.id} />
       <ProfileHeader
         title={person.name}
         subtitle={subtitle}

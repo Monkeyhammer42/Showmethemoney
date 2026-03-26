@@ -4,6 +4,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Card } from "@/components/shared";
 import { Loader2 } from "lucide-react";
 import { getAdminRecordEditRoute } from "@/lib/routes";
+import { adminFetch } from "@/lib/adminFetch";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -20,7 +21,7 @@ export default function AdminRecordCreate() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`${baseUrl}/api/admin/sources/brief`);
+        const res = await adminFetch(`${baseUrl}/api/admin/sources/brief`);
         if (!res.ok) throw new Error(await res.text());
         const data = (await res.json()) as { sources: typeof sources };
         setSources(data.sources);
@@ -43,7 +44,7 @@ export default function AdminRecordCreate() {
         setErr("Choose a source and enter a title.");
         return;
       }
-      const res = await fetch(`${baseUrl}/api/admin/records`, {
+      const res = await adminFetch(`${baseUrl}/api/admin/records`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceId: sid, title: title.trim(), recordType }),
@@ -80,7 +81,7 @@ export default function AdminRecordCreate() {
               <select className={inputCls} value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
                 {sources.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
+                    {s.name} ({s.sourceType})
                   </option>
                 ))}
               </select>

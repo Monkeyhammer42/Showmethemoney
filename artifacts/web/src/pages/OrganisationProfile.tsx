@@ -23,6 +23,7 @@ import {
 } from "@/lib/profile-financials";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
+import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 import { ProfileEgoGraph } from "@/components/ProfileEgoGraph";
 import { ProfileCollapsibleSection } from "@/components/ProfileCollapsibleSection";
 import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
@@ -401,6 +402,7 @@ export default function OrganisationProfile() {
 
   return (
     <>
+      <ReportIssueSubjectSetter subjectType="organisation" subjectId={organisation.id} />
       <ProfileHeader
         title={organisation.name}
         subtitle={subtitle}

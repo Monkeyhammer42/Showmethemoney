@@ -3,6 +3,7 @@ import { Activity, AlertCircle, CheckCircle2, Loader2, ShieldAlert, TimerReset }
 import { Link } from "wouter";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Card, EmptyState } from "@/components/shared";
+import { adminFetch } from "@/lib/adminFetch";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -42,7 +43,7 @@ export default function AdminQualityDashboard() {
   const { data: runsData, isLoading, isError } = useQuery({
     queryKey: ["admin-quality", "runs"],
     queryFn: async () => {
-      const res = await fetch(`${baseUrl}/api/admin/ingest/runs?page=1&limit=20`);
+      const res = await adminFetch(`${baseUrl}/api/admin/ingest/runs?page=1&limit=20`);
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
       return (await res.json()) as IngestionRunsResponse;
     },
@@ -71,7 +72,9 @@ export default function AdminQualityDashboard() {
   const { data: verificationData } = useQuery({
     queryKey: ["admin-quality", "verification"],
     queryFn: async () => {
-      const res = await fetch(`${baseUrl}/api/admin/verification?limitPeople=25&limitOrgs=25&limitRecordGroups=20&limitOrphans=50`);
+      const res = await adminFetch(
+        `${baseUrl}/api/admin/verification?limitPeople=25&limitOrgs=25&limitRecordGroups=20&limitOrphans=50`,
+      );
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
       return (await res.json()) as VerificationResponse;
     },
@@ -160,7 +163,7 @@ export default function AdminQualityDashboard() {
           ) : (
             <div className="mt-3 text-sm text-muted-foreground">No verification data.</div>
           )}
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 flex gap-2">
             <Link href="/admin/verification" className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-border hover:bg-slate-100">
               <ShieldAlert className="w-3.5 h-3.5" /> Verification
             </Link>
