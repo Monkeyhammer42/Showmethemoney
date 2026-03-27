@@ -146,15 +146,13 @@ paths:
           required: false
           schema:
             type: string
-            format: date
-          description: Filter records on or after this date (ISO)
+          description: Filter records on or after this date (YYYY-MM-DD)
         - name: dateTo
           in: query
           required: false
           schema:
             type: string
-            format: date
-          description: Filter records on or before this date (ISO)
+          description: Filter records on or before this date (YYYY-MM-DD)
         - name: sector
           in: query
           required: false

@@ -4,9 +4,12 @@ import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawS
 
 const router: IRouter = Router();
 
-function queryDateToIsoDate(d: Date | undefined): string | undefined {
-  if (d === undefined) return undefined;
-  return d.toISOString().slice(0, 10);
+/** Express query values are always strings; empty string should mean “no filter”. */
+function queryStringOrUndefined(v: unknown): string | undefined {
+  if (v == null) return undefined;
+  const s = Array.isArray(v) ? String(v[0]) : String(v);
+  const t = s.trim();
+  return t === "" ? undefined : t;
 }
 
 router.get("/records", async (req, res) => {
@@ -18,9 +21,9 @@ router.get("/records", async (req, res) => {
       directness: params.directness,
       amountMin: params.amountMin,
       amountMax: params.amountMax,
-      dateFrom: queryDateToIsoDate(params.dateFrom),
-      dateTo: queryDateToIsoDate(params.dateTo),
-      sector: params.sector,
+      dateFrom: queryStringOrUndefined(params.dateFrom),
+      dateTo: queryStringOrUndefined(params.dateTo),
+      sector: queryStringOrUndefined(params.sector),
       page: params.page,
       limit: params.limit,
     });
