@@ -316,7 +316,7 @@ export default function PersonProfile() {
             />
             <SaveInvestigationButton
               type="entity"
-              payload={{ entityType: "person", slug: person.slug }}
+              payload={{ entityType: "person", slug: person.slug, id: person.id, label: person.name }}
               defaultName={person.name}
             />
           </div>

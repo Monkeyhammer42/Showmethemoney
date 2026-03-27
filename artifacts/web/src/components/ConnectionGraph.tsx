@@ -80,6 +80,7 @@ type LinkTooltipState = {
   link: LinkData;
   sourceName: string;
   targetName: string;
+  parallelCount?: number;
 };
 
 type Props = {
@@ -93,6 +94,8 @@ type Props = {
   onLinkClick?: (link: LinkData) => void;
   onHideNode?: (nodeId: string) => void;
   onPinNode?: (nodeId: string) => void;
+  /** Increment to reset pan and zoom (e.g. after loading a new graph). */
+  resetNonce?: number;
 };
 
 export function ConnectionGraph({
@@ -106,6 +109,7 @@ export function ConnectionGraph({
   onLinkClick,
   onHideNode,
   onPinNode,
+  resetNonce = 0,
 }: Props) {
   const svgRef = React.useRef<SVGSVGElement>(null);
   const [pan, setPan] = React.useState({ x: 0, y: 0 });
@@ -122,6 +126,11 @@ export function ConnectionGraph({
   React.useEffect(() => {
     setPositions(new Map(initialPositions));
   }, [initialPositions]);
+
+  React.useEffect(() => {
+    setPan({ x: 0, y: 0 });
+    setZoom(0.8);
+  }, [resetNonce]);
 
   const cx = width / 2 + pan.x;
   const cy = height / 2 + pan.y;
@@ -202,39 +211,55 @@ export function ConnectionGraph({
     return () => el.removeEventListener("wheel", prevent);
   }, []);
 
-  /** Per-pair offset for duplicate edges (same visual as before). */
+  /** Merge parallel edges (same endpoints + relation type); one line with thickness by count. */
   const linkGeometry = React.useMemo(() => {
-    const pairCounters = new Map<string, number>();
-    const rows: Array<{
+    type Row = {
       link: LinkData;
+      group: LinkData[];
       srcId: string;
       tgtId: string;
       perpX: number;
       perpY: number;
       key: string;
-    }> = [];
+    };
+    const merged = new Map<string, LinkData[]>();
     for (const link of links) {
       const srcId = typeof link.source === "string" ? link.source : (link.source as GraphNode).id;
       const tgtId = typeof link.target === "string" ? link.target : (link.target as GraphNode).id;
-      const pairKey = srcId < tgtId ? `${srcId}|${tgtId}` : `${tgtId}|${srcId}`;
-      const idx = pairCounters.get(pairKey) ?? 0;
-      pairCounters.set(pairKey, idx + 1);
-      const total = pairCounters.get(pairKey)!;
+      const pairKey =
+        srcId < tgtId
+          ? `${srcId}|${tgtId}|${link.relationType}`
+          : `${tgtId}|${srcId}|${link.relationType}`;
+      if (!merged.has(pairKey)) merged.set(pairKey, []);
+      merged.get(pairKey)!.push(link);
+    }
+
+    const pairCounters = new Map<string, number>();
+    const rows: Row[] = [];
+    for (const [, group] of merged) {
+      const link = group[0];
+      const srcId = typeof link.source === "string" ? link.source : (link.source as GraphNode).id;
+      const tgtId = typeof link.target === "string" ? link.target : (link.target as GraphNode).id;
+      const undirected = srcId < tgtId ? `${srcId}|${tgtId}` : `${tgtId}|${srcId}`;
+      const idx = pairCounters.get(undirected) ?? 0;
+      pairCounters.set(undirected, idx + 1);
+      const total = pairCounters.get(undirected)!;
       const src = positions.get(srcId);
       const tgt = positions.get(tgtId);
       if (!src || !tgt) continue;
       const dx = tgt.x - src.x;
       const dy = tgt.y - src.y;
       const len = Math.hypot(dx, dy) || 1;
-      const perpX = (-dy / len) * (idx - (total - 1) / 2) * 3;
-      const perpY = (dx / len) * (idx - (total - 1) / 2) * 3;
+      const perpX = (-dy / len) * (idx - (total - 1) / 2) * 4;
+      const perpY = (dx / len) * (idx - (total - 1) / 2) * 4;
       rows.push({
         link,
+        group,
         srcId,
         tgtId,
         perpX,
         perpY,
-        key: `${link.source}-${link.target}-${link.recordId}`,
+        key: `${srcId}-${tgtId}-${link.relationType}-${link.recordId}`,
       });
     }
     return rows;
@@ -247,7 +272,7 @@ export function ConnectionGraph({
     typeof document !== "undefined" &&
     createPortal(
       <div
-        className="pointer-events-none fixed z-[100] max-w-xs rounded-lg border border-border bg-popover px-3 py-2 text-popover-foreground shadow-lg"
+        className="pointer-events-none fixed z-[100] max-w-xs rounded-lg border border-border bg-popover/95 backdrop-blur-sm px-3 py-2 text-popover-foreground shadow-xl"
         style={{
           left: Math.min(linkTooltip.clientX + 14, window.innerWidth - 280),
           top: Math.min(linkTooltip.clientY + 14, window.innerHeight - 160),
@@ -298,10 +323,11 @@ export function ConnectionGraph({
       >
         <g transform={`translate(${cx}, ${cy}) scale(${zoom}) translate(0,0)`}>
           {/* 1) Link visuals (under nodes) */}
-          {linkGeometry.map(({ link, srcId, tgtId, perpX, perpY, key }) => {
+          {linkGeometry.map(({ link, group, srcId, tgtId, perpX, perpY, key }) => {
             const src = positions.get(srcId);
             const tgt = positions.get(tgtId);
             if (!src || !tgt) return null;
+            const w = 2 + Math.min(6, (group.length - 1) * 0.75);
             return (
               <line
                 key={`v-${key}`}
@@ -310,8 +336,9 @@ export function ConnectionGraph({
                 x2={tgt.x + perpX}
                 y2={tgt.y + perpY}
                 stroke={linkColor(link.relationType)}
-                strokeWidth={2}
-                strokeOpacity={0.85}
+                strokeWidth={w}
+                strokeOpacity={0.92}
+                strokeLinecap="round"
                 strokeDasharray={link.directness && link.directness !== "direct" ? "6 4" : undefined}
                 className="pointer-events-none"
               />
@@ -391,7 +418,7 @@ export function ConnectionGraph({
           })}
 
           {/* 3) Link hit targets (on top so hover works) */}
-          {linkGeometry.map(({ link, srcId, tgtId, perpX, perpY, key }) => {
+          {linkGeometry.map(({ link, group, srcId, tgtId, perpX, perpY, key }) => {
             const src = positions.get(srcId);
             const tgt = positions.get(tgtId);
             if (!src || !tgt) return null;
@@ -399,6 +426,7 @@ export function ConnectionGraph({
             const tgtN = nodeById.get(tgtId);
             const sourceName = srcN?.name ?? srcId;
             const targetName = tgtN?.name ?? tgtId;
+            const parallelCount = group.length;
             return (
               <line
                 key={`h-${key}`}
@@ -407,7 +435,7 @@ export function ConnectionGraph({
                 x2={tgt.x + perpX}
                 y2={tgt.y + perpY}
                 stroke="transparent"
-                strokeWidth={18}
+                strokeWidth={22}
                 className="cursor-pointer"
                 onMouseEnter={(e) => {
                   e.stopPropagation();
@@ -417,6 +445,7 @@ export function ConnectionGraph({
                     link,
                     sourceName,
                     targetName,
+                    parallelCount,
                   });
                 }}
                 onMouseMove={(e) => {
@@ -427,6 +456,7 @@ export function ConnectionGraph({
                     link,
                     sourceName,
                     targetName,
+                    parallelCount,
                   });
                 }}
                 onMouseLeave={() => setLinkTooltip(null)}

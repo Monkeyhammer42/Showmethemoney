@@ -5,7 +5,82 @@ import { useGetRecords } from "@workspace/api-client-react";
 import { formatRecordTypeLabel, formatDate, formatDirectnessLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
 import { Link } from "wouter";
-import { Loader2, Filter, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2, Filter, AlertCircle, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
+import { SaveInvestigationButton } from "@/components/SaveInvestigationButton";
+
+type PaginationBarProps = {
+  clampedPage: number;
+  totalPages: number;
+  onPageChange: (p: number) => void;
+};
+
+function RecordsPaginationBar({ clampedPage, totalPages, onPageChange }: PaginationBarProps) {
+  const jumpInputRef = React.useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between pt-6 border-t border-border">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={clampedPage <= 1}
+          onClick={() => onPageChange(clampedPage - 1)}
+          className="flex items-center px-4 py-2 border border-border rounded-lg text-sm font-medium bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        >
+          <ChevronLeft className="w-4 h-4 mr-1" /> Previous
+        </button>
+        <span className="text-sm font-medium text-muted-foreground px-1">
+          Page {clampedPage} of {totalPages}
+        </span>
+        <button
+          type="button"
+          disabled={clampedPage >= totalPages}
+          onClick={() => onPageChange(clampedPage + 1)}
+          className="flex items-center px-4 py-2 border border-border rounded-lg text-sm font-medium bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        >
+          Next <ChevronRight className="w-4 h-4 ml-1" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Go to</span>
+        <input
+          ref={jumpInputRef}
+          type="number"
+          min={1}
+          max={totalPages}
+          defaultValue={clampedPage}
+          key={clampedPage}
+          className="w-16 rounded-md border border-border bg-white px-2 py-1.5 text-sm"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              const v = parseInt((e.target as HTMLInputElement).value, 10);
+              if (Number.isFinite(v)) onPageChange(Math.min(totalPages, Math.max(1, v)));
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="rounded-md border border-border bg-white px-2 py-1.5 text-xs hover:bg-muted/60"
+          onClick={() => {
+            const v = parseInt(jumpInputRef.current?.value ?? "", 10);
+            if (Number.isFinite(v)) onPageChange(Math.min(totalPages, Math.max(1, v)));
+          }}
+        >
+          Jump
+        </button>
+        <span className="text-muted-foreground hidden sm:inline">·</span>
+        {[1, 5, 10, 100].map((n) => (
+          <button
+            key={n}
+            type="button"
+            className="rounded-md border border-border bg-white px-2 py-1 text-xs hover:bg-muted/60"
+            onClick={() => onPageChange(Math.min(totalPages, Math.max(1, clampedPage + n)))}
+          >
+            +{n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function RecordsIndex() {
   const searchString = useSearch();
@@ -20,7 +95,7 @@ export default function RecordsIndex() {
   const dateFrom = searchParams.get("dateFrom") || undefined;
   const dateTo = searchParams.get("dateTo") || undefined;
   const sector = searchParams.get("sector") || undefined;
-  const page = parseInt(searchParams.get("page") || "1", 10);
+  const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
   const limit = 20;
 
   const { data, isLoading, isError } = useGetRecords({
@@ -53,6 +128,28 @@ export default function RecordsIndex() {
     setLocation(`/records?${params.toString()}`);
   };
 
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / limit)) : 1;
+  const clampedPage = data ? Math.min(page, totalPages) : page;
+
+  React.useEffect(() => {
+    if (!data) return;
+    const tp = Math.max(1, Math.ceil(data.total / limit));
+    if (page > tp) {
+      const params = new URLSearchParams(searchString);
+      params.set("page", String(tp));
+      setLocation(`/records?${params.toString()}`);
+    }
+  }, [data, page, limit, searchString, setLocation]);
+
+  const clearAllFilters = () => {
+    setLocation("/records");
+  };
+
+  const hasActiveFilters =
+    !!(recordType || reviewStatus || directness || amountMin != null || amountMax != null || dateFrom || dateTo || sector);
+
+  const [expandedId, setExpandedId] = React.useState<number | null>(null);
+
   return (
     <Container className="py-12 min-w-0">
       <PageIntro 
@@ -63,9 +160,20 @@ export default function RecordsIndex() {
       <div className="flex flex-col lg:flex-row gap-8 items-start">
         {/* Sidebar Filters */}
         <div className="w-full lg:w-64 shrink-0 space-y-6 sticky top-24">
-          <div className="flex items-center gap-2 pb-4 border-b border-border">
-            <Filter className="w-5 h-5 text-muted-foreground" />
-            <h3 className="font-semibold text-lg">Filters</h3>
+          <div className="flex items-center justify-between gap-2 pb-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <Filter className="w-5 h-5 text-muted-foreground" />
+              <h3 className="font-semibold text-lg">Filters</h3>
+            </div>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Clear all
+              </button>
+            )}
           </div>
 
           <div className="space-y-3">
@@ -198,7 +306,11 @@ export default function RecordsIndex() {
             <EmptyState 
               icon={Filter}
               title="No records match" 
-              description="Try relaxing or clearing filters." 
+              description={
+                sector
+                  ? "No rows with an organisation in this sector and your other filters. Try “All sectors”, or note that person-only records have no organisation sector."
+                  : "Try relaxing or clearing filters."
+              }
             />
           )}
 
@@ -220,7 +332,7 @@ export default function RecordsIndex() {
                 return (
                   <div className="flex flex-wrap items-center gap-4 pb-4 border-b border-border">
                     <span className="text-sm text-muted-foreground">
-                      Showing {data.records.length} records (Page {data.page})
+                      Showing {data.records.length} of {data.total} records (page {clampedPage} of {totalPages})
                     </span>
                     <span className="text-sm font-medium text-foreground">
                       Donations: {formatMoney(totalDonationAmount.toFixed(2))}
@@ -235,11 +347,15 @@ export default function RecordsIndex() {
                   </div>
                 );
               })()}
+
+              <RecordsPaginationBar clampedPage={clampedPage} totalPages={totalPages} onPageChange={handlePageChange} />
               
-              {data.records.map((record) => (
+              {data.records.map((record) => {
+                const expanded = expandedId === record.id;
+                return (
                 <Card key={record.id} className="p-5 hover:border-primary/30 transition-colors shadow-sm hover:shadow-md">
                   <div className="flex flex-col md:flex-row gap-4 justify-between md:items-start">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap gap-2 mb-2">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200">
                           {formatRecordTypeLabel(record.recordType)}
@@ -265,34 +381,53 @@ export default function RecordsIndex() {
                       )}
                     </div>
                     
-                    <div className="md:text-right shrink-0">
+                    <div className="flex flex-col items-end gap-2 shrink-0">
                       {record.amount && (
-                        <div className="text-xl font-bold text-emerald-700 mb-1">{formatMoney(record.amount)}</div>
+                        <div className="text-xl font-bold text-emerald-700">{formatMoney(record.amount)}</div>
                       )}
                       <div className="text-sm text-muted-foreground">{formatDate(record.date)}</div>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <SaveInvestigationButton
+                          type="record"
+                          defaultName={record.title}
+                          payload={{ recordId: record.id, title: record.title }}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-sm text-muted-foreground hover:text-primary hover:bg-primary/5 border border-transparent hover:border-primary/20"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId((id) => (id === record.id ? null : record.id))}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                          aria-expanded={expanded}
+                        >
+                          Details
+                          <ChevronDown className={`w-4 h-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
+                        </button>
+                      </div>
                     </div>
                   </div>
+                  {expanded && (
+                    <div className="mt-4 pt-4 border-t border-border text-sm text-muted-foreground space-y-1">
+                      <div>
+                        <span className="font-medium text-foreground">Directness:</span>{" "}
+                        {formatDirectnessLabel(record.directness)}
+                      </div>
+                      {record.sourceName != null && (
+                        <div>
+                          <span className="font-medium text-foreground">Source:</span> {record.sourceName}
+                          {record.sourceId != null && ` (id ${record.sourceId})`}
+                        </div>
+                      )}
+                      <div className="text-xs">
+                        Links: Person {record.linksPerson ? "yes" : "no"} · Organisation {record.linksOrganisation ? "yes" : "no"} · APPG{" "}
+                        {record.linksAppg ? "yes" : "no"}
+                      </div>
+                    </div>
+                  )}
                 </Card>
-              ))}
+                );
+              })}
 
-              {/* Pagination (Simple next/prev) */}
-              <div className="flex items-center justify-between pt-8 border-t border-border mt-8">
-                <button 
-                  disabled={page <= 1}
-                  onClick={() => handlePageChange(page - 1)}
-                  className="flex items-center px-4 py-2 border border-border rounded-lg text-sm font-medium bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4 mr-1" /> Previous
-                </button>
-                <span className="text-sm font-medium text-muted-foreground">Page {page} of {Math.ceil(data.total / limit) || 1}</span>
-                <button 
-                  disabled={data.records.length < limit}
-                  onClick={() => handlePageChange(page + 1)}
-                  className="flex items-center px-4 py-2 border border-border rounded-lg text-sm font-medium bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  Next <ChevronRight className="w-4 h-4 ml-1" />
-                </button>
-              </div>
+              <RecordsPaginationBar clampedPage={clampedPage} totalPages={totalPages} onPageChange={handlePageChange} />
             </div>
           )}
         </div>

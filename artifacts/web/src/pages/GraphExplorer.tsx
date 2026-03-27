@@ -7,6 +7,7 @@ import { GraphEntityPicker, type PickedEntity } from "@/components/GraphEntityPi
 import { getEntityRoute } from "@/lib/routes";
 import { ConnectionGraph } from "@/components/ConnectionGraph";
 import { GraphExplorerCardTree } from "@/components/GraphExplorerCardTree";
+import { getExploreQueue, shiftNextExplore } from "@/lib/graphExploreQueue";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -94,6 +95,7 @@ const DATE_PRESETS: { value: string; label: string; dateFrom?: string; dateTo?: 
   { value: "", label: "All dates" },
   { value: "before-2020", label: "Before 2020", dateTo: "2019-12-31" },
   { value: "2020-2024", label: "2020–2024", dateFrom: "2020-01-01", dateTo: "2024-12-31" },
+  { value: "2024-present", label: "2024–present", dateFrom: "2024-01-01" },
 ];
 
 function evidenceBadgeVariant(band: "High" | "Medium" | "Low") {
@@ -110,6 +112,8 @@ export default function GraphExplorer() {
   const [toPick, setToPick] = React.useState<PickedEntity | null>(null);
   const [maxDepth, setMaxDepth] = React.useState(5);
   const [graphDepth, setGraphDepth] = React.useState(5);
+  /** Max nodes from API (server caps at 2000). */
+  const [egoLimit, setEgoLimit] = React.useState(500);
   const [egoData, setEgoData] = React.useState<EgoGraphResponse | null>(null);
   const [pathResult, setPathResult] = React.useState<GraphPathResponse | null>(null);
   const [shared, setShared] = React.useState<SharedIntermediariesResponse | null>(null);
@@ -126,6 +130,12 @@ export default function GraphExplorer() {
   const dateFrom = DATE_PRESETS.find((p) => p.value === datePreset)?.dateFrom;
   const dateTo = DATE_PRESETS.find((p) => p.value === datePreset)?.dateTo;
   const [, setLocation] = useLocation();
+  const [graphResetNonce, setGraphResetNonce] = React.useState(0);
+  const [queueRemaining, setQueueRemaining] = React.useState(0);
+
+  React.useEffect(() => {
+    setQueueRemaining(getExploreQueue().length);
+  }, [searchString, egoData]);
 
   // Reset hide/pin when graph data changes
   React.useEffect(() => {
@@ -147,9 +157,11 @@ export default function GraphExplorer() {
   // Deep link from URL: ?explore=person:123&label=Name&slug=slug or ?from=person:1&to=org:5
   React.useEffect(() => {
     const params = new URLSearchParams(searchString || "");
-    const explore = params.get("explore");
+    const exploreRaw = params.get("explore") ?? params.get("entity");
+    const explore = exploreRaw;
     const label = params.get("label");
     const slug = params.get("slug");
+    const limitParam = params.get("limit");
     const from = params.get("from");
     const to = params.get("to");
     const depth = params.get("depth");
@@ -166,12 +178,21 @@ export default function GraphExplorer() {
     }
     if (depth && Number.isFinite(parseInt(depth, 10))) setGraphDepth(Math.min(8, Math.max(1, parseInt(depth, 10))));
     if (maxDepthParam && Number.isFinite(parseInt(maxDepthParam, 10))) setMaxDepth(Math.min(10, Math.max(1, parseInt(maxDepthParam, 10))));
-    if (explore && label && slug) {
+    if (limitParam && Number.isFinite(parseInt(limitParam, 10))) {
+      setEgoLimit(Math.min(2000, Math.max(50, parseInt(limitParam, 10))));
+    }
+    if (explore) {
       const [type, idStr] = explore.split(":");
       const id = parseInt(idStr ?? "", 10);
       const entityType = type === "person" || type === "organisation" || type === "appg" ? type : "person";
       if (Number.isFinite(id)) {
-        setExplorePick({ entityType, id, label, slug, subtitle: null });
+        setExplorePick({
+          entityType,
+          id,
+          label: label?.trim() || `${entityType}:${id}`,
+          slug: slug?.trim() ?? "",
+          subtitle: null,
+        });
         setMode("explore");
       }
     } else if (from && to) {
@@ -197,19 +218,20 @@ export default function GraphExplorer() {
     setLoading(true);
     setEgoData(null);
     try {
-      let url = `/api/graph/ego?entity=${encodeURIComponent(toGraphParam(explorePick))}&depth=${graphDepth}&limit=500`;
+      let url = `/api/graph/ego?entity=${encodeURIComponent(toGraphParam(explorePick))}&depth=${graphDepth}&limit=${egoLimit}`;
       if (dateFrom) url += `&dateFrom=${encodeURIComponent(dateFrom)}`;
       if (dateTo) url += `&dateTo=${encodeURIComponent(dateTo)}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
       const data = (await res.json()) as EgoGraphResponse;
       setEgoData(data);
+      setGraphResetNonce((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unknown error");
     } finally {
       setLoading(false);
     }
-  }, [explorePick, graphDepth, dateFrom, dateTo]);
+  }, [explorePick, graphDepth, egoLimit, dateFrom, dateTo]);
 
   // Auto-load when explorePick is set (from URL or picker)
   React.useEffect(() => {
@@ -269,6 +291,7 @@ export default function GraphExplorer() {
           nodes,
           links,
         });
+        setGraphResetNonce((n) => n + 1);
       } else {
         setEgoData(null);
       }
@@ -305,35 +328,12 @@ export default function GraphExplorer() {
         <Container className="py-6">
           <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground">Graph Explorer</h1>
           <p className="mt-2 text-sm text-muted-foreground max-w-3xl">
-            Map connections between people, organisations, and APPGs. Every link points to a verifiable record. Filter by date for historical snapshots.
+            Choose <strong>Explore network</strong> to load donations, interests, and travel links around one entity up to a set depth.
+            Choose <strong>Find path</strong> to search for a shortest chain between two entities (when the API finds one). Use the date range to
+            limit evidence to a period. After a graph loads, use pan (drag background), zoom (wheel), and the toolbar to reset the view.
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Quick start</span>
-            <button
-              type="button"
-              onClick={() => setMode("explore")}
-              className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
-            >
-              Explore one person's network
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("path")}
-              className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
-            >
-              Find path between two entities
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("path")}
-              className="text-xs px-2 py-1 rounded-lg border border-border hover:bg-muted/60"
-            >
-              Shared intermediaries
-            </button>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2 relative z-20">
             <button
               type="button"
               onClick={() => setMode("explore")}
@@ -360,7 +360,7 @@ export default function GraphExplorer() {
             </button>
           </div>
 
-          <Card className="mt-4 p-4 border-border/80 overflow-visible">
+          <Card className="mt-4 p-4 border-border/80 overflow-visible relative z-50 bg-background">
             {mode === "explore" ? (
               <div className="flex flex-wrap items-end gap-4 min-w-0">
                 <div className="flex-1 min-w-0 sm:min-w-[200px]">
@@ -379,15 +379,29 @@ export default function GraphExplorer() {
                     max={8}
                     value={graphDepth}
                     onChange={(e) => setGraphDepth(Math.min(8, Math.max(1, parseInt(e.target.value || "3", 10))))}
-                    className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
+                    className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
                   />
                 </div>
-                <div className="w-32">
+                <div className="w-28">
+                  <label className="text-xs font-medium text-muted-foreground">Node limit</label>
+                  <select
+                    value={String(egoLimit)}
+                    onChange={(e) => setEgoLimit(parseInt(e.target.value, 10))}
+                    className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
+                  >
+                    {[250, 500, 750, 1000, 1500, 2000].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="w-36">
                   <label className="text-xs font-medium text-muted-foreground">Date range</label>
                   <select
                     value={datePreset}
                     onChange={(e) => setDatePreset(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
+                    className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
                   >
                     {DATE_PRESETS.map((p) => (
                       <option key={p.value || "_"} value={p.value}>{p.label}</option>
@@ -417,7 +431,7 @@ export default function GraphExplorer() {
                       max={10}
                       value={maxDepth}
                       onChange={(e) => setMaxDepth(Math.min(10, Math.max(1, parseInt(e.target.value || "5", 10))))}
-                      className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
                     />
                   </div>
                   <div className="w-32">
@@ -425,7 +439,7 @@ export default function GraphExplorer() {
                     <select
                       value={datePreset}
                       onChange={(e) => setDatePreset(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-border px-2 py-2 text-sm"
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
                     >
                       {DATE_PRESETS.map((p) => (
                         <option key={p.value || "_"} value={p.value}>{p.label}</option>
@@ -460,15 +474,17 @@ export default function GraphExplorer() {
                     const params = new URLSearchParams();
                     params.set("mode", mode);
                     if (mode === "explore" && explorePick) {
-                      params.set("entity", toGraphParam(explorePick));
+                      params.set("explore", toGraphParam(explorePick));
                       params.set("label", explorePick.label);
-                      params.set("slug", explorePick.slug);
+                      if (explorePick.slug) params.set("slug", explorePick.slug);
                       params.set("depth", String(graphDepth));
+                      params.set("limit", String(egoLimit));
                     } else if (mode === "path" && fromPick && toPick) {
                       params.set("from", toGraphParam(fromPick));
                       params.set("to", toGraphParam(toPick));
                       params.set("maxDepth", String(maxDepth));
                     }
+                    if (datePreset) params.set("datePreset", datePreset);
                     if (dateFrom) params.set("dateFrom", dateFrom);
                     if (dateTo) params.set("dateTo", dateTo);
                     const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
@@ -580,6 +596,33 @@ export default function GraphExplorer() {
         {egoData && graphData.nodes.length > 0 && (
           <>
             <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
+              {queueRemaining > 0 && (
+                <div className="flex flex-wrap items-center justify-end gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm">
+                  <span className="text-foreground">
+                    {queueRemaining} more in investigations queue
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                    onClick={() => {
+                      const next = shiftNextExplore();
+                      if (!next) {
+                        setQueueRemaining(0);
+                        return;
+                      }
+                      const params = new URLSearchParams({
+                        explore: next.ref,
+                        label: next.label,
+                        slug: next.slug,
+                        mode: "explore",
+                      });
+                      setLocation(`/graph-explorer?${params.toString()}`);
+                    }}
+                  >
+                    Next in queue
+                  </button>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <span className="text-sm font-medium text-foreground bg-white/95 dark:bg-slate-800/95 border border-border px-3 py-1.5 rounded-lg shadow-sm">
                   {graphData.nodes.length} nodes · {graphData.links.length} connection{graphData.links.length !== 1 ? "s" : ""}
@@ -618,6 +661,15 @@ export default function GraphExplorer() {
                   Restore {hiddenNodeIds.size} hidden node{hiddenNodeIds.size !== 1 ? "s" : ""}
                 </button>
               )}
+              {viewLayout === "graph" && (
+                <button
+                  type="button"
+                  onClick={() => setGraphResetNonce((n) => n + 1)}
+                  className="text-xs px-2 py-1 rounded-lg border border-border bg-white/95 hover:bg-muted/60"
+                >
+                  Reset pan & zoom
+                </button>
+              )}
             </div>
             {viewLayout === "graph" ? (
             <ConnectionGraph
@@ -626,6 +678,7 @@ export default function GraphExplorer() {
               links={graphData.links}
               width={dimensions.width}
               height={dimensions.height}
+              resetNonce={graphResetNonce}
               hiddenNodeIds={hiddenNodeIds}
               pinnedNodeIds={pinnedNodeIds}
               onHideNode={(id) => setHiddenNodeIds((s) => new Set([...s, id]))}

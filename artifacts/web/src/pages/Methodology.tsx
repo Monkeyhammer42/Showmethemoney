@@ -101,6 +101,50 @@ export default function Methodology() {
           <li><strong>Disputed:</strong> Currently under investigation due to user reports or conflicting sources.</li>
           <li><strong>Corrected:</strong> Modified from the original raw parse to fix a known error.</li>
         </ul>
+
+        <SectionHeading className="mt-12">Walkthrough (how to use the site)</SectionHeading>
+        <ol className="list-decimal pl-6 space-y-2">
+          <li>
+            <strong>Find an entry point:</strong> Use <Link href="/search">Search</Link> for people and organisations, or{" "}
+            <Link href="/records">Public Records</Link> to browse donations, interests, and travel with filters.
+          </li>
+          <li>
+            <strong>Read the evidence:</strong> Open a record or profile. Every figure should trace to a source; use links out to registers where we provide them.
+          </li>
+          <li>
+            <strong>Explore structure:</strong> Open <Link href="/graph-explorer">Graph Explorer</Link> from an entity (or share a copied link) to see connections; switch to the card tree if you prefer layers.
+          </li>
+          <li>
+            <strong>Save your line of inquiry:</strong> Use Save on profiles or records for <Link href="/my-investigations">My investigations</Link>; group items into folders locally.
+          </li>
+        </ol>
+
+        <SectionHeading className="mt-12">Worked examples</SectionHeading>
+        <div className="grid gap-4 not-prose mt-4">
+          <Card className="p-5 border-border">
+            <h3 className="text-lg font-semibold text-foreground m-0">Example A — Follow a donation</h3>
+            <p className="text-sm text-muted-foreground mt-2 mb-0">
+              Filter <Link href="/records">records</Link> to <em>Donations</em>, set a date range, and open a row. Check directness, amount, and linked organisation. If the organisation has a profile, open it to see other donations and interests in one place.
+            </p>
+          </Card>
+          <Card className="p-5 border-border">
+            <h3 className="text-lg font-semibold text-foreground m-0">Example B — Compare two entities</h3>
+            <p className="text-sm text-muted-foreground mt-2 mb-0">
+              From two profiles or search results, use Compare where available, or run <strong>Find path</strong> in Graph Explorer to see whether the dataset contains a short chain between them (within the depth limit).
+            </p>
+          </Card>
+          <Card className="p-5 border-border">
+            <h3 className="text-lg font-semibold text-foreground m-0">Example C — Local planning</h3>
+            <p className="text-sm text-muted-foreground mt-2 mb-0">
+              Under <Link href="/local">Local</Link>, pick a council and open planning applications. Coverage depends on imports; empty results usually mean the council is not in the seed yet, not that nothing was filed.
+            </p>
+          </Card>
+        </div>
+
+        <p className="mt-8 text-sm text-muted-foreground">
+          Questions about a specific row? Use <strong>Report issue</strong> on the relevant page where available, or see{" "}
+          <Link href="/corrections">Corrections</Link>.
+        </p>
       </div>
     </Container>
   );

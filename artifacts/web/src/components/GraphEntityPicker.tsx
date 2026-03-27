@@ -140,7 +140,7 @@ export function GraphEntityPicker({ label, value, onChange, placeholder }: Graph
           </div>
           {open && (
             <div
-              className={`absolute z-50 mt-1 w-full overflow-auto rounded-xl border border-border bg-popover shadow-lg ${
+              className={`absolute z-[60] mt-1 w-full overflow-auto rounded-xl border border-border bg-popover shadow-lg ${
                 expanded ? "max-h-[min(70vh,480px)]" : "max-h-64"
               }`}
             >

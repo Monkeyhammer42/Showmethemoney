@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useSearch } from "wouter";
+import { useSearch, useLocation } from "wouter";
 import { Container, PageIntro, EntityCard, EmptyState, Badge } from "@/components/shared";
 import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
 import { Search as SearchIcon, Loader2, AlertCircle } from "lucide-react";
@@ -10,6 +10,7 @@ const SECTOR_OPTIONS = ["", "Energy", "Finance", "Defence", "Property", "Healthc
 
 export default function Search() {
   const searchString = useSearch();
+  const [, setLocation] = useLocation();
   const searchParams = new URLSearchParams(searchString);
   const query = searchParams.get("q") || "";
   const type = (searchParams.get("type") || "all") as "all" | "person" | "organisation" | "appg" | "council";
@@ -71,6 +72,20 @@ export default function Search() {
     window.history.replaceState({}, "", `/search${nextSearch ? `?${nextSearch}` : ""}`);
   }
 
+  const [draftQuery, setDraftQuery] = React.useState(query);
+  React.useEffect(() => {
+    setDraftQuery(query);
+  }, [query]);
+
+  function applySearch(nextQ: string) {
+    const trimmed = nextQ.trim();
+    const nextParams = new URLSearchParams(searchParams);
+    if (trimmed) nextParams.set("q", trimmed);
+    else nextParams.delete("q");
+    const qs = nextParams.toString();
+    setLocation(`/search${qs ? `?${qs}` : ""}`);
+  }
+
   return (
     <Container className="py-12 min-w-0">
       <PageIntro 
@@ -78,11 +93,43 @@ export default function Search() {
         description={query ? `Results for "${query}"` : "Search people, organisations, APPGs, and councils. Use the filters to narrow by party, sector, or chamber."} 
       />
 
+      <form
+        className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center"
+        onSubmit={(e) => {
+          e.preventDefault();
+          applySearch(draftQuery);
+        }}
+        role="search"
+        aria-label="Global entity search"
+      >
+        <div className="flex flex-1 min-w-0 rounded-xl border border-border bg-background shadow-sm focus-within:ring-2 focus-within:ring-primary/25 overflow-hidden">
+          <div className="pl-4 flex items-center text-muted-foreground shrink-0">
+            <SearchIcon className="w-5 h-5" aria-hidden />
+          </div>
+          <input
+            type="search"
+            name="q"
+            value={draftQuery}
+            onChange={(e) => setDraftQuery(e.target.value)}
+            placeholder="Search by name, constituency, organisation…"
+            className="flex-1 min-w-0 px-3 py-3 text-base bg-transparent outline-none"
+            autoComplete="off"
+            enterKeyHint="search"
+          />
+          <button
+            type="submit"
+            className="shrink-0 px-5 py-3 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            Search
+          </button>
+        </div>
+      </form>
+
       {!query && (
         <EmptyState 
           icon={SearchIcon}
           title="What are you looking for?" 
-          description="Type a name, constituency, or organisation in the search bar above. Add party, sector, or chamber filters once you have results." 
+          description="Enter a query above and press Search (or use the header search). Add party, sector, or chamber filters once you have results." 
         />
       )}
 

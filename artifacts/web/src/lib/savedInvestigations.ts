@@ -1,4 +1,10 @@
-export type SavedInvestigationType = "entity" | "query" | "path" | "compare";
+export type SavedInvestigationType = "entity" | "query" | "path" | "compare" | "record";
+
+export type InvestigationFolder = {
+  id: string;
+  name: string;
+  createdAt: string;
+};
 
 export type SavedInvestigation = {
   id: string;
@@ -7,9 +13,12 @@ export type SavedInvestigation = {
   payload: Record<string, unknown>;
   notes?: string;
   createdAt: string;
+  /** Optional folder for grouping in My investigations */
+  folderId?: string | null;
 };
 
 const STORAGE_KEY = "influence_saved_investigations";
+const FOLDERS_KEY = "influence_investigation_folders";
 
 export function getSavedInvestigations(): SavedInvestigation[] {
   try {
@@ -48,11 +57,53 @@ export function deleteInvestigation(id: string): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
 }
 
-export function updateInvestigation(id: string, updates: Partial<Pick<SavedInvestigation, "name" | "notes">>): void {
+export function updateInvestigation(id: string, updates: Partial<Pick<SavedInvestigation, "name" | "notes" | "folderId">>): void {
   const list = getSavedInvestigations();
   const idx = list.findIndex((x) => x.id === id);
   if (idx >= 0) {
     list[idx] = { ...list[idx], ...updates };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   }
+}
+
+export function getInvestigationFolders(): InvestigationFolder[] {
+  try {
+    const raw = localStorage.getItem(FOLDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (x): x is InvestigationFolder =>
+        typeof x === "object" &&
+        x !== null &&
+        typeof (x as InvestigationFolder).id === "string" &&
+        typeof (x as InvestigationFolder).name === "string" &&
+        typeof (x as InvestigationFolder).createdAt === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function createInvestigationFolder(name: string): InvestigationFolder | null {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  const folder: InvestigationFolder = {
+    id: crypto.randomUUID?.() ?? `fld-${Date.now()}`,
+    name: trimmed,
+    createdAt: new Date().toISOString(),
+  };
+  const list = getInvestigationFolders();
+  list.push(folder);
+  localStorage.setItem(FOLDERS_KEY, JSON.stringify(list));
+  return folder;
+}
+
+export function deleteInvestigationFolder(folderId: string): void {
+  const list = getInvestigationFolders().filter((f) => f.id !== folderId);
+  localStorage.setItem(FOLDERS_KEY, JSON.stringify(list));
+  const invs = getSavedInvestigations().map((inv) =>
+    inv.folderId === folderId ? { ...inv, folderId: null } : inv,
+  );
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(invs));
 }

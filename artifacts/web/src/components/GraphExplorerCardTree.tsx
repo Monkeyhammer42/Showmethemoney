@@ -242,8 +242,8 @@ export function GraphExplorerCardTree({ centerKey, nodes, links, onLinkActivate 
                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground mb-1.5">
                   Links to next layer
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {(edgesBetweenLayers.get(`${depth}-${depth + 1}`) ?? []).slice(0, 48).map((link) => {
+                <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto pr-1">
+                  {(edgesBetweenLayers.get(`${depth}-${depth + 1}`) ?? []).map((link) => {
                     const src = nodes.find((n) => n.id === link.source);
                     const tgt = nodes.find((n) => n.id === link.target);
                     const v = getRelationVisual(link.relationType);

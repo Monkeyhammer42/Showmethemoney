@@ -46,8 +46,11 @@ router.get("/local/councils", async (req, res) => {
     const limitRaw = req.query.limit != null ? Number(req.query.limit) : undefined;
     const limit =
       Number.isFinite(limitRaw) && limitRaw! > 0 ? Math.min(100, limitRaw!) : 50;
-    const rows = await listCouncils({ q, limit });
-    res.json({ councils: rows });
+    const pageRaw = req.query.page != null ? Number(req.query.page) : 1;
+    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+    const offset = (page - 1) * limit;
+    const { councils, total } = await listCouncils({ q, limit, offset });
+    res.json({ councils, total, page, limit });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });

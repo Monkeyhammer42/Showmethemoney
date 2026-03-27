@@ -40,6 +40,9 @@ export function PostcodeLookup({
 
   return (
     <div className={className}>
+      <p className="text-sm text-muted-foreground mb-3">
+        There is no <code className="text-xs bg-muted px-1 rounded">/api</code> postcode route yet—resolution needs ONS boundary data or a geocoding partner. Submitting below confirms the stub and nudges you to the council list.
+      </p>
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />

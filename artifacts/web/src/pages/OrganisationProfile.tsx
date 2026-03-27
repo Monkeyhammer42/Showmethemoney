@@ -437,7 +437,12 @@ export default function OrganisationProfile() {
             />
             <SaveInvestigationButton
               type="entity"
-              payload={{ entityType: "organisation", slug: organisation.slug }}
+              payload={{
+                entityType: "organisation",
+                slug: organisation.slug,
+                id: organisation.id,
+                label: organisation.name,
+              }}
               defaultName={organisation.name}
             />
           </div>

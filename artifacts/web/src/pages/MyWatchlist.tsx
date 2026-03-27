@@ -13,6 +13,7 @@ export default function MyWatchlist() {
   }, []);
 
   const handleRemove = (entityType: "person" | "organisation", entityId: number) => {
+    if (!window.confirm("Remove this profile from your watchlist?")) return;
     removeFromWatchlist(entityType, entityId);
     setEntries(getWatchlist());
   };
