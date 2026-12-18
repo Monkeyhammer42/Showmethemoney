@@ -54,7 +54,7 @@ export function HeaderSearch() {
         <input
           type="search"
           aria-label="Search people, organisations and APPGs"
-          className="block w-full min-w-[14rem] pl-10 pr-3 py-2 border-2 border-[#0b0c0c] rounded-[2px] leading-5 bg-white text-[#0b0c0c] placeholder-[#505a5f] sm:text-sm"
+          className="block w-full sm:min-w-[14rem] pl-10 pr-3 py-2 border-2 border-[#0b0c0c] rounded-[2px] leading-5 bg-white text-[#0b0c0c] placeholder-[#505a5f] sm:text-sm"
           placeholder="Search people, orgs, APPGs…"
           value={query}
           onChange={(e) => {

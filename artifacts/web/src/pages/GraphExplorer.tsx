@@ -366,8 +366,8 @@ export default function GraphExplorer() {
                   />
                 </div>
                 <div className="w-24">
-                  <label className="text-xs font-medium text-muted-foreground">Depth</label>
-                  <input
+                  <label htmlFor="gra-depth" className="text-xs font-medium text-muted-foreground">Depth</label>
+                  <input id="gra-depth"
                     type="number"
                     min={1}
                     max={8}
@@ -377,8 +377,8 @@ export default function GraphExplorer() {
                   />
                 </div>
                 <div className="w-28">
-                  <label className="text-xs font-medium text-muted-foreground">Node limit</label>
-                  <select
+                  <label htmlFor="gra-node-limit" className="text-xs font-medium text-muted-foreground">Node limit</label>
+                  <select id="gra-node-limit"
                     value={String(egoLimit)}
                     onChange={(e) => setEgoLimit(parseInt(e.target.value, 10))}
                     className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
@@ -391,8 +391,8 @@ export default function GraphExplorer() {
                   </select>
                 </div>
                 <div className="w-36">
-                  <label className="text-xs font-medium text-muted-foreground">Date range</label>
-                  <select
+                  <label htmlFor="gra-date-range" className="text-xs font-medium text-muted-foreground">Date range</label>
+                  <select id="gra-date-range"
                     value={datePreset}
                     onChange={(e) => setDatePreset(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
@@ -418,8 +418,8 @@ export default function GraphExplorer() {
                 <GraphEntityPicker label="To" value={toPick} onChange={setToPick} placeholder="Search…" />
                 <div className="md:col-span-2 flex flex-wrap items-end gap-4">
                   <div className="w-24">
-                    <label className="text-xs font-medium text-muted-foreground">Max depth</label>
-                    <input
+                    <label htmlFor="gra-max-depth" className="text-xs font-medium text-muted-foreground">Max depth</label>
+                    <input id="gra-max-depth"
                       type="number"
                       min={1}
                       max={10}
@@ -429,8 +429,8 @@ export default function GraphExplorer() {
                     />
                   </div>
                   <div className="w-32">
-                    <label className="text-xs font-medium text-muted-foreground">Date range</label>
-                    <select
+                    <label htmlFor="gra-date-range" className="text-xs font-medium text-muted-foreground">Date range</label>
+                    <select id="gra-date-range"
                       value={datePreset}
                       onChange={(e) => setDatePreset(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"

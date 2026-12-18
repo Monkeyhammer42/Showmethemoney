@@ -3,7 +3,7 @@ import { SITE_NAME } from "@/lib/site";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReportIssue } from "@/contexts/ReportIssueContext";
 
@@ -21,6 +21,8 @@ export function SiteHeader() {
   ];
 
   const isCurrent = (href: string) => location === href || location.startsWith(href + "/");
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  React.useEffect(() => setMenuOpen(false), [location]);
 
   return (
     <header className="w-full">
@@ -33,7 +35,7 @@ export function SiteHeader() {
             </span>
             <span className="font-bold text-lg sm:text-xl whitespace-nowrap">{SITE_NAME}</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <ReportIssueHeaderButton />
             <HeaderSearch />
           </div>
@@ -54,7 +56,17 @@ export function SiteHeader() {
       {/* Toolbar navigation with a classic desktop feel */}
       <nav aria-label="Main" className="bg-gradient-to-b from-[#f7f6f0] to-[#e3e0d2] border-b border-[#a9a496] shadow-[inset_0_1px_0_#fff]">
         <Container className="py-1.5">
-          <ul className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            className="md:hidden btn-bevel my-0.5"
+            aria-expanded={menuOpen}
+            aria-controls="main-nav-list"
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Menu className="w-4 h-4" aria-hidden="true" />}
+            Menu
+          </button>
+          <ul id="main-nav-list" className={cn("md:flex flex-wrap items-center gap-1", menuOpen ? "flex flex-col items-stretch mt-1" : "hidden")}>
             {navItems.map((item) => (
               <li key={item.href}>
                 <Link

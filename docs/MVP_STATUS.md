@@ -18,14 +18,28 @@ Last updated: 18 December 2026.
 | Verified vs inferred marked separately | Built | Roles: "Verified" (Parliament ID). Companies House name matches: "Inferred — name match only" until a reviewer confirms them. |
 | Neutral wording, no scores or rankings | Built | Site name changed from "money=influence". Lists are ordered by date or A–Z, never by amount. The search score is no longer returned. |
 | Keys only in `.env` | Built | `.env` is git-ignored; see `.env.example` |
+| Unreviewed register data shown honestly | Built | Labelled "From official register — not individually reviewed". Only a person reviewing a row sets "Reviewed by a person". Unreviewed manual entries and disputed rows stay hidden. |
 
 ## How matching works now
 1. **Identifier first.** Parliament member ID, EC donor/recipient ID and Companies House number are treated as verified.
 2. **No identifier.** An entry is reused only when the *exact same name* already appeared in the *same register*. Names are never matched across registers.
 3. **Anything else** creates a new entry. Same or similar names are written to the review queue. A person merges them or marks them as different, and merging moves every linked record.
 
+## Design and accessibility
+- **Look:** GOV.UK-inspired (black header, bold plain type, blue underlined links, yellow focus) with a 2000s desktop touch: blue "window" title bars, bevelled toolbar buttons. It deliberately uses no crown, no GOV.UK name and no GDS Transport font, and says "This is not a government website" on every page.
+- **Building blocks:** `artifacts/web/src/index.css` (colours, `.win`, `.btn-bevel`, `.btn-primary`, focus styles) and `Window` in `components/shared.tsx`.
+- **Accessibility:** skip link, visible keyboard focus everywhere, page zoom allowed, labelled form fields, reduced-motion respected, mobile menu. An automated axe check (WCAG 2.1 AA) passes on the main public and admin pages. A manual screen-reader test is still worth doing.
+
+## Connections map
+`components/ConnectionGraph.tsx` (used on profiles and at `/graph-explorer`).
+- The profile sits in the middle. Directly linked entities sit on the first ring (grouped by type, then A–Z); entities two steps away sit on the next ring, next to what links them. Same picture every time.
+- Type is shown by colour **and** shape (person ●, organisation ■, APPG ◆), and every entity is labelled. Colours are colour-blind checked.
+- Solid line = from an official record. Dashed line = inferred (e.g. name match only). Lines are neutral grey: they show a record exists, nothing more.
+- Click or press Enter on an entity to highlight its links; click a line for its evidence. "List" shows the same links as a table (the text alternative).
+- Ctrl + scroll zooms; normal scrolling no longer gets trapped by the map.
+
 ## Out of MVP scope (left in place, not extended)
-Graph explorer / influence paths, pattern panels, network insights, councils and planning, government contracts and the query builder are still in the code. They were reworded for neutrality, but not otherwise reviewed. Three automated tests for path-finding and pattern features were already failing and are marked skipped (`artifacts/api-server/src/tests/analytics-api.test.ts`).
+Influence paths ("Find path" on the connections map page), pattern panels, network insights, councils and planning, government contracts and the query builder are still in the code. They were reworded for neutrality, but not otherwise reviewed. Three automated tests for path-finding and pattern features were already failing and are marked skipped (`artifacts/api-server/src/tests/analytics-api.test.ts`).
 
 ## Open decisions
 1. ~~How unreviewed data appears publicly~~ — **decided:** official-register rows are shown labelled "From official register — not individually reviewed"; only a person's review sets "Reviewed by a person".

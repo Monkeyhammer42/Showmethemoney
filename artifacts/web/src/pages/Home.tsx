@@ -42,7 +42,7 @@ export default function Home() {
       <section className="bg-gradient-to-b from-[#1d5fc8] via-[#1d70b8] to-[#3a8ad6] text-white border-b-4 border-[#0a3f9e]">
         <Container className="py-12 md:py-16 grid lg:grid-cols-[1.1fr_1fr] gap-10 items-center">
           <div>
-            <h1 className="text-4xl md:text-5xl font-bold leading-tight text-white">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold leading-tight text-white">
               Public records on UK politics, in one place.
             </h1>
             <p className="mt-5 text-lg md:text-xl text-white max-w-xl leading-relaxed">
