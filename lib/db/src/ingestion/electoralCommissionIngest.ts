@@ -12,6 +12,8 @@ import {
   linkEntity,
   touchSourceSuccess,
   convertEcRecipientPersonToOrganisation,
+  forEachConcurrent,
+  importConcurrency,
 } from "./pipeline.js";
 import { extractEcRefFromEcCsvRow } from "./ecRef.js";
 import { parseCSV, isIndividualRecipient } from "./ecParse.js";
@@ -117,7 +119,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
     const seenPageSignatures = new Set<string>();
     const seenDonationKeys = new Set<string>();
     const seenDateCursors = new Set<string>();
-    const convertedRecipientIds = new Set<string>();
+    const convertedRecipientIds = new Map<string, Promise<number | null>>();
     let repeatedPageBreak = false;
     let dateCursorTo: string | null = null;
     let dateCursorShifts = 0;
@@ -199,8 +201,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       const { rawRowIds } = await fetchAndStoreRaw(source.id, rawRows);
       console.log(`[EC ingest] Stored raw rows, processing ${rows.length} donations...`);
 
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
+      await forEachConcurrent(rows, importConcurrency(), async (row, i) => {
         try {
           // Electoral Commission CSV headers can vary in spacing/casing; normalize to compare.
           const normalizedRow: Record<string, string> = {};
@@ -233,7 +234,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
               errorMessage: "Missing recipient or donor name",
             });
             errored++;
-            continue;
+            return;
           }
 
           const amount = parseFloat(valueStr.replace(/[£,]/g, "")) || 0;
@@ -247,7 +248,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             donationType.toLowerCase(),
           ].join("|");
           if (seenDonationKeys.has(donationKey)) {
-            continue;
+            return;
           }
           seenDonationKeys.add(donationKey);
           const regulatedEntityId = (normalizedRow["regulatedentityid"] || "").trim();
@@ -267,10 +268,15 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             });
           } else {
             const recipientOrgType = recipientDoneeType || recipientEntityType || undefined;
-            if (regulatedEntityId && !convertedRecipientIds.has(regulatedEntityId)) {
-              // Earlier versions saved parties etc. as people — fix those in place.
-              await convertEcRecipientPersonToOrganisation(regulatedEntityId, recipientOrgType);
-              convertedRecipientIds.add(regulatedEntityId);
+            if (regulatedEntityId) {
+              // Earlier versions saved parties etc. as people — fix those in place (once per
+              // recipient; rows processed in parallel wait for the same conversion).
+              let conversion = convertedRecipientIds.get(regulatedEntityId);
+              if (!conversion) {
+                conversion = convertEcRecipientPersonToOrganisation(regulatedEntityId, recipientOrgType);
+                convertedRecipientIds.set(regulatedEntityId, conversion);
+              }
+              await conversion;
             }
             recipientOrg = await findOrCreateOrganisation({
               name: recipientName,
@@ -355,7 +361,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
           });
           errored++;
         }
-      }
+      });
 
       // If we got fewer than a full page, we reached the end.
       if (rows.length < pageSize) break;

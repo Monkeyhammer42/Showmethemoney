@@ -9,6 +9,8 @@ import {
   linkEntity,
   insertIngestionStructuredError,
   touchSourceSuccess,
+  forEachConcurrent,
+  importConcurrency,
   pool,
 } from "../pipeline.js";
 import { parseImportCli } from "../lib/import-cli.js";
@@ -125,8 +127,7 @@ async function main() {
     let errored = 0;
     let travelCount = 0;
 
-    for (let i = 0; i < interests.length; i++) {
-      const interest = interests[i];
+    await forEachConcurrent(interests, importConcurrency(), async (interest, i) => {
       let recordId = 0;
       try {
         if (interest.id == null) {
@@ -140,7 +141,7 @@ async function main() {
             payloadSnapshot: JSON.stringify(interest).slice(0, 4000),
           });
           errored++;
-          continue;
+          return;
         }
 
         const ext = {
@@ -235,7 +236,7 @@ async function main() {
           recordId = record.id;
         } else {
           const entry = toInterestEntry(interest);
-          if (!entry) continue;
+          if (!entry) return;
 
           const person = await findOrCreatePerson({
             name: entry.mpName,
@@ -256,6 +257,7 @@ async function main() {
             date: entry.registeredDate ?? undefined,
             sourceId: source.id,
             rawSourceRowId: rawRowIds[i],
+            ...ext,
             personId: person.id,
           });
 
@@ -296,7 +298,7 @@ async function main() {
       if ((i + 1) % 50 === 0) {
         console.log(`  Processed ${i + 1}/${interests.length} entries...`);
       }
-    }
+    });
 
     await updateIngestionRunStatus(run.id, {
       status: "completed",

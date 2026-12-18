@@ -188,6 +188,28 @@ async function finalizeRecordAfterWrite(
   });
 }
 
+/** Per-process cache: does this source still have records saved without an external key? */
+const keylessCache = new Map<string, boolean>();
+async function sourceHasKeylessRecords(sourceId: number, recordType: string): Promise<boolean> {
+  const k = `${sourceId}:${recordType}`;
+  const cached = keylessCache.get(k);
+  if (cached !== undefined) return cached;
+  const rows = await db
+    .select({ id: records.id })
+    .from(records)
+    .where(
+      and(
+        eq(records.sourceId, sourceId),
+        eq(records.recordType, recordType as CanonicalRecordPayload["recordType"]),
+        isNull(records.externalId),
+      ),
+    )
+    .limit(1);
+  const has = rows.length > 0;
+  keylessCache.set(k, has);
+  return has;
+}
+
 export async function upsertCanonicalRecord(
   payload: CanonicalRecordPayload
 ): Promise<{ id: number; isNew: boolean }> {
@@ -242,6 +264,39 @@ export async function upsertCanonicalRecord(
         .where(eq(records.id, byExt[0].id));
       await finalizeRecordAfterWrite(byExt[0].id, payload);
       return { id: byExt[0].id, isNew: false };
+    }
+  }
+
+  // 1b) Rows saved before they carried an external key (e.g. early RMFI interests): adopt an
+  //     identical keyless row (same source, type, person, title, date and summary) instead of
+  //     creating a duplicate. The update below then stores the key on it.
+  if (extType && extId && (await sourceHasKeylessRecords(payload.sourceId, payload.recordType))) {
+    const legacy = await db
+      .select({ id: records.id })
+      .from(records)
+      .where(
+        and(
+          eq(records.sourceId, payload.sourceId),
+          isNull(records.externalId),
+          eq(records.recordType, payload.recordType),
+          payload.personId != null ? eq(records.personId, payload.personId) : isNull(records.personId),
+          eq(records.title, payload.title),
+          payload.date ? eq(records.date, payload.date) : isNull(records.date),
+          payload.summary != null ? eq(records.summary, payload.summary) : isNull(records.summary),
+        ),
+      )
+      .limit(1);
+    if (legacy.length > 0) {
+      await appendRecordHistorySnapshot(legacy[0].id, "upsertCanonicalRecord:legacy_keyless");
+      await db
+        .update(records)
+        .set({
+          ...baseUpdate,
+          ...(payload.ecRef !== undefined ? { ecRef: ecRefNorm } : {}),
+        })
+        .where(eq(records.id, legacy[0].id));
+      await finalizeRecordAfterWrite(legacy[0].id, payload);
+      return { id: legacy[0].id, isNew: false };
     }
   }
 
@@ -673,6 +728,18 @@ async function resolveEntity(
   input: ResolveInput,
   create: (slug: string) => Promise<{ id: number; slug: string }>,
 ): Promise<ResolveEntityResult> {
+  const firstId = (input.ids ?? []).find((i) => i.value && String(i.value).trim());
+  const lockKey = firstId
+    ? `${entityType}:${firstId.type}=${String(firstId.value).trim()}`
+    : `${entityType}:name_in:${input.nameScope}:${normaliseEntityName(input.name)}`;
+  return withEntityLock(lockKey, () => resolveEntityUnlocked(entityType, input, create));
+}
+
+async function resolveEntityUnlocked(
+  entityType: "person" | "organisation",
+  input: ResolveInput,
+  create: (slug: string) => Promise<{ id: number; slug: string }>,
+): Promise<ResolveEntityResult> {
   const table = entityType === "person" ? people : organisations;
   const ids = (input.ids ?? []).filter((i) => i.value && String(i.value).trim());
   const nameKey = { type: `name_in:${input.nameScope}`, value: normaliseEntityName(input.name) };
@@ -953,4 +1020,48 @@ export async function convertEcRecipientPersonToOrganisation(
     );
   }
   return org.id;
+}
+
+
+/**
+ * How many rows an importer processes at once. Most import time is spent waiting for the
+ * database over the network, so a few rows in parallel is much faster. IMPORT_CONCURRENCY=1
+ * restores one-at-a-time.
+ */
+export function importConcurrency(): number {
+  const n = Number(process.env.IMPORT_CONCURRENCY ?? 6);
+  return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), 16) : 6;
+}
+
+/** Runs fn over items with at most `concurrency` running at once (keeps item order for indexes). */
+export async function forEachConcurrent<T>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+}
+
+/** Serialises work per key, so two rows naming the same entity never create it twice. */
+const entityLocks = new Map<string, Promise<void>>();
+async function withEntityLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = entityLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((r) => (release = r));
+  const chained = prev.then(() => mine);
+  entityLocks.set(key, chained);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (entityLocks.get(key) === chained) entityLocks.delete(key);
+  }
 }
