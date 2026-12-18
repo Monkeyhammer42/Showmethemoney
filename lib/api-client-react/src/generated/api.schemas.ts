@@ -28,7 +28,6 @@ export interface SearchResultItem {
   subtitle?: string | null;
   hasParliament: boolean;
   hasAppgLinks: boolean;
-  rankScore: number;
 }
 
 export interface SearchResponse {
@@ -46,12 +45,15 @@ export interface RecordSummary {
   entityName?: string | null;
   entitySlug?: string | null;
   entityType?: string | null;
-  linksPerson: boolean;
-  linksOrganisation: boolean;
-  linksAppg: boolean;
   amount?: string | null;
   sourceName?: string | null;
   sourceId?: number | null;
+  /** Record is linked to a person (MP etc.) */
+  linksPerson: boolean;
+  /** Record is linked to an organisation */
+  linksOrganisation: boolean;
+  /** Record is linked to an APPG */
+  linksAppg: boolean;
 }
 
 export interface RecordsIndexResponse {
@@ -116,11 +118,13 @@ export interface RecordDetailResponse {
   recordType: string;
   date?: string | null;
   amount?: string | null;
-  disclosureNote?: string | null;
   reviewStatus: string;
   directness: string;
   confidenceBand: string;
-  ecRef?: string | null;
+  /** Electoral Commission / register reference when present */
+  ecRef: string | null;
+  /** Note when amount or value is withheld or not applicable */
+  disclosureNote?: string | null;
   source: SourceInfo;
   linkedEntities: LinkedEntity[];
   donationDetail?: RecordDetailResponseDonationDetail;
@@ -138,10 +142,94 @@ export interface SourceDetailResponse {
   retrievedAt?: string | null;
   excerpt?: string | null;
   reviewStatus: string;
+  /** Total records linked to this source (may exceed linkedRecords length) */
+  linkedRecordsTotal: number;
   linkedRecords: RecordSummary[];
-  /** When present, may exceed `linkedRecords.length` (paginated sample). */
-  linkedRecordsTotal?: number;
   linkedEntities: LinkedEntity[];
+}
+
+export type PublicIssueReportCreateRequestSubjectType =
+  (typeof PublicIssueReportCreateRequestSubjectType)[keyof typeof PublicIssueReportCreateRequestSubjectType];
+
+export const PublicIssueReportCreateRequestSubjectType = {
+  record: "record",
+  person: "person",
+  organisation: "organisation",
+  appg: "appg",
+  council: "council",
+  other: "other",
+} as const;
+
+export interface PublicIssueReportCreateRequest {
+  subjectType: PublicIssueReportCreateRequestSubjectType;
+  subjectId?: number | null;
+  /** @maxLength 2000 */
+  pageUrl: string;
+  /** @maxLength 8000 */
+  message: string;
+  contactEmail?: string | null;
+  /** Honeypot field; must be empty */
+  website?: string | null;
+}
+
+export interface PublicIssueReportCreateResponse {
+  ok: boolean;
+  id: number;
+}
+
+export interface IssueReportRow {
+  id: number;
+  subjectType: string;
+  subjectId?: number | null;
+  pageUrl: string;
+  message: string;
+  contactEmail?: string | null;
+  status: string;
+  adminNotes?: string | null;
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminIssueReportsListResponse {
+  reports: IssueReportRow[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export type AdminIssueReportPatchRequestStatus =
+  (typeof AdminIssueReportPatchRequestStatus)[keyof typeof AdminIssueReportPatchRequestStatus];
+
+export const AdminIssueReportPatchRequestStatus = {
+  open: "open",
+  triaged: "triaged",
+  resolved: "resolved",
+} as const;
+
+export interface AdminIssueReportPatchRequest {
+  status?: AdminIssueReportPatchRequestStatus;
+  adminNotes?: string | null;
+}
+
+export interface OkResponse {
+  ok: boolean;
+}
+
+export interface DismissedDuplicatePairRow {
+  id: number;
+  recordIdLow: number;
+  recordIdHigh: number;
+  note?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+export interface DismissedDuplicatePairsListResponse {
+  rows: DismissedDuplicatePairRow[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 export interface PersonRecord {
@@ -177,9 +265,25 @@ export interface PersonProfileResponse {
   party?: string | null;
   chamber?: string | null;
   constituency?: string | null;
-  /** UK Parliament Members API biography id when linked */
+  /** UK Parliament Members API biography id when linked for live Westminster data */
   parliamentMemberId?: number | null;
   summaryStats: PersonProfileResponseSummaryStats;
+  records: PersonRecord[];
+}
+
+export interface OrganisationProfileResponseSummaryStats {
+  totalRecords: number;
+  totalDonations: number;
+  totalInterests: number;
+  totalTravel: number;
+}
+
+export interface OrganisationProfileResponse {
+  id: number;
+  name: string;
+  slug: string;
+  orgType?: string | null;
+  summaryStats: OrganisationProfileResponseSummaryStats;
   records: PersonRecord[];
 }
 
@@ -226,6 +330,9 @@ export interface IngestionRunItem {
   id: number;
   rowIndex?: number | null;
   recordId?: number | null;
+  rawRowId?: number | null;
+  /** Original source row JSON/text when available (failed rows, manual recovery). */
+  rawData?: string | null;
   status: string;
   errorMessage?: string | null;
   createdAt: string;
@@ -252,10 +359,25 @@ export type GetAutocompleteParams = {
 
 export type GlobalSearchParams = {
   q: string;
+  /**
+   * Filter people by party (e.g. Labour, Conservative)
+   */
   party?: string;
+  /**
+   * Filter organisations by sector
+   */
   sector?: string;
+  /**
+   * Filter people by chamber (e.g. Commons, Lords)
+   */
   chamber?: string;
+  /**
+   * Return only entities with linked parliament signals
+   */
   hasParliament?: boolean;
+  /**
+   * Return only entities with linked APPG signals
+   */
   hasAppgLinks?: boolean;
 };
 
@@ -263,14 +385,51 @@ export type GetRecordsParams = {
   recordType?: string;
   reviewStatus?: string;
   directness?: string;
+  /**
+   * Minimum canonical amount (numeric comparison)
+   */
   amountMin?: number;
+  /**
+   * Maximum canonical amount (numeric comparison)
+   */
   amountMax?: number;
+  /**
+   * Filter records on or after this date (YYYY-MM-DD)
+   */
   dateFrom?: string;
+  /**
+   * Filter records on or before this date (YYYY-MM-DD)
+   */
   dateTo?: string;
+  /**
+   * Filter by linked organisation sector
+   */
   sector?: string;
   page?: number;
   limit?: number;
 };
+
+export type ListAdminIssueReportsParams = {
+  page?: number;
+  limit?: number;
+  status?: ListAdminIssueReportsStatus;
+};
+
+export type ListAdminIssueReportsStatus =
+  (typeof ListAdminIssueReportsStatus)[keyof typeof ListAdminIssueReportsStatus];
+
+export const ListAdminIssueReportsStatus = {
+  open: "open",
+  triaged: "triaged",
+  resolved: "resolved",
+} as const;
+
+export type ListDismissedDuplicatePairsParams = {
+  page?: number;
+  limit?: number;
+};
+
+export type GetPersonParliament200 = { [key: string]: unknown };
 
 export type GetIngestionRunsParams = {
   page?: number;

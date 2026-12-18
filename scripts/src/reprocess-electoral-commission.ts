@@ -145,13 +145,25 @@ async function main() {
             continue;
           }
 
-          const person = await findOrCreatePerson({ name: recipientName });
+          const regulatedEntityId = (normalizedRow["regulatedentityid"] || "").trim();
+          const donorId = (normalizedRow["donorid"] || "").trim();
+          const companyRegNo = (normalizedRow["companyregistrationnumber"] || "").trim();
+          const person = await findOrCreatePerson({
+            name: recipientName,
+            ids: regulatedEntityId ? [{ type: "ec_regulated_entity_id", value: regulatedEntityId }] : [],
+            nameScope: "electoral_commission:recipient",
+            sourceId,
+          });
           const donorIsIndividual = isIndividualDonorStatus(donorStatus);
           const org = donorIsIndividual
             ? null
             : await findOrCreateOrganisation({
                 name: donorName,
                 orgType: donorStatus || undefined,
+                companiesHouseId: companyRegNo || undefined,
+                ids: donorId ? [{ type: "ec_donor_id", value: donorId }] : [],
+                nameScope: "electoral_commission:donor",
+                sourceId,
               });
 
           const acceptedDate = parseDate(acceptedDateStr);

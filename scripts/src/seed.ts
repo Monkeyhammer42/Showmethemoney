@@ -1656,13 +1656,13 @@ async function seed() {
     rawRowId = raw[0]?.id ?? null;
   }
 
-  /* Parliament demo: biography ID 5336 is Helen Maguire (real API) — shows live Westminster data on profile */
+  /* Fictional demo person — deliberately NOT linked to a real Parliament id (that would show a real MP's data on a made-up profile). */
   const eleanor = await ensurePerson("eleanor-whitfield", {
     name: "Rt Hon Eleanor Whitfield MP",
     party: "Conservative",
     chamber: "House of Commons",
     constituency: "North Wiltshire",
-    parliamentMemberId: 5336,
+    parliamentMemberId: null,
   });
 
   const marcus = await ensurePerson("marcus-chen", {

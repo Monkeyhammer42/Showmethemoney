@@ -1,0 +1,6 @@
+{
+  "items": [
+    { "name": "Mr John Michael Smith", "kind": "individual-person-with-significant-control", "notified_on": "2018-04-01", "date_of_birth": { "month": 3, "year": 1970 }, "name_elements": { "title": "Mr", "forename": "John", "middle_name": "Michael", "surname": "Smith" }, "links": { "self": "/company/01234567/persons-with-significant-control/individual/PscId1" } },
+    { "name": "Holding Co Ltd", "kind": "corporate-entity-person-with-significant-control", "notified_on": "2019-01-01", "links": { "self": "/company/01234567/persons-with-significant-control/corporate-entity/PscId2" } }
+  ]
+}

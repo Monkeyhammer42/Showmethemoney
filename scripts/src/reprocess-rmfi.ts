@@ -22,6 +22,7 @@ type ApiInterest = {
   summary?: string | null;
   category?: { name?: string | null } | null;
   member?: {
+    id?: number | null;
     nameDisplayAs?: string | null;
     nameListAs?: string | null;
     house?: string | null;
@@ -274,11 +275,14 @@ async function main() {
               chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
               party: interest.member?.party ?? undefined,
               constituency: interest.member?.memberFrom ?? undefined,
+              ids: interest.member?.id != null ? [{ type: "parliament_member_id", value: String(interest.member.id) }] : [],
+              nameScope: "rmfi:member",
+              sourceId,
             });
 
             let orgId: number | null = null;
             if (travel.sponsor && travel.sponsor !== "Unknown") {
-              const org = await findOrCreateOrganisation({ name: travel.sponsor, orgType: "Other" });
+              const org = await findOrCreateOrganisation({ name: travel.sponsor, orgType: "Other", nameScope: "rmfi:sponsor", sourceId });
               orgId = org.id;
             }
 
@@ -354,6 +358,9 @@ async function main() {
               chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
               party: interest.member?.party ?? undefined,
               constituency: interest.member?.memberFrom ?? undefined,
+              ids: interest.member?.id != null ? [{ type: "parliament_member_id", value: String(interest.member.id) }] : [],
+              nameScope: "rmfi:member",
+              sourceId,
             });
             const record = await upsertCanonicalRecord({
               title: `${entry.category}: ${entry.mpName}`.substring(0, 255),

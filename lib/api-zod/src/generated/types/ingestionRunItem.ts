@@ -10,6 +10,9 @@ export interface IngestionRunItem {
   id: number;
   rowIndex?: number | null;
   recordId?: number | null;
+  rawRowId?: number | null;
+  /** Original source row JSON/text when available (failed rows, manual recovery). */
+  rawData?: string | null;
   status: string;
   errorMessage?: string | null;
   createdAt: string;

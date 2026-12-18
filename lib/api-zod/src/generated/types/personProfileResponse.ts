@@ -15,6 +15,7 @@ export interface PersonProfileResponse {
   party?: string | null;
   chamber?: string | null;
   constituency?: string | null;
+  /** UK Parliament Members API biography id when linked for live Westminster data */
   parliamentMemberId?: number | null;
   summaryStats: PersonProfileResponseSummaryStats;
   records: PersonRecord[];

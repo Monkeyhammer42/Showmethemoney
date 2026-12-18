@@ -161,6 +161,7 @@ export default function Search() {
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <span className="text-sm font-medium text-muted-foreground">Narrow by</span>
             <select
+              aria-label="Party"
               value={party}
               onChange={(e) => setFilter("party", e.target.value)}
               className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
@@ -170,6 +171,7 @@ export default function Search() {
               ))}
             </select>
             <select
+              aria-label="Chamber"
               value={chamber}
               onChange={(e) => setFilter("chamber", e.target.value)}
               className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
@@ -179,6 +181,7 @@ export default function Search() {
               ))}
             </select>
             <select
+              aria-label="Sector"
               value={sector}
               onChange={(e) => setFilter("sector", e.target.value)}
               className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"

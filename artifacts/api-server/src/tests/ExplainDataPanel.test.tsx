@@ -15,7 +15,7 @@ describe("ExplainDataPanel", () => {
         />
       </Router>,
     );
-    expect(screen.getByRole("heading", { name: /Where does this come from/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Sources$/i })).toBeInTheDocument();
     expect(screen.getByText("Demo register")).toBeInTheDocument();
     expect(screen.getByText(/Test note/i)).toBeInTheDocument();
   });

@@ -43,6 +43,7 @@ function RecordsPaginationBar({ clampedPage, totalPages, onPageChange }: Paginat
         <span className="text-muted-foreground">Go to</span>
         <input
           ref={jumpInputRef}
+          aria-label="Page number"
           type="number"
           min={1}
           max={totalPages}
@@ -154,7 +155,7 @@ export default function RecordsIndex() {
     <Container className="py-12 min-w-0">
       <PageIntro 
         title="Public Records" 
-        description="Browse the canonical dataset of political influence. All data is sourced directly from verifiable public registers." 
+        description="Browse the canonical dataset of political donations, interests and related public records. All data is sourced directly from verifiable public registers." 
       />
 
       <div className="flex flex-col lg:flex-row gap-8 items-start">
@@ -177,8 +178,8 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Record Type</label>
-            <select 
+            <label htmlFor="f-record-type" className="text-sm font-medium text-foreground block">Record Type</label>
+            <select id="f-record-type" 
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
               value={recordType || ""}
               onChange={(e) => handleFilterChange("recordType", e.target.value)}
@@ -193,24 +194,22 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Review Status</label>
-            <select 
+            <label htmlFor="f-review-status" className="text-sm font-medium text-foreground block">Review Status</label>
+            <select id="f-review-status" 
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
               value={reviewStatus || ""}
               onChange={(e) => handleFilterChange("reviewStatus", e.target.value)}
             >
               <option value="">All Statuses</option>
-              <option value="human_checked">Human Checked</option>
-              <option value="auto_ingested">Auto-Ingested</option>
-              <option value="unreviewed">Unreviewed</option>
-              <option value="disputed">Disputed</option>
+              <option value="auto_ingested">From official register — not individually reviewed</option>
+              <option value="human_checked">Reviewed by a person</option>
               <option value="corrected">Corrected</option>
             </select>
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Amount min (£)</label>
-            <input
+            <label htmlFor="f-amount-min" className="text-sm font-medium text-foreground block">Amount min (£)</label>
+            <input id="f-amount-min"
               type="number"
               min={0}
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
@@ -221,8 +220,8 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Amount max (£)</label>
-            <input
+            <label htmlFor="f-amount-max" className="text-sm font-medium text-foreground block">Amount max (£)</label>
+            <input id="f-amount-max"
               type="number"
               min={0}
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
@@ -233,8 +232,8 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Date from</label>
-            <input
+            <label htmlFor="f-date-from" className="text-sm font-medium text-foreground block">Date from</label>
+            <input id="f-date-from"
               type="date"
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
               value={dateFrom ?? ""}
@@ -243,8 +242,8 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Date to</label>
-            <input
+            <label htmlFor="f-date-to" className="text-sm font-medium text-foreground block">Date to</label>
+            <input id="f-date-to"
               type="date"
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
               value={dateTo ?? ""}
@@ -253,8 +252,8 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Organisation sector</label>
-            <select
+            <label htmlFor="f-organisation-sector" className="text-sm font-medium text-foreground block">Organisation sector</label>
+            <select id="f-organisation-sector"
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
               value={sector || ""}
               onChange={(e) => handleFilterChange("sector", e.target.value)}
@@ -272,8 +271,8 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label className="text-sm font-medium text-foreground block">Link Type (Directness)</label>
-            <select 
+            <label htmlFor="f-link-type-directness" className="text-sm font-medium text-foreground block">Link Type (Directness)</label>
+            <select id="f-link-type-directness" 
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
               value={directness || ""}
               onChange={(e) => handleFilterChange("directness", e.target.value)}

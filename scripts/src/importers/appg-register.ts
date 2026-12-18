@@ -30,7 +30,7 @@ type AppgEntry = {
   appgName: string;
   purpose?: string;
   category?: string;
-  officers: Array<{ name: string; role: string }>;
+  officers: Array<{ name: string; role: string; parliamentMemberId?: number | null }>;
   support: Array<{ provider: string; supportType: string; value?: string }>;
   date?: Date | null;
 };
@@ -44,6 +44,7 @@ type ApiInterest = {
   summary?: string | null;
   category?: { name?: string | null } | null;
   member?: {
+    id?: number | null;
     nameDisplayAs?: string | null;
     nameListAs?: string | null;
   } | null;
@@ -196,6 +197,7 @@ function parseAppgEntriesFromInterests(interests: ApiInterest[]): AppgEntry[] {
       existing.officers.push({
         name: memberName.substring(0, 100),
         role,
+        parliamentMemberId: interest.member?.id ?? null,
       });
     }
 
@@ -299,6 +301,9 @@ async function main() {
             const person = await findOrCreatePerson({
               name: officer.name,
               chamber: "House of Commons",
+              ids: officer.parliamentMemberId != null ? [{ type: "parliament_member_id", value: String(officer.parliamentMemberId) }] : [],
+              nameScope: "appg:officer",
+              sourceId: source.id,
             });
 
             const title = `${officer.role} of ${appgEntry.appgName}`;
@@ -414,6 +419,8 @@ async function main() {
 
             const org = await findOrCreateOrganisation({
               name: support.provider.substring(0, 100),
+              nameScope: "appg:provider",
+              sourceId: source.id,
             });
             await linkEntity(record.id, {
               type: "organisation",

@@ -6,7 +6,16 @@ export {
   getOrganisationSlugByCompaniesHouseId,
   listOrganisations,
 } from "./organisations";
-export { getCompaniesHouseSnapshot, type CompaniesHouseProfileSnapshot } from "./companies-house-profile";
+export {
+  getCompaniesHouseSnapshot,
+  getPersonCompanyAppointments,
+  listChMatchesForReview,
+  reviewChMatch,
+  type CompaniesHouseProfileSnapshot,
+  type PossiblePersonMatch,
+  type PersonCompanyAppointment,
+  type ChMatchReviewItem,
+} from "./companies-house-profile";
 export { getSourcePageData, listSourcesBrief } from "./sources";
 export {
   getRecordPageData,
@@ -40,7 +49,6 @@ export { getGraphPath, getSharedIntermediaries, getEgoGraph, type GraphPathEdge 
 export { getCompareEntities } from "./compare";
 export { getTrendingDonations } from "./trending";
 export { getContractsByOrganisation } from "./government-contracts";
-export { getCentralPeople, getCentralOrganisations, isPersonHighlyConnected, isOrganisationHighlyConnected } from "./network";
 export {
   getWatchlistDrift,
   getSourceCoverage,
@@ -53,6 +61,9 @@ export {
   mergeOrganisations,
   deleteDuplicateRecords,
   deleteOrphanRecord,
+  listDuplicateSuggestions,
+  rejectDuplicateSuggestion,
+  type DuplicateSuggestionRow,
 } from "./verification";
 export {
   dismissDuplicateRecordPair,
@@ -94,3 +105,4 @@ export {
   createIngestionRunItem,
   updateWatchlistLastChecked,
 } from "./ingestion";
+export { getPersonRoles, type PersonRoleItem } from "./roles";

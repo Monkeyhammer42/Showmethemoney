@@ -1,7 +1,7 @@
 import { db, people } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { createIngestionRun, updateIngestionRunStatus, createIngestionRunItem } from "@workspace/db/queries";
-import { ensureEntityIdentity, pool } from "../pipeline.js";
+import { ensureEntityIdentity, flagPossibleDuplicates, pool } from "../pipeline.js";
 
 const BASE = "https://members-api.parliament.uk/api";
 const TAKE = 20; // API max
@@ -102,51 +102,10 @@ async function upsertMember(member: ApiMember): Promise<UpsertResult> {
     return { created: 0, updated: 1, skipped: 0 };
   }
 
-  const bySlug = await db
-    .select({ id: people.id, parliamentMemberId: people.parliamentMemberId })
-    .from(people)
-    .where(eq(people.slug, baseSlug))
-    .limit(1);
-  if (bySlug[0]) {
-    // If this slug is already linked to a different member, skip rather than fail the full run.
-    if (
-      bySlug[0].parliamentMemberId != null &&
-      bySlug[0].parliamentMemberId !== memberId
-    ) {
-      return { created: 0, updated: 0, skipped: 1 };
-    }
-    await db
-      .update(people)
-      .set({
-        name,
-        party,
-        chamber,
-        constituency,
-        parliamentMemberId: memberId,
-        updatedAt: new Date(),
-      })
-      .where(eq(people.id, bySlug[0].id));
-    const slugRow = await db
-      .select({ id: people.id, slug: people.slug })
-      .from(people)
-      .where(eq(people.id, bySlug[0].id))
-      .limit(1);
-    if (slugRow[0]) {
-      await ensureEntityIdentity(
-        { type: "person", id: slugRow[0].id },
-        "parliament_member_id",
-        String(memberId),
-      );
-      await ensureEntityIdentity(
-        { type: "person", id: slugRow[0].id },
-        "people_slug",
-        slugRow[0].slug,
-      );
-    }
-    return { created: 0, updated: 1, skipped: 0 };
-  }
-
-  const slug = `${baseSlug}-${memberId}`;
+  // Never attach a Parliament id to an existing person just because the name matches.
+  // Create the MP as a new person and flag any same-name people for human review.
+  const slugTaken = await db.select({ id: people.id }).from(people).where(eq(people.slug, baseSlug)).limit(1);
+  const slug = slugTaken[0] ? `${baseSlug}-${memberId}` : baseSlug;
   const [inserted] = await db
     .insert(people)
     .values({
@@ -164,6 +123,7 @@ async function upsertMember(member: ApiMember): Promise<UpsertResult> {
     String(memberId),
   );
   await ensureEntityIdentity({ type: "person", id: inserted.id }, "people_slug", inserted.slug);
+  await flagPossibleDuplicates("person", inserted.id, name);
   return { created: 1, updated: 0, skipped: 0 };
 }
 

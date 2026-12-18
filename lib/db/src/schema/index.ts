@@ -20,3 +20,5 @@ export * from "./government-contracts";
 export * from "./issue-reports";
 export * from "./duplicate-dismissals";
 
+export * from "./entity-duplicate-suggestions";
+export * from "./person-roles";

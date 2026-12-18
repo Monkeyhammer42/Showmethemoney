@@ -76,11 +76,11 @@ describe("PatternsPanel", () => {
       { wrapper: makeWrapper() },
     );
     await waitFor(() => {
-      expect(screen.getByText(/Peak: 3 records/)).toBeInTheDocument();
+      expect(screen.getByText(/3 records between 2024-06-01 and 2024-06-30/)).toBeInTheDocument();
     });
-    expect(screen.getByText("Patterns")).toBeInTheDocument();
+    expect(screen.getByText("When disclosures bunch together")).toBeInTheDocument();
     expect(screen.getByText(/2024-06-15/)).toBeInTheDocument();
-    expect(screen.getByText(/Burst activity/i)).toBeInTheDocument();
-    expect(screen.getByText(/Peak: 3 records/)).toBeInTheDocument();
+    expect(screen.getByText(/30-day windows with the most records/i)).toBeInTheDocument();
+    expect(screen.getByText(/3 records between 2024-06-01 and 2024-06-30/)).toBeInTheDocument();
   });
 });

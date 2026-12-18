@@ -2,6 +2,7 @@ import * as React from "react";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
+import { DateRangeFilter, useUrlDateRange, inDateRange, isRangeActive, presetForPanels } from "@/components/DateRangeFilter";
 import { Link } from "wouter";
 import {
   Loader2,
@@ -59,11 +60,13 @@ type OrganisationProfileResponse = {
       officerRole: string;
       appointedOn: string | null;
       resignedOn: string | null;
+      possibleMatches?: PossibleMatch[];
     }>;
     pscs: Array<{
       name: string;
       notifiedOn: string | null;
       ceasedOn: string | null;
+      possibleMatches?: PossibleMatch[];
     }>;
   } | null;
   summaryStats: {
@@ -124,11 +127,41 @@ async function fetchOrganisationBySlug(slug: string): Promise<OrganisationProfil
   return res.json();
 }
 
+type PossibleMatch = { personName: string; personSlug: string; matchMethod: string; status: "confirmed" | "unconfirmed" };
+
+/** People whose name matches a Companies House officer — labelled as inferred unless an admin confirmed it. */
+function PossibleMatches({ matches }: { matches?: PossibleMatch[] }) {
+  if (!matches || matches.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+      {matches.map((m) => (
+        <span key={m.personSlug} className="inline-flex items-center gap-1">
+          <Badge
+            variant={m.status === "confirmed" ? "success" : "warning"}
+            title={
+              m.status === "confirmed"
+                ? "A reviewer checked this link against other records"
+                : "Matched on name only. Companies House does not identify MPs, so this may be a different person with the same name."
+            }
+          >
+            {m.status === "confirmed" ? "Confirmed by reviewer" : "Inferred — name match only"}
+          </Badge>
+          <span className="text-muted-foreground">possibly</span>
+          <Link href={getPersonRoute(m.personSlug)} className="text-primary hover:underline">
+            {m.personName}
+          </Link>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function OrganisationProfile() {
   const params = useParams();
   const slug = params.slug || "";
   const [recordTypeFilter, setRecordTypeFilter] = React.useState<"all" | "donation" | "interest" | "travel" | "other">("all");
-  const [timeWindowFilter, setTimeWindowFilter] = React.useState<"all" | "12m" | "3y">("all");
+  const [dateRange, setDateRange] = useUrlDateRange();
+  const timeWindowFilter = presetForPanels(dateRange);
 
   const { data: organisation, isLoading, isError } = useQuery({
     queryKey: ["organisation", slug],
@@ -180,17 +213,6 @@ export default function OrganisationProfile() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: centrality } = useQuery({
-    queryKey: ["organisation-centrality", slug],
-    queryFn: async () => {
-      const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}/centrality`);
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
-      return res.json() as Promise<{ highlyConnected: boolean }>;
-    },
-    enabled: slug.length > 0,
-    staleTime: 10 * 60 * 1000,
-  });
 
   const { data: parliamentOrg } = useQuery({
     queryKey: ["organisation-parliament", slug],
@@ -270,11 +292,6 @@ export default function OrganisationProfile() {
 
   const filteredTimelineRecords = React.useMemo(() => {
     if (!organisation) return [];
-    const now = new Date();
-    const cutoff12m = new Date(now);
-    cutoff12m.setFullYear(now.getFullYear() - 1);
-    const cutoff3y = new Date(now);
-    cutoff3y.setFullYear(now.getFullYear() - 3);
     return organisation.records.filter((r) => {
       if (recordTypeFilter !== "all") {
         if (recordTypeFilter === "other") {
@@ -285,14 +302,14 @@ export default function OrganisationProfile() {
           return false;
         }
       }
-      if (!r.date || timeWindowFilter === "all") return true;
-      const d = new Date(r.date);
-      if (Number.isNaN(d.getTime())) return true;
-      if (timeWindowFilter === "12m") return d >= cutoff12m;
-      if (timeWindowFilter === "3y") return d >= cutoff3y;
-      return true;
+      return inDateRange(r.date, dateRange, false);
     });
-  }, [organisation, recordTypeFilter, timeWindowFilter]);
+  }, [organisation, recordTypeFilter, dateRange]);
+
+  const undatedHiddenCount = React.useMemo(() => {
+    if (!organisation || !isRangeActive(dateRange)) return 0;
+    return organisation.records.filter((r) => !r.date).length;
+  }, [organisation, dateRange]);
 
   const organisationNameForMentions = organisation?.name?.trim().toLowerCase() ?? "";
   const parliamentMentions = React.useMemo(() => {
@@ -371,7 +388,6 @@ export default function OrganisationProfile() {
     : "";
 
   const profileTags = [
-    ...(centrality?.highlyConnected ? ["Highly connected"] : []),
     ...(chCompanyNo ? ["Company"] : []),
   ];
 
@@ -572,7 +588,10 @@ export default function OrganisationProfile() {
                   <ul className="divide-y divide-border/60 rounded-lg border border-border/60 overflow-hidden">
                     {organisation.companyProfile.officers.map((o, i) => (
                       <li key={`${o.name}-${i}`} className="px-3 py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-background/50">
-                        <span className="font-medium text-foreground">{o.name}</span>
+                        <span className="min-w-0">
+                          <span className="font-medium text-foreground">{o.name}</span>
+                          <PossibleMatches matches={o.possibleMatches} />
+                        </span>
                         <span className="text-muted-foreground">
                           {o.officerRole}
                           {o.appointedOn && ` · from ${o.appointedOn}`}
@@ -590,7 +609,10 @@ export default function OrganisationProfile() {
                   <ul className="divide-y divide-border/60 rounded-lg border border-border/60 overflow-hidden">
                     {organisation.companyProfile.pscs.map((p, i) => (
                       <li key={`${p.name}-${i}`} className="px-3 py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-background/50">
-                        <span className="font-medium text-foreground">{p.name}</span>
+                        <span className="min-w-0">
+                          <span className="font-medium text-foreground">{p.name}</span>
+                          <PossibleMatches matches={p.possibleMatches} />
+                        </span>
                         <span className="text-muted-foreground">
                           {p.notifiedOn && `Notified ${p.notifiedOn}`}
                           {p.ceasedOn && ` · ceased ${p.ceasedOn}`}
@@ -618,8 +640,6 @@ export default function OrganisationProfile() {
           entityId={organisation.id}
           name={organisation.name}
           slug={organisation.slug}
-          title="Donations and gifts (network)"
-          description="Explore connections from this organisation to people, APPGs, and others."
         />
 
         <Link
@@ -1001,26 +1021,7 @@ export default function OrganisationProfile() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground w-full sm:w-auto sm:mr-1">
-                Time window
-              </span>
-              {(["all", "12m", "3y"] as const).map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  onClick={() => setTimeWindowFilter(w)}
-                  className={
-                    "px-3 py-1.5 rounded-full border-2 text-xs font-semibold transition-all " +
-                    (timeWindowFilter === w
-                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                      : "bg-card text-foreground border-border hover:border-primary/40")
-                  }
-                >
-                  {w === "all" ? "All time" : w === "12m" ? "Last 12 months" : "Last 3 years"}
-                </button>
-              ))}
-            </div>
+            <DateRangeFilter value={dateRange} onChange={setDateRange} idPrefix="org-dates" />
           </div>
         </div>
 
@@ -1047,6 +1048,11 @@ export default function OrganisationProfile() {
           defaultOpen
           contentClassName="space-y-6"
         >
+        {undatedHiddenCount > 0 && (
+          <p className="text-xs text-muted-foreground" role="status">
+            {undatedHiddenCount} undated record{undatedHiddenCount === 1 ? " is" : "s are"} hidden while a date range is set (date not publicly available).
+          </p>
+        )}
         <TimelineList records={filteredTimelineRecords} />
 
         <ExplainDataPanel

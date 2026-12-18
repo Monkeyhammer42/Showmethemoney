@@ -18,7 +18,7 @@ export type TrendingDonation = {
   sourceName: string;
 };
 
-const TRENDING_MIN_AMOUNT = 10_000;
+const TRENDING_MIN_AMOUNT = 0;
 const TRENDING_DAYS = 365;
 const TRENDING_LIMIT = 10;
 
@@ -54,7 +54,8 @@ export async function getTrendingDonations(opts?: {
         sql`CAST(${records.amount} AS NUMERIC) >= ${minAmount}`,
       ),
     )
-    .orderBy(desc(records.amount))
+    // Newest first — never ordered by amount (no rankings).
+    .orderBy(desc(records.date), desc(records.id))
     .limit(limit);
 
   const result: TrendingDonation[] = [];

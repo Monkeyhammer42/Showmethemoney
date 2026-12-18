@@ -62,6 +62,8 @@ export async function getRecordsIndex(opts: {
 
   const conditions = [];
   if (opts.recordType) conditions.push(eq(records.recordType, opts.recordType as RecordType));
+  // Public lists never show unreviewed or disputed rows.
+  conditions.push(inArray(records.reviewStatus, APPROVED_STATUSES));
   if (opts.reviewStatus) conditions.push(eq(records.reviewStatus, opts.reviewStatus as ReviewStatus));
   if (opts.directness) conditions.push(eq(records.directness, opts.directness as Directness));
   if (opts.amountMin != null) conditions.push(sql`(COALESCE(CAST(${records.amount} AS NUMERIC), 0) >= ${opts.amountMin})`);
@@ -595,8 +597,17 @@ export async function getRecordRawFullData(id: number): Promise<RecordRawFull | 
 
 const REVIEW_QUEUE_STATUSES: ReviewStatus[] = ["unreviewed", "auto_ingested"];
 
-/** Statuses that make a record visible on the public site. */
-export const APPROVED_STATUSES: ReviewStatus[] = ["human_checked", "corrected"];
+/**
+ * Statuses that make a record visible on the public site.
+ * "auto_ingested" = copied from an official register (Parliament, Electoral Commission,
+ * Companies House) and shown with the label "From official register — not individually reviewed".
+ * "unreviewed" (e.g. manual entries) and "disputed" stay hidden.
+ */
+export const APPROVED_STATUSES: ReviewStatus[] = ["auto_ingested", "human_checked", "corrected"];
+export const PUBLIC_STATUSES = APPROVED_STATUSES;
+
+/** Statuses meaning a person has actually looked at the record. */
+export const HUMAN_REVIEWED_STATUSES: ReviewStatus[] = ["human_checked", "corrected"];
 
 export type ReviewQueueRecord = {
   id: number;
@@ -1085,7 +1096,7 @@ export async function deleteRecordById(recordId: number): Promise<{ ok: boolean;
   if (!existing) {
     return { ok: false, error: "Record not found" };
   }
-  if (APPROVED_STATUSES.includes(existing.reviewStatus as ReviewStatus)) {
+  if (HUMAN_REVIEWED_STATUSES.includes(existing.reviewStatus as ReviewStatus)) {
     return {
       ok: false,
       error: "Approved records cannot be deleted. Edit or dispute them instead to preserve transparency.",
@@ -1109,8 +1120,13 @@ export async function deleteRecordById(recordId: number): Promise<{ ok: boolean;
   }
 }
 
+/**
+ * Bulk-publish records as official-register data: moves "unreviewed" rows to "auto_ingested"
+ * (shown publicly as "From official register — not individually reviewed").
+ * It NEVER sets "human_checked" — only a person reviewing a record may do that.
+ */
 export async function bulkApproveRecords(opts: BulkApproveOptions = {}): Promise<BulkApproveResult> {
-  const conditions: Parameters<typeof and> = [inArray(records.reviewStatus, REVIEW_QUEUE_STATUSES)];
+  const conditions: Parameters<typeof and> = [eq(records.reviewStatus, "unreviewed")];
   if (opts.sourceId != null) conditions.push(eq(records.sourceId, opts.sourceId));
   if (opts.recordType) conditions.push(eq(records.recordType, opts.recordType as RecordType));
   if (opts.sourceType) {
@@ -1134,7 +1150,7 @@ export async function bulkApproveRecords(opts: BulkApproveOptions = {}): Promise
     const ids = rows.map((r) => r.id);
     const result = await db
       .update(records)
-      .set({ reviewStatus: "human_checked", updatedAt: new Date() })
+      .set({ reviewStatus: "auto_ingested", updatedAt: new Date() })
       .where(inArray(records.id, ids))
       .returning({ id: records.id });
     totalUpdated += result.length;

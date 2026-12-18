@@ -151,6 +151,7 @@ async function fetchOutgoingEdges(
         recordDate: records.date,
         recordType: records.recordType,
         directness: records.directness,
+        reviewStatus: records.reviewStatus,
         confidenceBand: records.confidenceBand,
         sourceId: sources.id,
         sourceName: sources.name,
@@ -179,7 +180,7 @@ async function fetchOutgoingEdges(
           label: r.recordTitle,
           directness: String(r.directness),
           confidenceBand: String(r.confidenceBand),
-          reviewStatus: "human_checked",
+          reviewStatus: String(r.reviewStatus),
           targetEntityId: r.organisationId,
           targetEntityType: "organisation",
           recordId: r.recordId,
@@ -196,7 +197,7 @@ async function fetchOutgoingEdges(
           label: r.recordTitle,
           directness: String(r.directness),
           confidenceBand: String(r.confidenceBand),
-          reviewStatus: "human_checked",
+          reviewStatus: String(r.reviewStatus),
           targetEntityId: r.appgId,
           targetEntityType: "appg",
           recordId: r.recordId,
@@ -221,6 +222,7 @@ async function fetchOutgoingEdges(
         recordDate: records.date,
         recordType: records.recordType,
         directness: records.directness,
+        reviewStatus: records.reviewStatus,
         confidenceBand: records.confidenceBand,
         sourceId: sources.id,
         sourceName: sources.name,
@@ -249,7 +251,7 @@ async function fetchOutgoingEdges(
           label: r.recordTitle,
           directness: String(r.directness),
           confidenceBand: String(r.confidenceBand),
-          reviewStatus: "human_checked",
+          reviewStatus: String(r.reviewStatus),
           targetEntityId: r.personId,
           targetEntityType: "person",
           recordId: r.recordId,
@@ -266,7 +268,7 @@ async function fetchOutgoingEdges(
           label: r.recordTitle,
           directness: String(r.directness),
           confidenceBand: String(r.confidenceBand),
-          reviewStatus: "human_checked",
+          reviewStatus: String(r.reviewStatus),
           targetEntityId: r.appgId,
           targetEntityType: "appg",
           recordId: r.recordId,
@@ -291,6 +293,7 @@ async function fetchOutgoingEdges(
         recordDate: records.date,
         recordType: records.recordType,
         directness: records.directness,
+        reviewStatus: records.reviewStatus,
         confidenceBand: records.confidenceBand,
         sourceId: sources.id,
         sourceName: sources.name,
@@ -311,7 +314,7 @@ async function fetchOutgoingEdges(
           label: r.recordTitle,
           directness: String(r.directness),
           confidenceBand: String(r.confidenceBand),
-          reviewStatus: "human_checked",
+          reviewStatus: String(r.reviewStatus),
           targetEntityId: r.personId,
           targetEntityType: "person",
           recordId: r.recordId,
@@ -328,7 +331,7 @@ async function fetchOutgoingEdges(
           label: r.recordTitle,
           directness: String(r.directness),
           confidenceBand: String(r.confidenceBand),
-          reviewStatus: "human_checked",
+          reviewStatus: String(r.reviewStatus),
           targetEntityId: r.organisationId,
           targetEntityType: "organisation",
           recordId: r.recordId,
@@ -673,6 +676,7 @@ export type EgoGraphEdge = {
   relationType: string;
   label: string | null;
   directness: string;
+  reviewStatus: string;
   recordId: number;
   recordTitle: string;
   recordDate: string | null;
@@ -732,6 +736,7 @@ export async function getEgoGraph(opts: {
         relationType: String(e.relationType),
         label: e.label ? String(e.label) : null,
         directness: String(e.directness),
+        reviewStatus: String(e.reviewStatus),
         recordId: e.recordId as number,
         recordTitle: String(e.recordTitle),
         recordDate: e.recordDate ? new Date(e.recordDate).toISOString() : null,

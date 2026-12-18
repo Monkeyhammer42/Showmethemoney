@@ -8,9 +8,24 @@
 
 export type GlobalSearchParams = {
   q: string;
+  /**
+   * Filter people by party (e.g. Labour, Conservative)
+   */
   party?: string;
+  /**
+   * Filter organisations by sector
+   */
   sector?: string;
+  /**
+   * Filter people by chamber (e.g. Commons, Lords)
+   */
   chamber?: string;
+  /**
+   * Return only entities with linked parliament signals
+   */
   hasParliament?: boolean;
+  /**
+   * Return only entities with linked APPG signals
+   */
   hasAppgLinks?: boolean;
 };

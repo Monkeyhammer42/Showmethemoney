@@ -1,0 +1,6 @@
+# SITE_DOMAIN comes from deploy/vps/.env (e.g. tracker.example.org).
+# With a real domain pointed at this server, Caddy fetches an HTTPS certificate by itself.
+{$SITE_DOMAIN} {
+	encode gzip
+	reverse_proxy app:8080
+}

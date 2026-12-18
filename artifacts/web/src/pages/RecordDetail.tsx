@@ -138,7 +138,7 @@ export default function RecordDetail() {
     detailItems = [
       { label: "Donor Name", value: record.donationDetail.donorName },
       { label: "Donor Type", value: record.donationDetail.donorType },
-      { label: "Amount", value: record.donationDetail.amount },
+      { label: "Amount", value: record.donationDetail.amount ? formatMoney(record.donationDetail.amount) : "Value not disclosed" },
       { label: "Received Date", value: formatDate(record.donationDetail.receivedDate) },
       { label: "Accepted Date", value: formatDate(record.donationDetail.acceptedDate) },
     ];

@@ -532,8 +532,6 @@ components:
           type: boolean
         hasAppgLinks:
           type: boolean
-        rankScore:
-          type: number
       required:
         - id
         - label
@@ -541,7 +539,6 @@ components:
         - entityType
         - hasParliament
         - hasAppgLinks
-        - rankScore
 
     SearchResponse:
       type: object

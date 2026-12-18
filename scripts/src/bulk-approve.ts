@@ -1,6 +1,7 @@
 /**
- * CLI for bulk approving records (set review_status = human_checked).
- * Use when the web UI times out on large batches.
+ * CLI to publish "unreviewed" records as official-register data
+ * (review_status = auto_ingested, shown as "From official register — not individually reviewed").
+ * It never marks records as reviewed by a person.
  *
  * Usage:
  *   pnpm --filter @workspace/scripts run bulk-approve
@@ -28,8 +29,8 @@ function parseArgs(): { sourceType?: string; recordType?: string; limit?: number
 
 async function main() {
   try {
-    console.log("Bulk Approve Records");
-    console.log("===================");
+    console.log("Publish unreviewed records as official-register data");
+    console.log("====================================================");
     console.log(`DB: ${process.env.DATABASE_URL ? "set" : "missing"}`);
 
     const opts = parseArgs();
@@ -37,16 +38,16 @@ async function main() {
     if (opts.recordType) console.log(`Record type: ${opts.recordType}`);
     if (opts.limit) console.log(`Limit: ${opts.limit.toLocaleString()}`);
     if (!opts.sourceType && !opts.recordType && !opts.limit) {
-      console.log("Approving all unreviewed/auto_ingested records (no filters).");
+      console.log("Publishing all unreviewed records (no filters).");
     }
 
-    console.log("\nStarting bulk approve...");
+    console.log("\nStarting...");
     const start = Date.now();
     const result = await bulkApproveRecords(opts);
     const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-    console.log(`Done. Approved ${result.updated.toLocaleString()} records in ${elapsed}s.`);
+    console.log(`Done. Published ${result.updated.toLocaleString()} records in ${elapsed}s.`);
   } catch (err) {
-    console.error("Bulk approve failed:", err instanceof Error ? err.message : err);
+    console.error("Publish failed:", err instanceof Error ? err.message : err);
     process.exitCode = 1;
   } finally {
     await pool.end();

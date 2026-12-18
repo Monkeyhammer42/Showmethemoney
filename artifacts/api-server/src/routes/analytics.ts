@@ -7,8 +7,6 @@ import {
   getRoleSwitching,
   getTemporalGaps,
   getFilingBehaviour,
-  getCentralPeople,
-  getCentralOrganisations,
 } from "@workspace/db/queries";
 
 const router: IRouter = Router();
@@ -234,22 +232,6 @@ router.get("/analytics/filing-behaviour", async (req, res) => {
   }
 });
 
-router.get("/analytics/central-entities", async (req, res) => {
-  try {
-    const type = String(req.query.type ?? "person").toLowerCase();
-    const limit = parseNumber(req.query.limit, 10);
-    if (type === "organisation" || type === "organization") {
-      const orgs = await getCentralOrganisations({ limit: Math.min(50, limit) });
-      res.json({ type: "organisation", entities: orgs });
-    } else {
-      const people = await getCentralPeople({ limit: Math.min(50, limit) });
-      res.json({ type: "person", entities: people });
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    res.status(500).json({ error: message });
-  }
-});
 
 export default router;
 

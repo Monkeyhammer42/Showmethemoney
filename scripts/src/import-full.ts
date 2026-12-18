@@ -18,9 +18,11 @@ type State = {
 
 const baseSteps: Step[] = [
   { id: "parliament-members", script: "import:parliament-members", required: true, notes: "Sync people + parliament_member_id" },
+  { id: "parliament-roles", script: "import:parliament-roles", required: false, notes: "Posts, committees, party + House memberships (Role entity)" },
   { id: "rmfi", script: "import:rmfi", required: true, notes: "Register of Members' Financial Interests + travel" },
   { id: "appg", script: "import:appg", required: true, notes: "APPG officers/support" },
   { id: "electoral-commission", script: "import:ec", required: true, notes: "Electoral Commission donations" },
+  { id: "companies-house", script: "import:companies-house", required: false, notes: "Company profiles, officers, PSCs (needs COMPANIES_HOUSE_API_KEY)" },
   { id: "local-councils", script: "import:local-councils", required: false, notes: "Local councils baseline" },
   { id: "local-members", script: "import:local-members", required: false, notes: "Local membership links" },
   { id: "local-planning-api", script: "import:local-planning-api", required: false, notes: "Planning applications via API" },

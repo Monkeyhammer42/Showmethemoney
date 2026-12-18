@@ -1,12 +1,25 @@
 /**
- * Simple SVG graph - fixed radial layout, visible connection lines, no physics.
- * Link hit-areas are rendered above nodes so hover works between nodes.
+ * Connections map — an accessible, deterministic node-link diagram.
+ *
+ * Design choices (see docs/MVP_STATUS.md, "Connections map"):
+ * - Layout: the selected profile sits in the middle; directly linked entities sit on the
+ *   first ring (grouped by type, then A–Z); entities two steps away sit on the next ring,
+ *   close to the entity they connect through. No physics, so it looks the same every time.
+ * - Identity is never colour alone: each type has its own colour AND shape
+ *   (person = circle, organisation = square, APPG = diamond), and every node is labelled.
+ * - Line style shows evidence: solid = taken from an official record,
+ *   dashed = inferred (e.g. matched by name only). Lines are neutral grey; they show that
+ *   a record exists, not cause or wrongdoing.
+ * - Keyboard: every node can be reached with Tab; Enter/Space selects it. The list view
+ *   (ConnectionsList) gives the same information as a table.
  */
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { Link } from "wouter";
 import { getEntityRoute } from "@/lib/routes";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { describeEdgeDirection, getRelationVisual } from "@/lib/influenceTokens";
+import { cn } from "@/lib/utils";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -28,6 +41,7 @@ export type LinkData = {
   relationType: string;
   label: string | null;
   directness?: string;
+  reviewStatus?: string;
   recordId: number;
   recordTitle: string;
   recordDate: string | null;
@@ -36,52 +50,177 @@ export type LinkData = {
   amount?: string | null;
 };
 
-const NODE_COLORS: Record<EntityType, string> = {
-  person: "#0ea5e9",
-  organisation: "#8b5cf6",
-  appg: "#f59e0b",
+/* Categorical slots 1–3 of the validated reference palette (all-pairs CVD-safe, light surface).
+   Orange and aqua are below 3:1 on white, so every mark also gets a dark outline and a visible label. */
+export const ENTITY_STYLE: Record<EntityType, { color: string; label: string; plural: string }> = {
+  person: { color: "#257de0", label: "Person", plural: "People" },
+  organisation: { color: "#f47230", label: "Organisation", plural: "Organisations" },
+  appg: { color: "#00b894", label: "APPG", plural: "APPGs" },
 };
 
-const LINK_COLORS: Record<string, string> = {
-  donated_to: "#14b8a6",
-  received_donation_from: "#14b8a6",
-  has_interest_in: "#6366f1",
-  officer_of: "#64748b",
-  director_of: "#64748b",
-  psc_of: "#64748b",
-  supports_appg: "#8b5cf6",
-  sponsored_travel_for: "#f59e0b",
-  lobbied_by: "#e11d48",
-  associated_with: "#94a3b8",
-};
+const TYPE_ORDER: Record<EntityType, number> = { organisation: 0, person: 1, appg: 2 };
+const INK = "#0b0c0c";
+const LINE = "#6f777b";
+const LINE_ACTIVE = "#0b0c0c";
+const SURFACE = "#ffffff";
+const NODE_SIZE = 10; // half-size of a node mark
+const CENTER_SIZE = 15;
+const LABEL_MAX = 34;
 
-function linkColor(rt: string) {
-  return LINK_COLORS[rt.toLowerCase()] ?? "#94a3b8";
+function isInferred(l: LinkData) {
+  return !!l.directness && l.directness !== "direct";
 }
 
-const RADIUS = 220;
-const NODE_R = 16;
-
-function computePositions(nodes: GraphNode[], centerKey: string): Map<string, { x: number; y: number }> {
-  const pos = new Map<string, { x: number; y: number }>();
-  if (!centerKey || nodes.length === 0) return pos;
-  const others = nodes.filter((n) => n.id !== centerKey);
-  pos.set(centerKey, { x: 0, y: 0 });
-  others.forEach((n, i) => {
-    const angle = (i / Math.max(1, others.length)) * 2 * Math.PI - Math.PI / 2;
-    pos.set(n.id, { x: Math.cos(angle) * RADIUS, y: Math.sin(angle) * RADIUS });
-  });
-  return pos;
+function nodeKey(x: string | GraphNode) {
+  return typeof x === "string" ? x : x.id;
 }
 
-type LinkTooltipState = {
-  clientX: number;
-  clientY: number;
-  link: LinkData;
-  sourceName: string;
-  targetName: string;
-  parallelCount?: number;
-};
+/** Group links by unordered node pair, dropping exact duplicates of the same record. */
+export function groupLinks(links: LinkData[]) {
+  const groups = new Map<string, { a: string; b: string; links: LinkData[] }>();
+  for (const l of links) {
+    const s = nodeKey(l.source);
+    const t = nodeKey(l.target);
+    if (s === t) continue;
+    const [a, b] = s < t ? [s, t] : [t, s];
+    const k = `${a}|${b}`;
+    let g = groups.get(k);
+    if (!g) {
+      g = { a, b, links: [] };
+      groups.set(k, g);
+    }
+    // One entry per record: the same record can appear once from each side of the pair.
+    if (!g.links.some((x) => x.recordId === l.recordId)) g.links.push(l);
+  }
+  return [...groups.values()].map((g) => ({
+    ...g,
+    key: `${g.a}|${g.b}`,
+    // A pair counts as "recorded" if any of its records is direct; only all-inferred pairs are dashed.
+    inferred: g.links.every(isInferred),
+  }));
+}
+
+type Pos = { x: number; y: number; angle: number; depth: number };
+
+function computeLayout(nodes: GraphNode[], groups: ReturnType<typeof groupLinks>, centerKey: string) {
+  const pos = new Map<string, Pos>();
+  if (nodes.length === 0) return { pos, radius: 0 };
+  const ids = new Set(nodes.map((n) => n.id));
+  const root = ids.has(centerKey) ? centerKey : nodes[0].id;
+  const adj = new Map<string, string[]>();
+  for (const g of groups) {
+    if (!ids.has(g.a) || !ids.has(g.b)) continue;
+    (adj.get(g.a) ?? adj.set(g.a, []).get(g.a)!).push(g.b);
+    (adj.get(g.b) ?? adj.set(g.b, []).get(g.b)!).push(g.a);
+  }
+  // Breadth-first depth from the centre
+  const depth = new Map<string, number>([[root, 0]]);
+  const queue = [root];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const nb of adj.get(cur) ?? []) {
+      if (!depth.has(nb)) {
+        depth.set(nb, depth.get(cur)! + 1);
+        queue.push(nb);
+      }
+    }
+  }
+  const maxDepth = Math.max(0, ...depth.values());
+  // Unreachable nodes go on an outer ring
+  for (const n of nodes) if (!depth.has(n.id)) depth.set(n.id, maxDepth + 1);
+
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  pos.set(root, { x: 0, y: 0, angle: 0, depth: 0 });
+  let radius = 0;
+  const rings = Math.max(0, ...depth.values());
+  for (let d = 1; d <= rings; d++) {
+    const ring = nodes.filter((n) => depth.get(n.id) === d);
+    if (ring.length === 0) continue;
+    // Space so that neighbouring labels have room: ~30px of arc per node
+    const minR = (ring.length * 30) / (2 * Math.PI);
+    radius = Math.max(radius + (d === 1 ? 0 : 150), d === 1 ? 150 : 0, minR);
+    let ordered: { id: string; want: number }[];
+    if (d === 1) {
+      ordered = ring
+        .slice()
+        .sort(
+          (a, b) =>
+            TYPE_ORDER[a.entityType] - TYPE_ORDER[b.entityType] || a.name.localeCompare(b.name, "en-GB"),
+        )
+        .map((n, i) => ({ id: n.id, want: (i / ring.length) * 2 * Math.PI - Math.PI / 2 }));
+    } else {
+      // Want to sit near the parent(s) on the previous ring
+      ordered = ring
+        .map((n) => {
+          const parents = (adj.get(n.id) ?? []).filter((p) => depth.get(p) === d - 1 && pos.has(p));
+          let sx = 0;
+          let sy = 0;
+          for (const p of parents) {
+            sx += Math.cos(pos.get(p)!.angle);
+            sy += Math.sin(pos.get(p)!.angle);
+          }
+          const want = parents.length ? Math.atan2(sy, sx) : 0;
+          return { id: n.id, want, name: byId.get(n.id)!.name };
+        })
+        .sort((a, b) => a.want - b.want || a.name.localeCompare(b.name, "en-GB"));
+      // Evenly spaced in that order, rotated to best match the wanted angles
+      const step = (2 * Math.PI) / ordered.length;
+      let off = 0;
+      ordered.forEach((o, i) => {
+        off += Math.atan2(Math.sin(o.want - i * step), Math.cos(o.want - i * step));
+      });
+      off /= ordered.length;
+      ordered = ordered.map((o, i) => ({ id: o.id, want: off + i * step }));
+    }
+    for (const o of ordered) {
+      pos.set(o.id, { x: Math.cos(o.want) * radius, y: Math.sin(o.want) * radius, angle: o.want, depth: d });
+    }
+  }
+  return { pos, radius };
+}
+
+function truncate(s: string, n = LABEL_MAX) {
+  return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
+}
+
+function NodeMark({ type, size, color, stroke, strokeWidth }: { type: EntityType; size: number; color: string; stroke: string; strokeWidth: number }) {
+  if (type === "organisation") {
+    return <rect x={-size} y={-size} width={size * 2} height={size * 2} rx={2} fill={color} stroke={stroke} strokeWidth={strokeWidth} />;
+  }
+  if (type === "appg") {
+    const s = size * 1.25;
+    return <polygon points={`0,${-s} ${s},0 0,${s} ${-s},0`} fill={color} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />;
+  }
+  return <circle r={size} fill={color} stroke={stroke} strokeWidth={strokeWidth} />;
+}
+
+/** Legend shown above the map (and reused by the list view). */
+export function ConnectionsLegend({ className }: { className?: string }) {
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#0b0c0c]", className)}>
+      {(Object.keys(ENTITY_STYLE) as EntityType[]).map((t) => (
+        <span key={t} className="inline-flex items-center gap-1.5">
+          <svg width="18" height="18" viewBox="-11 -11 22 22" aria-hidden="true">
+            <NodeMark type={t} size={7} color={ENTITY_STYLE[t].color} stroke={INK} strokeWidth={1.25} />
+          </svg>
+          {ENTITY_STYLE[t].label}
+        </span>
+      ))}
+      <span className="inline-flex items-center gap-1.5">
+        <svg width="34" height="10" aria-hidden="true">
+          <line x1="1" y1="5" x2="33" y2="5" stroke={LINE} strokeWidth="2" />
+        </svg>
+        From an official record
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <svg width="34" height="10" aria-hidden="true">
+          <line x1="1" y1="5" x2="33" y2="5" stroke={LINE} strokeWidth="2" strokeDasharray="5 4" />
+        </svg>
+        Inferred (e.g. name match only)
+      </span>
+    </div>
+  );
+}
 
 type Props = {
   center: { entityType: EntityType; entityId: number; name: string; slug: string | null };
@@ -98,377 +237,476 @@ type Props = {
   resetNonce?: number;
 };
 
+type Tip = { x: number; y: number; title: string; lines: string[]; hint: string };
+
 export function ConnectionGraph({
   center,
   nodes,
   links,
   width,
   height,
-  hiddenNodeIds,
-  pinnedNodeIds,
   onLinkClick,
   onHideNode,
-  onPinNode,
   resetNonce = 0,
 }: Props) {
   const svgRef = React.useRef<SVGSVGElement>(null);
-  const [pan, setPan] = React.useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = React.useState(0.8);
-  const panDragRef = React.useRef<{ x: number; y: number } | null>(null);
-  const nodeDragRef = React.useRef<{ nodeId: string; startX: number; startY: number; moved: boolean } | null>(null);
-  const lastNodeClickRef = React.useRef<{ nodeId: string; wasDrag: boolean } | null>(null);
-  const [linkTooltip, setLinkTooltip] = React.useState<LinkTooltipState | null>(null);
-
   const centerKey = `${center.entityType}:${center.entityId}`;
-  const initialPositions = React.useMemo(() => computePositions(nodes, centerKey), [nodes, centerKey]);
-  const [positions, setPositions] = React.useState<Map<string, { x: number; y: number }>>(new Map());
+  const groups = React.useMemo(() => groupLinks(links), [links]);
+  const { pos } = React.useMemo(() => computeLayout(nodes, groups, centerKey), [nodes, groups, centerKey]);
+  const nodeById = React.useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const neighbours = React.useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const g of groups) {
+      (m.get(g.a) ?? m.set(g.a, new Set()).get(g.a)!).add(g.b);
+      (m.get(g.b) ?? m.set(g.b, new Set()).get(g.b)!).add(g.a);
+    }
+    return m;
+  }, [groups]);
+  const recordCount = React.useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of groups) {
+      m.set(g.a, (m.get(g.a) ?? 0) + g.links.length);
+      m.set(g.b, (m.get(g.b) ?? 0) + g.links.length);
+    }
+    return m;
+  }, [groups]);
+
+  // Fit the whole map into the box. Labels are drawn at a fixed on-screen size, so allow for their width.
+  const fitZoom = React.useMemo(() => {
+    let z = 1.6;
+    const halfW = width / 2 - 12;
+    const halfH = height / 2 - 40;
+    for (const n of nodes) {
+      const p = pos.get(n.id);
+      if (!p || (p.x === 0 && p.y === 0)) continue;
+      const labelW = Math.min(n.name.length, LABEL_MAX) * 7 + NODE_SIZE + 10;
+      if (Math.abs(p.x) > 1) z = Math.min(z, Math.max(0.05, halfW - labelW) / Math.abs(p.x));
+      if (Math.abs(p.y) > 1) z = Math.min(z, halfH / Math.abs(p.y));
+    }
+    return Math.max(0.25, z);
+  }, [nodes, pos, width, height]);
+  const [zoom, setZoom] = React.useState(fitZoom);
+  const [pan, setPan] = React.useState({ x: 0, y: 0 });
+  const [selected, setSelected] = React.useState<string | null>(null);
+  const [hovered, setHovered] = React.useState<string | null>(null);
+  const [hoverEdge, setHoverEdge] = React.useState<string | null>(null);
+  const [tip, setTip] = React.useState<Tip | null>(null);
+  const dragRef = React.useRef<{ x: number; y: number; moved: boolean } | null>(null);
 
   React.useEffect(() => {
-    setPositions(new Map(initialPositions));
-  }, [initialPositions]);
-
-  React.useEffect(() => {
+    setZoom(fitZoom);
     setPan({ x: 0, y: 0 });
-    setZoom(0.8);
-  }, [resetNonce]);
+  }, [fitZoom, resetNonce]);
+  React.useEffect(() => setSelected(null), [nodes]);
+
+  const focusId = hovered ?? selected;
+  const focusSet = focusId ? new Set([focusId, ...(neighbours.get(focusId) ?? [])]) : null;
 
   const cx = width / 2 + pan.x;
   const cy = height / 2 + pan.y;
 
-  const nodeById = React.useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
-
-  const screenToGraph = (clientX: number, clientY: number) => {
-    const svg = svgRef.current;
-    if (!svg) return { x: 0, y: 0 };
-    const rect = svg.getBoundingClientRect();
-    const sx = clientX - rect.left;
-    const sy = clientY - rect.top;
-    return { x: (sx - cx) / zoom, y: (sy - cy) / zoom };
+  const showNodeTip = (n: GraphNode, clientX: number, clientY: number) => {
+    const count = recordCount.get(n.id) ?? 0;
+    const linked = neighbours.get(n.id)?.size ?? 0;
+    setTip({
+      x: clientX,
+      y: clientY,
+      title: n.name,
+      lines: [
+        ENTITY_STYLE[n.entityType]?.label ?? n.entityType,
+        `${count} record${count === 1 ? "" : "s"} · linked to ${linked} on this map`,
+      ],
+      hint: n.id === centerKey ? "Profile shown in the middle" : "Click to highlight its links",
+    });
   };
 
-  const hitTestNode = (gx: number, gy: number): string | null => {
-    for (const [id, p] of positions) {
-      const r = id === centerKey ? NODE_R + 8 : NODE_R + 6;
-      if (Math.hypot(gx - p.x, gy - p.y) < r) return id;
+  const showEdgeTip = (g: ReturnType<typeof groupLinks>[number], clientX: number, clientY: number) => {
+    const a = nodeById.get(g.a)?.name ?? g.a;
+    const b = nodeById.get(g.b)?.name ?? g.b;
+    const first = g.links[0];
+    const lines: string[] = [];
+    for (const l of g.links.slice(0, 3)) {
+      const src = nodeById.get(nodeKey(l.source))?.name ?? "";
+      const tgt = nodeById.get(nodeKey(l.target))?.name ?? "";
+      const bits = [describeEdgeDirection(l.relationType, src, tgt)];
+      if (l.amount) bits.push(formatMoney(l.amount));
+      if (l.recordDate) bits.push(formatDate(l.recordDate));
+      lines.push(bits.join(" · "));
     }
-    return null;
+    if (g.links.length > 3) lines.push(`+ ${g.links.length - 3} more record${g.links.length - 3 === 1 ? "" : "s"}`);
+    lines.push(g.inferred ? "Inferred link" : "From an official record");
+    setTip({
+      x: clientX,
+      y: clientY,
+      title: `${a} — ${b}`,
+      lines,
+      hint: onLinkClick ? `Click to see the evidence${g.links.length > 1 ? " for the first record" : ""}` : getRelationVisual(first.relationType).friendlyLabel,
+    });
   };
 
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const d = e.deltaY > 0 ? 0.9 : 1.1;
-    setZoom((z) => Math.max(0.3, Math.min(1.5, z * d)));
-  };
-
-  const handleMouseDown = (e: React.MouseEvent) => {
+  const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
-    const { x: gx, y: gy } = screenToGraph(e.clientX, e.clientY);
-    const hit = hitTestNode(gx, gy);
-    if (hit) {
-      nodeDragRef.current = { nodeId: hit, startX: gx, startY: gy, moved: false };
-    } else {
-      panDragRef.current = { x: e.clientX, y: e.clientY };
-    }
+    if ((e.target as Element).closest("[data-node],[data-edge]")) return;
+    dragRef.current = { x: e.clientX, y: e.clientY, moved: false };
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 2) d.moved = true;
+    setPan((p) => ({ x: p.x + e.clientX - d.x, y: p.y + e.clientY - d.y }));
+    dragRef.current = { ...d, x: e.clientX, y: e.clientY };
+  };
+  const onPointerUp = () => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (d && !d.moved) setSelected(null); // click on empty space clears selection
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    const nodeDrag = nodeDragRef.current;
-    const panDrag = panDragRef.current;
-    if (nodeDrag) {
-      nodeDrag.moved = true;
-      const { x: gx, y: gy } = screenToGraph(e.clientX, e.clientY);
-      setPositions((prev) => {
-        const next = new Map(prev);
-        next.set(nodeDrag.nodeId, { x: gx, y: gy });
-        return next;
-      });
-    } else if (panDrag) {
-      setPan((p) => ({
-        x: p.x + e.clientX - panDrag.x,
-        y: p.y + e.clientY - panDrag.y,
-      }));
-      panDragRef.current = { x: e.clientX, y: e.clientY };
-    }
-  };
-
-  const handleMouseUp = () => {
-    if (nodeDragRef.current) {
-      lastNodeClickRef.current = { nodeId: nodeDragRef.current.nodeId, wasDrag: nodeDragRef.current.moved };
-    }
-    nodeDragRef.current = null;
-    panDragRef.current = null;
-  };
-  const handleMouseLeave = () => {
-    nodeDragRef.current = null;
-    panDragRef.current = null;
-  };
-
+  // Ctrl/Cmd + scroll zooms; plain scroll keeps scrolling the page.
   React.useEffect(() => {
     const el = svgRef.current;
     if (!el) return;
-    const prevent = (e: WheelEvent) => e.preventDefault();
-    el.addEventListener("wheel", prevent, { passive: false });
-    return () => el.removeEventListener("wheel", prevent);
-  }, []);
-
-  /** Merge parallel edges (same endpoints + relation type); one line with thickness by count. */
-  const linkGeometry = React.useMemo(() => {
-    type Row = {
-      link: LinkData;
-      group: LinkData[];
-      srcId: string;
-      tgtId: string;
-      perpX: number;
-      perpY: number;
-      key: string;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      setZoom((z) => Math.max(0.2, Math.min(2.5, z * (e.deltaY > 0 ? 0.9 : 1.1))));
     };
-    const merged = new Map<string, LinkData[]>();
-    for (const link of links) {
-      const srcId = typeof link.source === "string" ? link.source : (link.source as GraphNode).id;
-      const tgtId = typeof link.target === "string" ? link.target : (link.target as GraphNode).id;
-      const pairKey =
-        srcId < tgtId
-          ? `${srcId}|${tgtId}|${link.relationType}`
-          : `${tgtId}|${srcId}|${link.relationType}`;
-      if (!merged.has(pairKey)) merged.set(pairKey, []);
-      merged.get(pairKey)!.push(link);
-    }
-
-    const pairCounters = new Map<string, number>();
-    const rows: Row[] = [];
-    for (const [, group] of merged) {
-      const link = group[0];
-      const srcId = typeof link.source === "string" ? link.source : (link.source as GraphNode).id;
-      const tgtId = typeof link.target === "string" ? link.target : (link.target as GraphNode).id;
-      const undirected = srcId < tgtId ? `${srcId}|${tgtId}` : `${tgtId}|${srcId}`;
-      const idx = pairCounters.get(undirected) ?? 0;
-      pairCounters.set(undirected, idx + 1);
-      const total = pairCounters.get(undirected)!;
-      const src = positions.get(srcId);
-      const tgt = positions.get(tgtId);
-      if (!src || !tgt) continue;
-      const dx = tgt.x - src.x;
-      const dy = tgt.y - src.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const perpX = (-dy / len) * (idx - (total - 1) / 2) * 4;
-      const perpY = (dx / len) * (idx - (total - 1) / 2) * 4;
-      rows.push({
-        link,
-        group,
-        srcId,
-        tgtId,
-        perpX,
-        perpY,
-        key: `${srcId}-${tgtId}-${link.relationType}-${link.recordId}`,
-      });
-    }
-    return rows;
-  }, [links, positions]);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   if (nodes.length === 0) return null;
 
-  const tooltipEl =
-    linkTooltip &&
+  const selectedNode = selected ? nodeById.get(selected) : null;
+  const selectedHref = selectedNode?.slug ? getEntityRoute(selectedNode.entityType, selectedNode.slug) : null;
+
+  const tipEl =
+    tip &&
     typeof document !== "undefined" &&
     createPortal(
       <div
-        className="pointer-events-none fixed z-[100] max-w-xs rounded-lg border border-border bg-popover/95 backdrop-blur-sm px-3 py-2 text-popover-foreground shadow-xl"
-        style={{
-          left: Math.min(linkTooltip.clientX + 14, window.innerWidth - 280),
-          top: Math.min(linkTooltip.clientY + 14, window.innerHeight - 160),
-        }}
+        role="tooltip"
+        className="pointer-events-none fixed z-[100] max-w-sm win text-[#0b0c0c]"
+        style={{ left: Math.min(tip.x + 16, window.innerWidth - 400), top: Math.min(tip.y + 16, window.innerHeight - 180) }}
       >
-        <div className="text-xs font-semibold text-foreground">
-          {getRelationVisual(linkTooltip.link.relationType).friendlyLabel}
+        <div className="win-titlebar text-sm py-1">{truncate(tip.title, 60)}</div>
+        <div className="px-3 py-2 text-sm space-y-0.5 bg-[#fffff1]">
+          {tip.lines.map((l, i) => (
+            <div key={i}>{l}</div>
+          ))}
+          <div className="pt-1 text-xs text-[#505a5f]">{tip.hint}</div>
         </div>
-        <div className="mt-1 text-xs text-muted-foreground leading-snug">
-          {describeEdgeDirection(
-            linkTooltip.link.relationType,
-            linkTooltip.sourceName,
-            linkTooltip.targetName,
-          )}
-        </div>
-        {linkTooltip.link.amount && (
-          <div className="mt-1 text-sm font-semibold tabular-nums text-foreground">
-            {formatMoney(linkTooltip.link.amount)}
-          </div>
-        )}
-        {!linkTooltip.link.amount && getRelationVisual(linkTooltip.link.relationType).family === "money" && (
-          <div className="mt-1 text-xs text-muted-foreground">Amount not on this edge — open record for detail</div>
-        )}
-        {linkTooltip.link.label && (
-          <div className="mt-1 border-t border-border pt-1 text-xs text-muted-foreground">{linkTooltip.link.label}</div>
-        )}
-        <div className="mt-1 text-[10px] text-muted-foreground">Click for full evidence</div>
       </div>,
       document.body,
     );
 
+  const btn = "btn-bevel !px-2 !py-1 text-sm";
+
   return (
-    <>
-      {tooltipEl}
+    <div className="relative" style={{ width, height }}>
+      {tipEl}
+      {/* Toolbar */}
+      <div className="absolute left-2 top-2 z-10 flex flex-wrap items-center gap-1">
+        <button type="button" className={btn} onClick={() => setZoom((z) => Math.min(2.5, z * 1.2))} aria-label="Zoom in">
+          +
+        </button>
+        <button type="button" className={btn} onClick={() => setZoom((z) => Math.max(0.2, z / 1.2))} aria-label="Zoom out">
+          −
+        </button>
+        <button
+          type="button"
+          className={btn}
+          onClick={() => {
+            setZoom(fitZoom);
+            setPan({ x: 0, y: 0 });
+          }}
+        >
+          Fit to view
+        </button>
+        <span className="ml-1 text-xs text-[#505a5f] bg-white/90 px-1">Drag to move · Ctrl + scroll to zoom</span>
+      </div>
+
+      {selectedNode && (
+        <div className="absolute left-2 bottom-2 z-10 win max-w-[min(26rem,calc(100%-1rem))]" aria-live="polite">
+          <div className="win-titlebar text-sm py-1">
+            <span className="truncate">{selectedNode.name}</span>
+          </div>
+          <div className="px-3 py-2 text-sm bg-[#f7f6f0] flex flex-wrap items-center gap-2">
+            <span>
+              {ENTITY_STYLE[selectedNode.entityType]?.label} · {recordCount.get(selectedNode.id) ?? 0} records ·
+              linked to {neighbours.get(selectedNode.id)?.size ?? 0}
+            </span>
+            {selectedHref && (
+              <Link href={selectedHref} className="link font-bold">
+                Open profile
+              </Link>
+            )}
+            {onHideNode && selectedNode.id !== centerKey && (
+              <button
+                type="button"
+                className={btn}
+                onClick={() => {
+                  onHideNode(selectedNode.id);
+                  setSelected(null);
+                }}
+              >
+                Hide from map
+              </button>
+            )}
+            <button type="button" className={btn} onClick={() => setSelected(null)}>
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       <svg
         ref={svgRef}
         width={width}
         height={height}
-        className="cursor-grab active:cursor-grabbing"
-        onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={() => {
-          handleMouseLeave();
-          setLinkTooltip(null);
+        role="group"
+        aria-label={`Connections map for ${center.name}: ${nodes.length} entities and ${groups.length} links. Use Tab to move between entities. A list view is also available.`}
+        className="block cursor-grab active:cursor-grabbing touch-none select-none bg-white"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={() => {
+          dragRef.current = null;
+          setTip(null);
         }}
       >
-        <g transform={`translate(${cx}, ${cy}) scale(${zoom}) translate(0,0)`}>
-          {/* 1) Link visuals (under nodes) */}
-          {linkGeometry.map(({ link, group, srcId, tgtId, perpX, perpY, key }) => {
-            const src = positions.get(srcId);
-            const tgt = positions.get(tgtId);
-            if (!src || !tgt) return null;
-            const w = 2 + Math.min(6, (group.length - 1) * 0.75);
-            return (
-              <line
-                key={`v-${key}`}
-                x1={src.x + perpX}
-                y1={src.y + perpY}
-                x2={tgt.x + perpX}
-                y2={tgt.y + perpY}
-                stroke={linkColor(link.relationType)}
-                strokeWidth={w}
-                strokeOpacity={0.92}
-                strokeLinecap="round"
-                strokeDasharray={link.directness && link.directness !== "direct" ? "6 4" : undefined}
-                className="pointer-events-none"
-              />
-            );
-          })}
+        <defs>
+          <pattern id="cg-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#f0efe9" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width={width} height={height} fill="url(#cg-grid)" />
+        <g transform={`translate(${cx}, ${cy}) scale(${zoom})`}>
+          {/* Rings as faint guides for "steps away" */}
+          {[...new Set([...pos.values()].map((p) => p.depth))]
+            .filter((d) => d > 0)
+            .map((d) => {
+              const r = [...pos.values()].find((p) => p.depth === d);
+              const rr = r ? Math.hypot(r.x, r.y) : 0;
+              return <circle key={d} r={rr} fill="none" stroke="#e5e4df" strokeWidth={1 / zoom} />;
+            })}
 
-          {/* 2) Nodes */}
-          {nodes.map((node) => {
-            const p = positions.get(node.id);
-            if (!p) return null;
-            const isCenter = node.id === centerKey;
-            const r = isCenter ? NODE_R + 4 : NODE_R;
-            const color = NODE_COLORS[node.entityType] ?? "#94a3b8";
-            const href = node.slug ? getEntityRoute(node.entityType, node.slug) : null;
-            const isPinned = pinnedNodeIds?.has(node.id);
-
+          {/* Links */}
+          {groups.map((g) => {
+            const a = pos.get(g.a);
+            const b = pos.get(g.b);
+            if (!a || !b) return null;
+            const active = hoverEdge === g.key || (focusId != null && (g.a === focusId || g.b === focusId));
+            const dim = focusSet != null && !active;
+            const w = 1.5 + Math.min(2, (g.links.length - 1) * 0.5);
             return (
-              <g
-                key={node.id}
-                transform={`translate(${p.x}, ${p.y})`}
-                className="cursor-move"
-                onClick={() => {
-                  const last = lastNodeClickRef.current;
-                  if (last?.nodeId === node.id && !last.wasDrag && href) {
-                    window.open(href, "_blank");
-                  }
-                  lastNodeClickRef.current = null;
-                }}
-              >
-                <circle r={r + 2} fill="white" stroke={color} strokeWidth={2} />
-                <circle r={r} fill={color} fillOpacity={0.9} />
-                {isPinned && (
-                  <circle r={4} cx={r - 2} cy={-r + 2} fill="white" stroke={color} strokeWidth={1} />
-                )}
-                <text
-                  y={r + 14}
-                  textAnchor="middle"
-                  fontSize={11}
-                  fill="#1e293b"
-                  className="dark:fill-slate-100"
-                  fontWeight={isCenter ? 600 : 500}
-                >
-                  {(node.name ?? node.id).length > 14
-                    ? (node.name ?? node.id).slice(0, 12) + "…"
-                    : node.name ?? node.id}
-                </text>
-                {onHideNode && !isCenter && (
-                  <g
-                    className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onHideNode(node.id);
-                    }}
-                  >
-                    <circle r={10} cx={r + 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
-                    <text x={r + 4} y={-r + 4} textAnchor="middle" fontSize={10} fill="#64748b">
-                      ×
-                    </text>
-                  </g>
-                )}
-                {onPinNode && (
-                  <g
-                    className="cursor-pointer opacity-0 hover:opacity-100 transition-opacity"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onPinNode(node.id);
-                    }}
-                  >
-                    <circle r={8} cx={-r - 4} cy={-r} fill="white" stroke="#94a3b8" strokeWidth={1} />
-                    <text x={-r - 4} y={-r + 3} textAnchor="middle" fontSize={9} fill="#64748b">
-                      {isPinned ? "📌" : "○"}
-                    </text>
-                  </g>
-                )}
+              <g key={g.key}>
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={active ? LINE_ACTIVE : LINE}
+                  strokeOpacity={dim ? 0.18 : 1}
+                  strokeWidth={(active ? w + 1 : w) / zoom}
+                  strokeDasharray={g.inferred ? `${6 / zoom} ${5 / zoom}` : undefined}
+                  pointerEvents="none"
+                />
+                <line
+                  data-edge
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke="transparent"
+                  strokeWidth={16 / zoom}
+                  className={onLinkClick ? "cursor-pointer" : undefined}
+                  onPointerEnter={(e) => {
+                    setHoverEdge(g.key);
+                    showEdgeTip(g, e.clientX, e.clientY);
+                  }}
+                  onPointerMove={(e) => showEdgeTip(g, e.clientX, e.clientY)}
+                  onPointerLeave={() => {
+                    setHoverEdge(null);
+                    setTip(null);
+                  }}
+                  onClick={() => onLinkClick?.(g.links[0])}
+                />
               </g>
             );
           })}
 
-          {/* 3) Link hit targets (on top so hover works) */}
-          {linkGeometry.map(({ link, group, srcId, tgtId, perpX, perpY, key }) => {
-            const src = positions.get(srcId);
-            const tgt = positions.get(tgtId);
-            if (!src || !tgt) return null;
-            const srcN = nodeById.get(srcId);
-            const tgtN = nodeById.get(tgtId);
-            const sourceName = srcN?.name ?? srcId;
-            const targetName = tgtN?.name ?? tgtId;
-            const parallelCount = group.length;
+          {/* Nodes */}
+          {nodes.map((n) => {
+            const p = pos.get(n.id);
+            if (!p) return null;
+            const isCenter = n.id === centerKey;
+            const style = ENTITY_STYLE[n.entityType] ?? ENTITY_STYLE.organisation;
+            const size = isCenter ? CENTER_SIZE : NODE_SIZE;
+            const dim = focusSet != null && !focusSet.has(n.id);
+            const isSel = selected === n.id;
+            // Labels: outside the ring, reading away from the centre
+            const right = Math.cos(p.angle) >= -0.01;
+            const lx = isCenter ? 0 : (right ? 1 : -1) * (size + 6);
+            const ly = isCenter ? size + 20 : 4;
+            const anchor = isCenter ? "middle" : right ? "start" : "end";
+            const label = truncate(n.name, isCenter ? 48 : LABEL_MAX);
+            const count = recordCount.get(n.id) ?? 0;
             return (
-              <line
-                key={`h-${key}`}
-                x1={src.x + perpX}
-                y1={src.y + perpY}
-                x2={tgt.x + perpX}
-                y2={tgt.y + perpY}
-                stroke="transparent"
-                strokeWidth={22}
-                className="cursor-pointer"
-                onMouseEnter={(e) => {
-                  e.stopPropagation();
-                  setLinkTooltip({
-                    clientX: e.clientX,
-                    clientY: e.clientY,
-                    link,
-                    sourceName,
-                    targetName,
-                    parallelCount,
-                  });
+              <g
+                key={n.id}
+                data-node
+                transform={`translate(${p.x}, ${p.y}) scale(${1 / zoom})`}
+                opacity={dim ? 0.3 : 1}
+                tabIndex={0}
+                role="button"
+                aria-pressed={isSel}
+                aria-label={`${n.name}, ${style.label}${isCenter ? " (this profile)" : ""}. ${count} record${count === 1 ? "" : "s"}.`}
+                className="cursor-pointer outline-none [&:focus-visible>.cg-focus]:opacity-100"
+                style={{ boxShadow: "none" }}
+                onClick={() => setSelected((s) => (s === n.id ? null : n.id))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelected((s) => (s === n.id ? null : n.id));
+                  } else if (e.key === "Escape") {
+                    setSelected(null);
+                  }
                 }}
-                onMouseMove={(e) => {
-                  e.stopPropagation();
-                  setLinkTooltip({
-                    clientX: e.clientX,
-                    clientY: e.clientY,
-                    link,
-                    sourceName,
-                    targetName,
-                    parallelCount,
-                  });
+                onFocus={() => setHovered(n.id)}
+                onBlur={() => setHovered(null)}
+                onPointerEnter={(e) => {
+                  setHovered(n.id);
+                  showNodeTip(n, e.clientX, e.clientY);
                 }}
-                onMouseLeave={() => setLinkTooltip(null)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onLinkClick?.(link);
+                onPointerMove={(e) => showNodeTip(n, e.clientX, e.clientY)}
+                onPointerLeave={() => {
+                  setHovered(null);
+                  setTip(null);
                 }}
-              />
+              >
+                {/* Keyboard focus ring: yellow + black, like the rest of the site */}
+                <circle className="cg-focus" r={size + 9} fill="#ffdd00" stroke={INK} strokeWidth={2} opacity={0} />
+                {/* Larger invisible hit target */}
+                <circle r={size + 8} fill="transparent" />
+                {(isCenter || isSel) && <circle r={size + 5} fill={SURFACE} stroke={INK} strokeWidth={3} />}
+                <NodeMark type={n.entityType} size={size} color={style.color} stroke={INK} strokeWidth={1.5} />
+                <text
+                  x={lx}
+                  y={ly}
+                  textAnchor={anchor}
+                  fontSize={isCenter ? 15 : 13}
+                  fontWeight={isCenter || isSel ? 700 : 400}
+                  fill={INK}
+                  stroke={SURFACE}
+                  strokeWidth={4}
+                  paintOrder="stroke"
+                  strokeLinejoin="round"
+                  fontFamily="Arial, Helvetica, sans-serif"
+                >
+                  {label}
+                </text>
+              </g>
             );
           })}
         </g>
       </svg>
-    </>
+    </div>
+  );
+}
+
+/**
+ * The same connections as a table: one row per linked pair, with every record and a link to its evidence.
+ * This is the text alternative to the map.
+ */
+export function ConnectionsList({
+  centerKey,
+  nodes,
+  links,
+  onLinkActivate,
+}: {
+  centerKey: string;
+  nodes: GraphNode[];
+  links: LinkData[];
+  onLinkActivate?: (link: LinkData) => void;
+}) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const groups = groupLinks(links)
+    .filter((g) => byId.has(g.a) && byId.has(g.b))
+    .sort((x, y) => {
+      // Pairs involving the profile first, then A–Z
+      const xc = x.a === centerKey || x.b === centerKey ? 0 : 1;
+      const yc = y.a === centerKey || y.b === centerKey ? 0 : 1;
+      const xn = byId.get(x.a === centerKey ? x.b : x.a)!.name;
+      const yn = byId.get(y.a === centerKey ? y.b : y.a)!.name;
+      return xc - yc || xn.localeCompare(yn, "en-GB");
+    });
+
+  const nameCell = (id: string) => {
+    const n = byId.get(id)!;
+    const href = n.slug ? getEntityRoute(n.entityType, n.slug) : null;
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <svg width="14" height="14" viewBox="-9 -9 18 18" aria-hidden="true">
+          <NodeMark type={n.entityType} size={6} color={ENTITY_STYLE[n.entityType]?.color ?? "#999"} stroke={INK} strokeWidth={1} />
+        </svg>
+        {href ? <Link href={href} className="link">{n.name}</Link> : n.name}
+        <span className="text-xs text-[#505a5f]">({ENTITY_STYLE[n.entityType]?.label})</span>
+      </span>
+    );
+  };
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm border-collapse">
+        <caption className="sr-only">Connections: each row is a pair of linked entities and the records that link them</caption>
+        <thead>
+          <tr className="text-left border-b-2 border-[#0b0c0c]">
+            <th scope="col" className="py-2 pr-3">Linked</th>
+            <th scope="col" className="py-2 pr-3">With</th>
+            <th scope="col" className="py-2 pr-3">Records</th>
+            <th scope="col" className="py-2">Evidence type</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((g) => {
+            const [first, second] = g.b === centerKey ? [g.b, g.a] : [g.a, g.b];
+            return (
+              <tr key={g.key} className="border-b border-[#b1b4b6] align-top">
+                <td className="py-2 pr-3">{nameCell(first)}</td>
+                <td className="py-2 pr-3">{nameCell(second)}</td>
+                <td className="py-2 pr-3">
+                  <ul className="space-y-1">
+                    {g.links.map((l) => (
+                      <li key={`${l.recordId}-${l.relationType}`}>
+                        {onLinkActivate ? (
+                          <button type="button" className="link text-left" onClick={() => onLinkActivate(l)}>
+                            {getRelationVisual(l.relationType).friendlyLabel}
+                            {l.recordDate ? ` · ${formatDate(l.recordDate)}` : ""}
+                            {l.amount ? ` · ${formatMoney(l.amount)}` : ""}
+                          </button>
+                        ) : (
+                          <span>{getRelationVisual(l.relationType).friendlyLabel}</span>
+                        )}
+                        <span className="block text-xs text-[#505a5f]">Source: {l.sourceName}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
+                <td className="py-2">
+                  {g.inferred ? (
+                    <span className="inline-block px-2 py-0.5 text-xs font-bold bg-[#fff7bf] text-[#594d00] border border-[#e0cf5c]">Inferred</span>
+                  ) : (
+                    <span className="inline-block px-2 py-0.5 text-xs font-bold bg-[#cce2d8] text-[#005a30] border border-[#9fc8b4]">From an official record</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {groups.length === 0 && <p className="py-4 text-[#505a5f]">No connections to show.</p>}
+    </div>
   );
 }

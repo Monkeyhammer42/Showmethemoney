@@ -14,7 +14,8 @@ export type SearchResultItem = {
   subtitle: string | null;
   hasParliament: boolean;
   hasAppgLinks: boolean;
-  rankScore: number;
+  /** Internal text-match value used for ordering; stripped before results are returned. */
+  rankScore?: number;
 };
 
 export type AutocompleteSuggestion = {
@@ -123,7 +124,7 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
         entityType: "person" as const,
         hasParliament,
         hasAppgLinks,
-        rankScore: computeRankScore(r.label, query, r.subtitle) + (hasParliament ? 8 : 0) + (hasAppgLinks ? 5 : 0),
+        rankScore: computeRankScore(r.label, query, r.subtitle),
       };
     }),
   );
@@ -152,7 +153,7 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
         entityType: "organisation" as const,
         hasParliament,
         hasAppgLinks,
-        rankScore: computeRankScore(r.label, query, r.subtitle) + (hasParliament ? 8 : 0) + (hasAppgLinks ? 5 : 0),
+        rankScore: computeRankScore(r.label, query, r.subtitle),
       };
     }),
   );
@@ -181,7 +182,7 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
         entityType: "appg" as const,
         hasParliament,
         hasAppgLinks,
-        rankScore: computeRankScore(r.label, query, r.subtitle) + (hasParliament ? 8 : 0) + (hasAppgLinks ? 5 : 0),
+        rankScore: computeRankScore(r.label, query, r.subtitle),
       };
     }),
   );
@@ -197,9 +198,11 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
   const combined = [...peopleWithSignals, ...orgWithSignals, ...appgWithSignals, ...councilsWithSignals]
     .filter((r) => (opts?.hasParliament ? r.hasParliament : true))
     .filter((r) => (opts?.hasAppgLinks ? r.hasAppgLinks : true))
-    .sort((a, b) => b.rankScore - a.rankScore || a.label.localeCompare(b.label));
+    // Sorted by how closely the name matches the search text only — never by an entity's links or activity.
+    .sort((a, b) => (b.rankScore ?? 0) - (a.rankScore ?? 0) || a.label.localeCompare(b.label));
 
-  return combined.slice(0, 80);
+  // The text-match value is internal and not returned (no scores in public output).
+  return combined.slice(0, 80).map(({ rankScore: _textMatch, ...rest }) => rest as SearchResultItem);
 }
 
 export async function getAutocompleteSuggestions(query: string): Promise<AutocompleteSuggestion[]> {

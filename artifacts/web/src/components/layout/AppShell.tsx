@@ -1,8 +1,9 @@
 import React, { ReactNode } from "react";
+import { SITE_NAME } from "@/lib/site";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReportIssue } from "@/contexts/ReportIssueContext";
 
@@ -12,50 +13,80 @@ export function SiteHeader() {
   const navItems = [
     { href: "/search", label: "Search", icon: Search },
     { href: "/records", label: "Records", icon: BookOpen },
-    { href: "/graph-explorer", label: "Graph", icon: Network },
+    { href: "/graph-explorer", label: "Connections map", icon: Network },
     { href: "/local", label: "Local", icon: MapPin },
     { href: "/my-investigations", label: "My investigations", icon: Bookmark },
     { href: "/my-watchlist", label: "My watchlist", icon: Star },
     { href: "/methodology", label: "Methodology", icon: Scale },
   ];
 
-  return (
-    <header className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-md border-b border-border shadow-sm">
-      <Container className="h-16 flex items-center justify-between gap-4 min-h-16">
-        <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
-            <div className="bg-primary text-white p-1.5 rounded-lg">
-              <Scale className="w-5 h-5" />
-            </div>
-            <span className="font-serif font-bold text-lg hidden sm:block text-foreground tracking-tight">
-              money=influence
-            </span>
-          </Link>
-          
-          <nav className="hidden md:flex items-center gap-1">
-            {navItems.map((item) => (
-              <Link 
-                key={item.href} 
-                href={item.href}
-                className={cn(
-                  "px-3 py-2 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5",
-                  location === item.href || location.startsWith(item.href + '/')
-                    ? "bg-primary/5 text-primary"
-                    : "text-muted-foreground hover:bg-slate-100 hover:text-foreground"
-                )}
-              >
-                <item.icon className="w-4 h-4" />
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
+  const isCurrent = (href: string) => location === href || location.startsWith(href + "/");
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  React.useEffect(() => setMenuOpen(false), [location]);
 
-        <div className="flex-1 flex justify-end items-center gap-2">
-          <ReportIssueHeaderButton />
-          <HeaderSearch />
-        </div>
-      </Container>
+  return (
+    <header className="w-full">
+      {/* Top bar: black, bold site name (GOV.UK-style). Deliberately no crown or government branding. */}
+      <div className="bg-[#0b0c0c] text-white border-b-[6px] border-[#0a4fc4]">
+        <Container className="min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-3">
+          <Link href="/" className="site-logo flex items-center gap-2.5 text-white no-underline hover:underline underline-offset-4">
+            <span aria-hidden="true" className="inline-flex items-center justify-center w-8 h-8 rounded-[3px] bg-gradient-to-b from-[#3d86ee] to-[#0a4fc4] border border-white/60 shadow-[inset_1px_1px_0_rgba(255,255,255,.45)]">
+              <Scale className="w-5 h-5 text-white" />
+            </span>
+            <span className="font-bold text-lg sm:text-xl whitespace-nowrap">{SITE_NAME}</span>
+          </Link>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <ReportIssueHeaderButton />
+            <HeaderSearch />
+          </div>
+        </Container>
+      </div>
+
+      {/* Phase banner: makes clear this is an independent site */}
+      <div className="bg-white border-b border-[#b1b4b6]">
+        <Container className="py-2 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
+          <strong className="tag">Independent</strong>
+          <span>
+            This is not a government website. Records come from official public registers and each one links to its source.{" "}
+            <Link href="/methodology" className="link">How this site works</Link>
+          </span>
+        </Container>
+      </div>
+
+      {/* Toolbar navigation with a classic desktop feel */}
+      <nav aria-label="Main" className="bg-gradient-to-b from-[#f7f6f0] to-[#e3e0d2] border-b border-[#a9a496] shadow-[inset_0_1px_0_#fff]">
+        <Container className="py-1.5">
+          <button
+            type="button"
+            className="md:hidden btn-bevel my-0.5"
+            aria-expanded={menuOpen}
+            aria-controls="main-nav-list"
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Menu className="w-4 h-4" aria-hidden="true" />}
+            Menu
+          </button>
+          <ul id="main-nav-list" className={cn("md:flex flex-wrap items-center gap-1", menuOpen ? "flex flex-col items-stretch mt-1" : "hidden")}>
+            {navItems.map((item) => (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  aria-current={isCurrent(item.href) ? "page" : undefined}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-sm font-bold text-[#0b0c0c] border no-underline",
+                    isCurrent(item.href)
+                      ? "bg-[#d8d4c4] border-[#7f7b6d] shadow-[inset_1px_1px_2px_rgba(0,0,0,.3)]"
+                      : "border-transparent hover:border-[#7a5a00] hover:bg-gradient-to-b hover:from-[#fff8e0] hover:to-[#fbe7b0]"
+                  )}
+                >
+                  <item.icon className="w-4 h-4" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Container>
+      </nav>
     </header>
   );
 }
@@ -66,9 +97,9 @@ function ReportIssueHeaderButton() {
     <button
       type="button"
       onClick={openDialog}
-      className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-slate-100 hover:text-foreground"
+      className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-[3px] text-sm font-bold whitespace-nowrap text-white underline underline-offset-4 hover:decoration-[3px]"
     >
-      <MessageSquareWarning className="w-4 h-4" />
+      <MessageSquareWarning className="w-4 h-4" aria-hidden="true" />
       Report issue
     </button>
   );
@@ -76,58 +107,50 @@ function ReportIssueHeaderButton() {
 
 export function SiteFooter() {
   const { openDialog } = useReportIssue();
+  const linkCls = "text-[#0b0c0c] underline underline-offset-2 hover:decoration-[3px]";
   return (
-    <footer className="bg-slate-900 text-slate-300 py-12 mt-auto border-t border-slate-800">
+    <footer className="mt-auto bg-[#ece9d8] border-t-[6px] border-[#0a4fc4] text-[#0b0c0c] py-10">
       <Container>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           <div className="md:col-span-2">
-            <Link href="/" className="flex items-center gap-2 mb-4">
-              <Scale className="w-6 h-6 text-primary-foreground" />
-              <span className="font-serif font-bold text-xl text-white">money=influence</span>
-            </Link>
-            <p className="text-sm text-slate-400 max-w-md leading-relaxed">
-              A public-interest civic transparency tool mapping relationships between politicians, organisations, and financial interests using verifiable public records.
+            <p className="font-bold text-xl mb-3">{SITE_NAME}</p>
+            <p className="text-sm max-w-md leading-relaxed">
+              An independent transparency tool showing published records that link politicians and organisations. Every item links to its original public source. A link between two entities shows that a record exists; it does not suggest cause or wrongdoing.
             </p>
+            <p className="text-sm max-w-md leading-relaxed mt-3">This is not a government website.</p>
           </div>
-          
+
           <div>
-            <h4 className="text-white font-medium mb-4">Resources</h4>
+            <h2 className="font-bold text-base mb-3">Explore</h2>
             <ul className="space-y-2 text-sm">
-              <li><Link href="/search" className="hover:text-white transition-colors">Global Search</Link></li>
-              <li><Link href="/records" className="hover:text-white transition-colors">Browse Records</Link></li>
-              <li><Link href="/graph-explorer" className="hover:text-white transition-colors">Graph Explorer</Link></li>
-              <li><Link href="/local" className="hover:text-white transition-colors">Local</Link></li>
-              <li><Link href="/local/who-represents-me" className="hover:text-white transition-colors">Who represents me</Link></li>
-              <li><Link href="/local/planning" className="hover:text-white transition-colors">Planning</Link></li>
+              <li><Link href="/search" className={linkCls}>Search</Link></li>
+              <li><Link href="/records" className={linkCls}>Browse records</Link></li>
+              <li><Link href="/graph-explorer" className={linkCls}>Connections map</Link></li>
+              <li><Link href="/local" className={linkCls}>Local</Link></li>
             </ul>
           </div>
-          
+
           <div>
-            <h4 className="text-white font-medium mb-4">About</h4>
+            <h2 className="font-bold text-base mb-3">About</h2>
             <ul className="space-y-2 text-sm">
-              <li><Link href="/methodology" className="hover:text-white transition-colors">Methodology</Link></li>
-              <li><Link href="/corrections" className="hover:text-white transition-colors">Corrections & Review</Link></li>
+              <li><Link href="/methodology" className={linkCls}>Methodology</Link></li>
+              <li><Link href="/corrections" className={linkCls}>Corrections and review</Link></li>
               <li>
-                <button
-                  type="button"
-                  onClick={openDialog}
-                  className="hover:text-white transition-colors text-left w-full flex items-center gap-1.5"
-                >
-                  <MessageSquareWarning className="w-3.5 h-3.5" />
+                <button type="button" onClick={openDialog} className={cn(linkCls, "text-left")}>
                   Report an issue
                 </button>
               </li>
-              <li><Link href="/admin" className="hover:text-white transition-colors text-slate-400">Admin</Link></li>
+              <li><Link href="/admin" className={linkCls}>Admin</Link></li>
             </ul>
           </div>
         </div>
-        
-        <div className="mt-12 pt-8 border-t border-slate-800 text-xs text-slate-500 flex flex-col md:flex-row justify-between items-center">
-          <p>Built with verifiable public records. Every claim must link to a source.</p>
-          <div className="mt-4 md:mt-0 flex items-center gap-2">
-            <Info className="w-4 h-4" />
-            Neutral by design. Never implies wrongdoing.
-          </div>
+
+        <div className="mt-10 pt-6 border-t border-[#b1b4b6] text-sm flex flex-col md:flex-row justify-between gap-3">
+          <p>Built from verifiable public records. Every item links to a source.</p>
+          <p className="flex items-center gap-2">
+            <Info className="w-4 h-4" aria-hidden="true" />
+            Neutral by design: links show records exist, not cause or wrongdoing.
+          </p>
         </div>
       </Container>
     </footer>
@@ -136,9 +159,15 @@ export function SiteFooter() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-background">
+      <a
+        href="#main-content"
+        className="sr-only-focusable absolute left-2 top-2 z-50 px-3 py-2 bg-[#ffdd00] text-[#0b0c0c] font-bold underline"
+      >
+        Skip to main content
+      </a>
       <SiteHeader />
-      <main className="flex-grow flex flex-col relative z-0 min-w-0 overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="flex-grow flex flex-col relative z-0 min-w-0 overflow-x-hidden focus:outline-none">
         {children}
       </main>
       <SiteFooter />

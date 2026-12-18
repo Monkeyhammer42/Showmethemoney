@@ -143,6 +143,19 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       postPoll: "false",
     });
 
+    // Optional: only import donations accepted on or after EC_FROM_DATE (YYYY-MM-DD).
+    // Useful on small/free databases. Leave unset to import the full history.
+    const fromDateRaw = (process.env.EC_FROM_DATE || "").trim();
+    let fromDate: Date | null = null;
+    if (fromDateRaw) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDateRaw) || Number.isNaN(new Date(fromDateRaw + "T00:00:00Z").getTime())) {
+        throw new Error(`EC_FROM_DATE must look like 2019-01-01 (got ${fromDateRaw})`);
+      }
+      fromDate = new Date(fromDateRaw + "T00:00:00Z");
+      baseParams.set("from", formatDateDDMMYYYY(fromDate));
+      console.log(`[EC ingest] Only donations accepted on or after ${fromDateRaw}`);
+    }
+
     let start = 0;
     let created = 0;
     let updated = 0;
@@ -175,10 +188,20 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
 
       const csvText = await response.text();
       const allRows = parseCSV(csvText);
-      const rows = allRows;
+      // Belt and braces: also drop older rows here in case the register ignores the date filter.
+      const rows = fromDate
+        ? allRows.filter((r) => {
+            const d = parseDate((r["AcceptedDate"] ?? r["accepteddate"] ?? "").trim());
+            return !d || d.getTime() >= fromDate!.getTime();
+          })
+        : allRows;
       console.log(`[EC ingest] Page start=${start}: received ${rows.length} rows`);
 
       if (rows.length === 0) break;
+      if (fromDate && rows.length < allRows.length) {
+        // Results are newest-first, so once older rows appear we've passed the cut-off.
+        console.log(`[EC ingest] Reached EC_FROM_DATE; stopping after this page.`);
+      }
 
       const signature = pageSignature(rows);
       if (seenPageSignatures.has(signature)) {
@@ -264,13 +287,25 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             continue;
           }
           seenDonationKeys.add(donationKey);
-          const person = await findOrCreatePerson({ name: recipientName });
+          const regulatedEntityId = (normalizedRow["regulatedentityid"] || "").trim();
+          const donorId = (normalizedRow["donorid"] || "").trim();
+          const companyRegNo = (normalizedRow["companyregistrationnumber"] || "").trim();
+          const person = await findOrCreatePerson({
+            name: recipientName,
+            ids: regulatedEntityId ? [{ type: "ec_regulated_entity_id", value: regulatedEntityId }] : [],
+            nameScope: "electoral_commission:recipient",
+            sourceId: source.id,
+          });
           const donorIsIndividual = isIndividualDonorStatus(donorStatus);
           const org = donorIsIndividual
             ? null
             : await findOrCreateOrganisation({
                 name: donorName,
                 orgType: donorStatus || undefined,
+                companiesHouseId: companyRegNo || undefined,
+                ids: donorId ? [{ type: "ec_donor_id", value: donorId }] : [],
+                nameScope: "electoral_commission:donor",
+                sourceId: source.id,
               });
 
           const title = `${donationType || "Donation"} from ${donorName} to ${recipientName}`;
@@ -339,7 +374,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
 
       // If we got fewer than a full page, we reached the end.
       if (rows.length < pageSize) break;
-      start += rows.length;
+      start += allRows.length;
       console.log(`[EC ingest] Page done. Total so far: created=${created} updated=${updated} errored=${errored}`);
     }
 

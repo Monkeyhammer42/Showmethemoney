@@ -16,6 +16,8 @@ export interface SourceDetailResponse {
   retrievedAt?: string | null;
   excerpt?: string | null;
   reviewStatus: string;
+  /** Total records linked to this source (may exceed linkedRecords length) */
+  linkedRecordsTotal: number;
   linkedRecords: RecordSummary[];
   linkedEntities: LinkedEntity[];
 }

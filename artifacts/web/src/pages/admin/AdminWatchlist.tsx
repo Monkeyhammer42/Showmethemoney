@@ -155,9 +155,11 @@ export default function AdminWatchlist() {
             value={form.url}
             onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
             placeholder="URL"
+            aria-label="URL"
             className="px-3 py-2 rounded border border-border bg-background text-sm sm:col-span-2"
           />
           <select
+            aria-label="Source type"
             value={form.sourceType}
             onChange={(e) => setForm((f) => ({ ...f, sourceType: e.target.value }))}
             className="px-3 py-2 rounded border border-border bg-background text-sm"
@@ -172,6 +174,7 @@ export default function AdminWatchlist() {
             <option value="other">other</option>
           </select>
           <select
+            aria-label="Check frequency"
             value={form.checkFrequency}
             onChange={(e) => setForm((f) => ({ ...f, checkFrequency: e.target.value }))}
             className="px-3 py-2 rounded border border-border bg-background text-sm"

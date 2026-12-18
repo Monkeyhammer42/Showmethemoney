@@ -166,11 +166,9 @@ export default function QueryBuilder() {
               className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
             >
               <option value="all">All</option>
-              <option value="human_checked">human_checked</option>
-              <option value="auto_ingested">auto_ingested</option>
-              <option value="corrected">corrected</option>
-              <option value="unreviewed">unreviewed</option>
-              <option value="disputed">disputed</option>
+              <option value="auto_ingested">From official register — not individually reviewed</option>
+              <option value="human_checked">Reviewed by a person</option>
+              <option value="corrected">Corrected</option>
             </select>
           </div>
           <div>

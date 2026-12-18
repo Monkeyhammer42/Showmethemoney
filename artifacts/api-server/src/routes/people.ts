@@ -5,13 +5,36 @@ import {
   getPersonInsights,
   getPersonCouncilMemberships,
   getPersonCommitteeRoles,
-  isPersonHighlyConnected,
+  getPersonRoles,
+  getPersonCompanyAppointments,
 } from "@workspace/db/queries";
 import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
 const router: IRouter = Router();
 
-router.get("/people/:slug/centrality", async (req, res) => {
+
+/** Roles (posts, committees, party, House) — optional ?from=YYYY-MM-DD&to=YYYY-MM-DD keeps overlapping roles. */
+router.get("/people/:slug/roles", async (req, res) => {
+  try {
+    const params = GetPersonBySlugParams.parse(req.params);
+    const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const roles = await getPersonRoles(params.slug, {
+      from: isDate(req.query.from) ? String(req.query.from) : undefined,
+      to: isDate(req.query.to) ? String(req.query.to) : undefined,
+    });
+    if (!roles) {
+      res.status(404).json({ error: "Person not found" });
+      return;
+    }
+    res.json({ roles });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(400).json({ error: message });
+  }
+});
+
+/** Companies House appointments with a matching name — inferred unless an admin confirmed them. */
+router.get("/people/:slug/company-appointments", async (req, res) => {
   try {
     const params = GetPersonBySlugParams.parse(req.params);
     const person = await getPersonProfilePageData(params.slug);
@@ -19,8 +42,7 @@ router.get("/people/:slug/centrality", async (req, res) => {
       res.status(404).json({ error: "Person not found" });
       return;
     }
-    const highlyConnected = await isPersonHighlyConnected(person.id);
-    res.json({ highlyConnected });
+    res.json({ appointments: await getPersonCompanyAppointments(person.id) });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });

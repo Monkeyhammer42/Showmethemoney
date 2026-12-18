@@ -120,7 +120,7 @@ export function PatternsPanel(props: {
         variant="vivid"
         kicker="Patterns — the story behind the dates"
         title="When disclosures bunch together"
-        whyWeShowThis="Registers and commissions often see bursts of activity: many people file on the same day after a reminder, or several entries land in the same month. We surface two views: same-day clusters (everything that shares a calendar date) and rolling 30-day peaks (the busiest month-long windows). These are conversation-starters for your own research—not accusations."
+        whyWeShowThis="Registers and commissions often see bursts of activity: many people file on the same day after a reminder, or several entries land in the same month. We surface two views: same-day clusters (everything that shares a calendar date) and rolling 30-day peaks (the busiest month-long windows). These views only describe dates in the public record. They do not suggest cause, motive or wrongdoing."
         howToRead="High / medium / low counts describe our internal evidence bands (how tightly each row maps to source material)—not whether someone did something wrong. Follow the Sample links to read the actual records."
       >
         <p className="text-sm text-muted-foreground leading-relaxed">
@@ -182,12 +182,12 @@ export function PatternsPanel(props: {
         <SupportiveSection
           variant="calm"
           kicker="Rolling window"
-          title="Busiest 30-day stretches"
-          whyWeShowThis="Imagine a 30-day window sliding along the timeline. We count how many records fall inside each window and show the top peaks. A peak means unusually busy for this profile in that month-ish span—often aligned with reporting seasons or data drops."
+          title="30-day windows with the most records"
+          whyWeShowThis="Imagine a 30-day window sliding along the timeline. We count how many records fall inside each window and list the windows with the most records. This only describes when records were filed or dated; it often reflects reporting deadlines or data releases and does not suggest anything about why."
           howToRead="The date range is the window boundaries. Count = records inside. Same evidence legend as clusters: high / medium / low is about data lineage quality in our app."
         >
           {!peakWindows.length ? (
-            <EmptyState title="No burst peaks" description="Try all time or a broader record-type filter." />
+            <EmptyState title="No 30-day windows to show" description="Try all time or a broader record-type filter." />
           ) : (
             <ul className="space-y-4">
               {peakWindows.map((w, i) => (
@@ -199,7 +199,7 @@ export function PatternsPanel(props: {
                     {w.count} records between {w.windowStart} and {w.windowEnd}
                   </div>
                   <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                    This was one of the denser month-long stretches we found. Evidence inside that window:{" "}
+                    Records in this window by evidence level:{" "}
                     <strong className="text-foreground">{w.evidence.high}</strong> high,{" "}
                     <strong className="text-foreground">{w.evidence.medium}</strong> medium,{" "}
                     <strong className="text-foreground">{w.evidence.low}</strong> low confidence bands.

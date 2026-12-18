@@ -1,0 +1,70 @@
+# Option 2: everything on one small server (website + database + HTTPS).
+# Full walkthrough: docs/HOSTING_VPS.md
+#
+#   cd deploy/vps
+#   cp .env.example .env        # then fill it in
+#   docker compose up -d --build
+#
+# Weekly imports and daily backups are run by the server's cron (see docs/HOSTING_VPS.md).
+name: uk-political-tracker
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tracker
+      POSTGRES_USER: tracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/vps/.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracker -d tracker"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Not published to the internet: only the app can reach it.
+
+  app:
+    build:
+      context: ../..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tracker:${POSTGRES_PASSWORD}@db:5432/tracker
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?set ADMIN_API_KEY in deploy/vps/.env}
+      COMPANIES_HOUSE_API_KEY: ${COMPANIES_HOUSE_API_KEY:-}
+      EC_FROM_DATE: ${EC_FROM_DATE:-}
+      FULL_IMPORT_SKIP: local-councils,local-members,local-planning-api
+      PORT: "8080"
+    # Creates/updates tables on every start, then starts the site.
+    command: sh -c "pnpm db:push && node artifacts/api-server/dist/index.cjs"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:8080/api/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # Caddy gets and renews a free HTTPS certificate for your domain automatically.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

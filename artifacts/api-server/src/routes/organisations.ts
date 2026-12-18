@@ -4,7 +4,6 @@ import {
   getOrganisationSlugByCompaniesHouseId,
   getPlanningApplicationsByOrganisationId,
   getContractsByOrganisation,
-  isOrganisationHighlyConnected,
 } from "@workspace/db/queries";
 import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
@@ -58,25 +57,6 @@ router.get("/organisations/:slug/second-hop", async (req, res) => {
   }
 });
 
-router.get("/organisations/:slug/centrality", async (req, res) => {
-  try {
-    const slug = req.params.slug as string;
-    if (!slug) {
-      res.status(400).json({ error: "Slug is required" });
-      return;
-    }
-    const organisation = await getOrganisationProfilePageData(slug);
-    if (!organisation) {
-      res.status(404).json({ error: "Organisation not found" });
-      return;
-    }
-    const highlyConnected = await isOrganisationHighlyConnected(organisation.id);
-    res.json({ highlyConnected });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    res.status(500).json({ error: message });
-  }
-});
 
 router.get("/organisations/:slug/contracts", async (req, res) => {
   try {

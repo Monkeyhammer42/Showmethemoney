@@ -44,6 +44,9 @@ describe("TimelineAnalyticsV2", () => {
             }),
           };
         }
+        if (url.includes("timeline/combined")) {
+          return { ok: true, json: async () => ({ events: [] }) };
+        }
         if (url.includes("filing-behaviour")) {
           return {
             ok: true,
@@ -75,12 +78,12 @@ describe("TimelineAnalyticsV2", () => {
     );
     await waitFor(
       () => {
-        expect(screen.getByText(/Entity role switching/i)).toBeInTheDocument();
+        expect(screen.getByText(/How disclosure types stack up by period/i)).toBeInTheDocument();
       },
       { timeout: 5000 },
     );
-    expect(screen.getByText(/Timeline analysis/i)).toBeInTheDocument();
+    expect(screen.getByText(/Timeline analysis — what you’re looking at/i)).toBeInTheDocument();
     expect(screen.getByText(/2024-01/)).toBeInTheDocument();
-    expect(screen.getByText(/Filing behaviour/i)).toBeInTheDocument();
+    expect(screen.getByText(/Median lag — when data landed/i)).toBeInTheDocument();
   });
 });

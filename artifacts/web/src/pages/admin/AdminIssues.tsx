@@ -130,6 +130,7 @@ export default function AdminIssues() {
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs font-medium">Status: {r.status}</span>
               <select
+                aria-label="Change status"
                 value={r.status}
                 onChange={(e) => void patchStatus(r.id, e.target.value)}
                 className="text-xs border border-border rounded px-2 py-1"

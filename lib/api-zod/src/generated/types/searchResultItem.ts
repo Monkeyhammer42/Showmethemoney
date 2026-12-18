@@ -14,5 +14,4 @@ export interface SearchResultItem {
   subtitle?: string | null;
   hasParliament: boolean;
   hasAppgLinks: boolean;
-  rankScore: number;
 }

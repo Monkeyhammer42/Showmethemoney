@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { LinkedEntity } from "./linkedEntity";
+import type { RecordDetailResponseAppgOfficerDetail } from "./recordDetailResponseAppgOfficerDetail";
+import type { RecordDetailResponseAppgSupportDetail } from "./recordDetailResponseAppgSupportDetail";
 import type { RecordDetailResponseDonationDetail } from "./recordDetailResponseDonationDetail";
 import type { RecordDetailResponseInterestDetail } from "./recordDetailResponseInterestDetail";
 import type { RecordDetailResponseTravelDetail } from "./recordDetailResponseTravelDetail";
@@ -18,24 +20,18 @@ export interface RecordDetailResponse {
   recordType: string;
   date?: string | null;
   amount?: string | null;
-  disclosureNote?: string | null;
   reviewStatus: string;
   directness: string;
   confidenceBand: string;
   /** Electoral Commission / register reference when present */
   ecRef: string | null;
+  /** Note when amount or value is withheld or not applicable */
+  disclosureNote?: string | null;
   source: SourceInfo;
   linkedEntities: LinkedEntity[];
   donationDetail?: RecordDetailResponseDonationDetail;
   interestDetail?: RecordDetailResponseInterestDetail;
   travelDetail?: RecordDetailResponseTravelDetail;
-  appgOfficerDetail?: {
-    role?: string;
-    appointedDate?: string | null;
-  } | null;
-  appgSupportDetail?: {
-    supportType?: string;
-    value?: string | null;
-    provider?: string | null;
-  } | null;
+  appgOfficerDetail?: RecordDetailResponseAppgOfficerDetail;
+  appgSupportDetail?: RecordDetailResponseAppgSupportDetail;
 }

@@ -18,6 +18,8 @@ import {
 import { formatRecordTypeLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getPersonRoute, getOrganisationRoute } from "@/lib/routes";
 import { adminFetch } from "@/lib/adminFetch";
+import { DuplicateSuggestionsPanel } from "@/components/DuplicateSuggestionsPanel";
+import { ChMatchReviewPanel } from "@/components/ChMatchReviewPanel";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
@@ -199,6 +201,9 @@ export default function AdminVerification() {
         Run verification to detect duplicate people, organisations, records, and orphan records (references to missing
         entities). Use the cleanup actions to merge or delete as needed.
       </p>
+
+      <DuplicateSuggestionsPanel />
+      <ChMatchReviewPanel />
 
       {isLoading && (
         <div className="py-12 flex flex-col items-center justify-center text-muted-foreground">
