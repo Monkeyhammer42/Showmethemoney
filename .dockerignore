@@ -8,3 +8,4 @@
 .cache
 *.tsbuildinfo
 local-tracker
+deploy/vps/backups

@@ -1,45 +1,20 @@
-# Render "Blueprint": creates the website/API service, a Postgres database and a weekly
-# import job from this one file. In Render: New → Blueprint → pick this repo.
-# Check current plan names/prices on render.com before applying — they change.
+# FREE Render setup (Option 1 in docs/HOSTING.md).
+# Render runs only the website + API. The database lives on Neon (free) and the weekly
+# data refresh runs on GitHub Actions (.github/workflows/weekly-import.yml).
+# In Render: New → Blueprint → pick this repo. Paid all-on-Render version: render.paid.yaml.
+#
+# Free web services go to sleep after ~15 minutes without visitors; the next visit takes
+# up to a minute to wake it. Check current free-plan limits on render.com — they change.
 services:
   - type: web
     name: uk-political-tracker
     runtime: docker
-    plan: starter
+    plan: free
     region: frankfurt
     healthCheckPath: /api/healthz
-    # Creates/updates database tables before each deploy.
-    preDeployCommand: pnpm db:push
     envVars:
+      # Paste your Neon connection string in Render's dashboard (never in the repo).
       - key: DATABASE_URL
-        fromDatabase:
-          name: uk-political-tracker-db
-          property: connectionString
+        sync: false
       - key: ADMIN_API_KEY
         generateValue: true
-      - key: COMPANIES_HOUSE_API_KEY
-        sync: false # you paste this in Render's dashboard; never in the repo
-
-  - type: cron
-    name: uk-political-tracker-imports
-    runtime: docker
-    plan: starter
-    region: frankfurt
-    schedule: "17 3 * * 1" # Mondays 03:17 UTC
-    dockerCommand: pnpm --filter @workspace/scripts import:full
-    envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: uk-political-tracker-db
-          property: connectionString
-      - key: COMPANIES_HOUSE_API_KEY
-        sync: false
-      # Councils / planning are not in the MVP — skip them.
-      - key: FULL_IMPORT_SKIP
-        value: local-councils,local-members,local-planning-api
-
-databases:
-  - name: uk-political-tracker-db
-    region: frankfurt
-    plan: basic-1gb
-    postgresMajorVersion: "16"

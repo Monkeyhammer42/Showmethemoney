@@ -3,7 +3,7 @@
 Shows published UK public records about politicians and organisations in one place: donations, declared interests, roles and committee memberships, and company directorships. Every item links to its original source. A link between two entries means a public record connects them; it does not suggest cause or wrongdoing.
 
 - What's built and what's open: [`docs/MVP_STATUS.md`](docs/MVP_STATUS.md)
-- How to host it (Render recommended, any Docker host works): [`docs/HOSTING.md`](docs/HOSTING.md)
+- How to host it: [`docs/HOSTING.md`](docs/HOSTING.md). Free option (Render + Neon + GitHub Actions), your own server ([`docs/HOSTING_VPS.md`](docs/HOSTING_VPS.md)), or paid Render.
 
 ## Run it on your computer
 

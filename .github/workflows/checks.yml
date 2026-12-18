@@ -1,5 +1,5 @@
 # Checks every push / pull request: type check + tests (no secrets needed).
-# Data imports run on the host (see render.yaml / docs/HOSTING.md), not here.
+# Data imports run in weekly-import.yml (free hosting) or on your server; see docs/HOSTING.md.
 name: checks
 on:
   push:
