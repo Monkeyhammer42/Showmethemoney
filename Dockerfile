@@ -19,5 +19,4 @@ RUN corepack enable
 #   docker run --env-file .env uk-political-tracker pnpm --filter @workspace/scripts import:ec
 COPY --from=build /app /app
 EXPOSE 8080
-# Keep memory under the free plan limit (512 MB) so the host never kills the server.
-CMD ["node", "--max-old-space-size=320", "artifacts/api-server/dist/index.cjs"]
+CMD ["node", "artifacts/api-server/dist/index.cjs"]
