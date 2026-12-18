@@ -64,14 +64,14 @@ crontab -e
 ```
 Add these two lines at the bottom:
 ```
-17 3 * * 1  /opt/tracker/deploy/vps/import.sh >> /var/log/tracker-import.log 2>&1
-30 2 * * *  /opt/tracker/deploy/vps/backup.sh >> /var/log/tracker-backup.log 2>&1
+17 3 * * 1  sh /opt/tracker/deploy/vps/import.sh >> /var/log/tracker-import.log 2>&1
+30 2 * * *  sh /opt/tracker/deploy/vps/backup.sh >> /var/log/tracker-backup.log 2>&1
 ```
 That's a weekly import on Mondays at 03:17, and a backup every night at 02:30. The last 14 backups are kept in `deploy/vps/backups/`.
 
 ### 7. First data load
 ```
-/opt/tracker/deploy/vps/import.sh
+sh /opt/tracker/deploy/vps/import.sh
 ```
 Leave it running (it can take a few hours). If you want to close your laptop, start it inside `tmux` first.
 
@@ -95,8 +95,8 @@ Then switch off the GitHub weekly import (GitHub → Actions → Weekly data imp
 | Update to the latest code | `git pull && docker compose up -d --build` |
 | See if it's running | `docker compose ps` |
 | See recent errors | `docker compose logs --tail 100 app` |
-| Run an import now | `./import.sh` |
-| Take a backup now | `./backup.sh` |
+| Run an import now | `sh import.sh` |
+| Take a backup now | `sh backup.sh` |
 | Restore a backup | see below |
 
 ### Restoring a backup
