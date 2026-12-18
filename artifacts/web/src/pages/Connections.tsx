@@ -1,0 +1,256 @@
+import * as React from "react";
+import { Link, useSearch, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDownUp, Loader2 } from "lucide-react";
+import { Container, PageIntro, Window } from "@/components/shared";
+import { NodePicker } from "@/components/connections/NodePicker";
+import { ConnectionTree } from "@/components/connections/ConnectionTree";
+import { ConnectionColumns } from "@/components/connections/ConnectionColumns";
+import { LinkFacts, NodeMeta, NodeName } from "@/components/connections/LinkFacts";
+import { fetchChains, fetchConnections, type ConnectionNode } from "@/lib/connections";
+
+const DISCLAIMER =
+  "A chain only shows that these published records exist and name both sides of each step. It does not suggest that one thing caused another, or any wrongdoing.";
+
+function useWide(minPx = 1024) {
+  const [wide, setWide] = React.useState(() => typeof window !== "undefined" && window.matchMedia(`(min-width: ${minPx}px)`).matches);
+  React.useEffect(() => {
+    const m = window.matchMedia(`(min-width: ${minPx}px)`);
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [minPx]);
+  return wide;
+}
+
+/** Turn a "person:12" or "person:slug" reference from the URL into a node. */
+function useNodeFromKey(key: string | null) {
+  return useQuery({
+    queryKey: ["connections-node", key],
+    queryFn: async () => (await fetchConnections(key!, 0, 1)).node,
+    enabled: !!key,
+    staleTime: 10 * 60_000,
+  });
+}
+
+export default function Connections() {
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const params = React.useMemo(() => new URLSearchParams(search), [search]);
+  const mode: "explore" | "path" = params.get("mode") === "path" || params.get("to") ? "path" : "explore";
+
+  const setParams = (next: Record<string, string | null>) => {
+    const p = new URLSearchParams(search);
+    for (const [k, v] of Object.entries(next)) {
+      if (v == null || v === "") p.delete(k);
+      else p.set(k, v);
+    }
+    navigate(`/connections${p.toString() ? `?${p}` : ""}`, { replace: true });
+  };
+
+  const tabCls = "btn-bevel !py-2 text-sm";
+  return (
+    <Container className="py-10">
+      <PageIntro
+        title="Connections"
+        description="Follow published records from one name to the next, as many steps as you like, or ask how two names are connected. Every step links to the records behind it."
+      />
+      <nav aria-label="Ways to explore" className="mb-6 flex flex-wrap gap-2">
+        <Link href={`/connections${params.get("start") ? `?start=${encodeURIComponent(params.get("start")!)}` : ""}`} className={tabCls} aria-current={mode === "explore" ? "page" : undefined}>
+          Explore from one name
+        </Link>
+        <Link
+          href={`/connections?mode=path${params.get("from") ? `&from=${encodeURIComponent(params.get("from")!)}` : ""}`}
+          className={tabCls}
+          aria-current={mode === "path" ? "page" : undefined}
+        >
+          How are two names connected?
+        </Link>
+      </nav>
+      {mode === "explore" ? (
+        <ExploreMode startKey={params.get("start") ?? params.get("explore") ?? params.get("entity")} onStart={(k) => setParams({ start: k, explore: null, entity: null, label: null, slug: null })} />
+      ) : (
+        <PathMode
+          fromKey={params.get("from")}
+          toKey={params.get("to")}
+          maxSteps={Math.min(5, Math.max(1, Number(params.get("steps") ?? 4) || 4))}
+          includeInferred={params.get("inferred") === "1"}
+          setParams={setParams}
+        />
+      )}
+    </Container>
+  );
+}
+
+function ExploreMode({ startKey, onStart }: { startKey: string | null; onStart: (k: string | null) => void }) {
+  const start = useNodeFromKey(startKey);
+  const wide = useWide();
+  const [view, setView] = React.useState<"picture" | "list">("picture");
+  const showPicture = wide && view === "picture";
+
+  return (
+    <div className="space-y-6">
+      <div className="max-w-xl">
+        <NodePicker id="explore-start" label="Start from" value={start.data ?? null} onChange={(n) => onStart(n?.key ?? null)} />
+        {start.isLoading && <p className="mt-2 text-sm text-[#505a5f]">Loading…</p>}
+        {start.isError && (
+          <p className="mt-2 text-sm text-[#942514]" role="alert">
+            That name could not be found.
+          </p>
+        )}
+      </div>
+      {start.data && (
+        <Window
+          title={`Linked to ${start.data.name}`}
+          bodyClassName="p-4"
+          actions={
+            wide ? (
+              <div className="flex gap-1" role="group" aria-label="View">
+                <button type="button" className="btn-bevel !py-0.5 text-xs" aria-pressed={view === "picture"} onClick={() => setView("picture")}>
+                  Picture
+                </button>
+                <button type="button" className="btn-bevel !py-0.5 text-xs" aria-pressed={view === "list"} onClick={() => setView("list")}>
+                  List
+                </button>
+              </div>
+            ) : undefined
+          }
+        >
+          <p className="mb-4 text-sm text-[#3f474b]">
+            {showPicture
+              ? "Choose a name to open its links in the next column. Keep going as far as you like."
+              : "Open any name to see what it is linked to. Keep going as far as you like."}{" "}
+            Dashed borders mark inferred links (matched by name only).{" "}
+            <Link href={`/connections?mode=path&from=${encodeURIComponent(start.data.key)}`} className="link">
+              How is {start.data.name} connected to someone else?
+            </Link>
+          </p>
+          {showPicture ? <ConnectionColumns start={start.data} /> : <ConnectionTree rootKey={start.data.key} rootName={start.data.name} />}
+        </Window>
+      )}
+    </div>
+  );
+}
+
+function PathMode({
+  fromKey,
+  toKey,
+  maxSteps,
+  includeInferred,
+  setParams,
+}: {
+  fromKey: string | null;
+  toKey: string | null;
+  maxSteps: number;
+  includeInferred: boolean;
+  setParams: (p: Record<string, string | null>) => void;
+}) {
+  const from = useNodeFromKey(fromKey);
+  const to = useNodeFromKey(toKey);
+  const ready = !!(from.data && to.data);
+  const chains = useQuery({
+    queryKey: ["connections-chains", from.data?.key, to.data?.key, maxSteps, includeInferred],
+    queryFn: () => fetchChains(from.data!.key, to.data!.key, maxSteps, includeInferred),
+    enabled: ready && from.data!.key !== to.data!.key,
+    staleTime: 5 * 60_000,
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr] md:items-end">
+        <NodePicker id="path-from" label="From" value={from.data ?? null} onChange={(n) => setParams({ from: n?.key ?? null, mode: "path" })} />
+        <button
+          type="button"
+          className="btn-bevel !py-2 text-sm justify-self-start"
+          onClick={() => setParams({ from: toKey, to: fromKey, mode: "path" })}
+          disabled={!fromKey && !toKey}
+        >
+          <ArrowDownUp className="h-4 w-4" aria-hidden="true" /> Swap
+        </button>
+        <NodePicker id="path-to" label="To" value={to.data ?? null} onChange={(n) => setParams({ to: n?.key ?? null, mode: "path" })} />
+      </div>
+      <fieldset className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <legend className="sr-only">Options</legend>
+        <label className="flex items-center gap-2 text-sm">
+          Up to
+          <select
+            value={maxSteps}
+            onChange={(e) => setParams({ steps: e.target.value })}
+            className="border-2 border-[#0b0c0c] bg-white px-2 py-1"
+          >
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n} step{n === 1 ? "" : "s"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={includeInferred}
+            onChange={(e) => setParams({ inferred: e.target.checked ? "1" : null })}
+          />
+          Include inferred links (matched by name only)
+        </label>
+      </fieldset>
+
+      <p className="text-sm text-[#3f474b] max-w-3xl">{DISCLAIMER}</p>
+
+      {ready && from.data!.key === to.data!.key && <p className="text-sm">Choose two different names.</p>}
+      {chains.isLoading && (
+        <p className="flex items-center gap-2 text-sm text-[#505a5f]" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Looking for chains…
+        </p>
+      )}
+      {chains.isError && (
+        <p className="text-sm text-[#942514]" role="alert">
+          {chains.error instanceof Error ? chains.error.message : "Could not work out the chains."}
+        </p>
+      )}
+      {chains.data && (
+        <section aria-live="polite" aria-labelledby="chains-heading">
+          <h2 id="chains-heading" className="text-2xl font-serif font-bold">
+            {chains.data.chains.length === 0
+              ? `No chain of up to ${maxSteps} step${maxSteps === 1 ? "" : "s"} found`
+              : `${chains.data.chains.length}${chains.data.truncated ? "+" : ""} chain${chains.data.chains.length === 1 ? "" : "s"} found, shortest first`}
+          </h2>
+          {chains.data.chains.length === 0 && (
+            <p className="mt-2 text-sm text-[#3f474b]">
+              Try more steps{includeInferred ? "" : ", or include inferred links"}. No chain does not mean there is no relationship, only that the published records here do not show one.
+            </p>
+          )}
+          {chains.data.truncated && <p className="mt-2 text-sm text-[#3f474b]">Only the first chains are shown. Fewer steps gives a shorter list.</p>}
+          <ol className="mt-4 space-y-6">
+            {chains.data.chains.map((c, i) => (
+              <li key={i} className={"border bg-white p-4 " + (c.inferred ? "border-dashed border-[#6f4d00]" : "border-[#b1b4b6]")}>
+                <h3 className="text-base font-bold">
+                  Chain {i + 1}: {c.steps.length} step{c.steps.length === 1 ? "" : "s"}
+                  {c.inferred ? " (includes an inferred link)" : ""}
+                </h3>
+                <p className="mt-1 text-sm text-[#3f474b] break-words">{c.nodes.map((n) => n.name).join(" → ")}</p>
+                <ol className="mt-3 space-y-3">
+                  {c.nodes.map((n, j) => (
+                    <li key={n.key + j} className="min-w-0">
+                      <p className="flex flex-wrap items-baseline gap-x-2">
+                        <NodeName node={n} />
+                        <NodeMeta node={n} />
+                      </p>
+                      {j < c.steps.length && (
+                        <div className="ml-2 mt-2 border-l-4 border-[#1d70b8] pl-3">
+                          <p className="text-xs font-bold uppercase tracking-wide text-[#505a5f]">Step {j + 1}: linked to {c.nodes[j + 1].name}</p>
+                          <LinkFacts step={c.steps[j]} compact />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -24,7 +24,7 @@ import {
   countRecordsByFlow,
   formatSplitCount,
 } from "@/lib/profile-financials";
-import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
+import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 import { ProfileEgoGraph } from "@/components/ProfileEgoGraph";
@@ -643,14 +643,6 @@ export default function OrganisationProfile() {
           name={organisation.name}
           slug={organisation.slug}
         />
-
-        <Link
-          href={getGraphExplorerExploreRoute("organisation", organisation.id, organisation.name, organisation.slug)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
-        >
-          <Network className="h-4 w-4" />
-          Explore full network in Graph Explorer
-        </Link>
         {organisation.donationInsights && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
             <Card className="p-5">

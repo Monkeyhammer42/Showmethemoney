@@ -283,7 +283,7 @@ function toLink(g: Graph, from: string, to: string, e: Edge): ConnectionLink {
     sources: [...e.sources].sort(),
     inferred: e.inferred,
     otherLinks: Math.max(0, (g.adj.get(to)?.size ?? 0) - 1),
-    possibleDuplicates: [...(g.dups.get(to) ?? [])].filter((k) => k !== from),
+    possibleDuplicates: [...(g.dups.get(to) ?? [])].filter((k) => k !== from).map((k) => g.nodes.get(k)?.name).filter((n): n is string => !!n),
   };
 }
 

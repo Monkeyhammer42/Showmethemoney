@@ -29,7 +29,7 @@ function getLoadHref(inv: SavedInvestigation): string {
     case "path":
       const from = inv.payload.from as string;
       const to = inv.payload.to as string;
-      return `/graph-explorer?mode=path&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+      return `/connections?mode=path&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
     case "query":
       const params = new URLSearchParams(inv.payload as Record<string, string>);
       return `/journalist?${params.toString()}`;

@@ -63,11 +63,5 @@ export function setExploreQueueFromInvestigations(invs: SavedInvestigation[]): s
   if (queued.length === 0) return null;
   const [first, ...rest] = queued;
   setExploreQueue(rest);
-  const params = new URLSearchParams({
-    explore: first.ref,
-    label: first.label,
-    slug: first.slug,
-    mode: "explore",
-  });
-  return `/graph-explorer?${params.toString()}`;
+  return `/connections?start=${encodeURIComponent(first.ref)}`;
 }

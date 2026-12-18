@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/format";
 import { getOrganisationRoute, getPersonRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
+import { ProfileEgoGraph } from "@/components/ProfileEgoGraph";
 
 type AppgProfileResponse = {
   id: number;
@@ -146,6 +147,9 @@ export default function AppgProfile() {
       />
 
       <Container className="pb-24">
+        <div className="mb-10">
+          <ProfileEgoGraph entityType="appg" entityId={appg.id} name={appg.name} slug={appg.slug} />
+        </div>
         {parliament && parliament.configuredCount > 0 && (
           <Card className="p-5 mb-10 border-primary/25 bg-gradient-to-br from-primary/5 to-background">
             <div className="flex items-start justify-between gap-4">

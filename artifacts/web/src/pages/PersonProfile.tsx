@@ -11,7 +11,7 @@ import {
 import { Loader2, AlertCircle, CalendarClock, SlidersHorizontal, MapPin, Users, Network, ExternalLink } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { getOrganisationRoute, getRecordRoute, getCouncilRoute, getGraphExplorerExploreRoute } from "@/lib/routes";
+import { getOrganisationRoute, getRecordRoute, getCouncilRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { ProfileEgoGraph } from "@/components/ProfileEgoGraph";
 import { ProfileCollapsibleSection } from "@/components/ProfileCollapsibleSection";
@@ -618,14 +618,6 @@ export default function PersonProfile() {
             name={person.name}
             slug={person.slug}
           />
-
-          <Link
-            href={getGraphExplorerExploreRoute("person", person.id, person.name, person.slug)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10 hover:border-primary/50 transition-colors"
-          >
-            <Network className="h-4 w-4" />
-            Explore full network in Graph Explorer
-          </Link>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
             <Card className="p-5">

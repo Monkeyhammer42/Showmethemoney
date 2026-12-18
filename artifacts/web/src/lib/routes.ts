@@ -72,12 +72,3 @@ export function getWhoRepresentsMeRoute(): string {
   return "/local/who-represents-me";
 }
 
-/** Deep link to Graph Explorer with entity pre-selected for "Explore network" mode. */
-export function getGraphExplorerExploreRoute(entityType: string, id: number, label: string, slug: string): string {
-  const params = new URLSearchParams({
-    explore: `${entityType}:${id}`,
-    label,
-    slug,
-  });
-  return `/graph-explorer?${params.toString()}`;
-}

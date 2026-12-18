@@ -54,7 +54,7 @@ export function AnnotationsSection({ entityType, entityId }: Props) {
         className="w-full flex items-center gap-2 text-left"
       >
         <StickyNote className="w-5 h-5 text-amber-600 dark:text-amber-500" />
-        <h3 className="text-lg font-semibold text-foreground">Your notes</h3>
+        <h2 className="text-lg font-semibold text-foreground">Your notes</h2>
         <span className="text-sm text-muted-foreground ml-auto">
           {annotations.length} note{annotations.length !== 1 ? "s" : ""}
         </span>

@@ -91,7 +91,7 @@ export default function Home() {
             {[
               { href: "/search", title: "Search by name", body: "Search for an MP, peer or organisation by name. See their roles, donations, interests and travel in one place." },
               { href: "/journalist?recordType=donation", title: "Browse donations", body: "Filter by amount, party and date. Share your filter with a copyable link." },
-              { href: "/graph-explorer", title: "Connections map", body: "See which people and organisations are linked through published records. Each line links to its source." },
+              { href: "/connections", title: "Connections", body: "Follow published records from one name to the next, or ask how two names are connected. Every step links to its source." },
             ].map((c) => (
               <li key={c.href}>
                 <Link href={c.href} className="group block h-full no-underline text-[#0b0c0c]">
@@ -272,16 +272,16 @@ export default function Home() {
                 </Card>
               </Link>
 
-              <Link href="/graph-explorer">
+              <Link href="/connections">
                 <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group col-span-2 md:col-span-2">
                   <div className="flex items-center gap-3 mb-2">
                     <Network className="w-5 h-5 text-primary" />
                     <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">
-                      Graph Explorer
+                      Connections
                     </h4>
                   </div>
                   <p className="text-sm text-slate-500">
-                    Find multi-step evidence-backed paths. Filter by date range for historical snapshots. Export graph as JSON.
+                    Follow links step by step, see them as a picture, or ask how two names are connected. Every step links to its records.
                   </p>
                 </Card>
               </Link>

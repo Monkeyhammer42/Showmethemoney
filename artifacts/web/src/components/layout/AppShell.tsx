@@ -14,7 +14,7 @@ export function SiteHeader() {
   const navItems = [
     { href: "/search", label: "Search", icon: Search },
     { href: "/records", label: "Records", icon: BookOpen },
-    { href: "/graph-explorer", label: "Connections map", icon: Network },
+    { href: "/connections", label: "Connections", icon: Network },
     { href: "/local", label: "Local", icon: MapPin },
     { href: "/my-investigations", label: "My investigations", icon: Bookmark },
     { href: "/my-watchlist", label: "My watchlist", icon: Star },
@@ -128,7 +128,7 @@ export function SiteFooter() {
               <li><Link href="/records" className={linkCls}>Browse records</Link></li>
               <li><Link href="/whats-new" className={linkCls}>What&apos;s new</Link></li>
               <li><Link href="/local/who-represents-me" className={linkCls}>Find your MP</Link></li>
-              <li><Link href="/graph-explorer" className={linkCls}>Connections map</Link></li>
+              <li><Link href="/connections" className={linkCls}>Connections</Link></li>
               <li><Link href="/local" className={linkCls}>Local</Link></li>
             </ul>
           </div>

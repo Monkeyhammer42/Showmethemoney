@@ -120,7 +120,7 @@ export default function Methodology() {
             <strong>Read the evidence:</strong> Open a record or profile. Every figure should trace to a source; use links out to registers where we provide them.
           </li>
           <li>
-            <strong>Explore structure:</strong> Open <Link href="/graph-explorer">Graph Explorer</Link> from an entity (or share a copied link) to see connections; switch to the card tree if you prefer layers.
+            <strong>Explore structure:</strong> Open <Link href="/connections">Connections</Link> to follow links step by step, see them as a picture, or ask how two names are connected. Inferred links (name matches) are only used in chains when you tick the option.
           </li>
           <li>
             <strong>Save your line of inquiry:</strong> Use Save on profiles or records for <Link href="/my-investigations">My investigations</Link>; group items into folders locally.
