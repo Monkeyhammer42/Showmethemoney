@@ -9,16 +9,34 @@ export const IMPORT_STEP_LABELS: Record<string, { label: string; group: string }
   appg: { label: "Register of All-Party Parliamentary Groups", group: "appg" },
   "electoral-commission": { label: "Electoral Commission — donations", group: "electoral_commission" },
   "companies-house": { label: "Companies House", group: "companies_house" },
+  "lords-interests": { label: "House of Lords Register of Interests", group: "lords" },
+  "ni-assembly": { label: "Northern Ireland Assembly register", group: "ni_assembly" },
+  "scottish-parliament": { label: "Scottish Parliament register", group: "scottish_parliament" },
+  "ministers-interests": { label: "List of Ministers' Interests", group: "ministers" },
+  "ministers-transparency": { label: "Ministers' gifts, hospitality and meetings", group: "ministers" },
+  "business-appointments": { label: "Business appointment advice (former ministers)", group: "business_appointments" },
+  contracts: { label: "Contracts Finder — contract awards", group: "contracts" },
 };
 
 /** Fallback when the import log is empty: sources.source_type → group. */
 const SOURCE_TYPE_GROUP: Record<string, string> = {
   parliamentary_record: "parliament",
-  register_of_interests: "rmfi",
   appg_register: "appg",
   electoral_commission: "electoral_commission",
   companies_house: "companies_house",
 };
+
+/** Several registers share a source type, so these are told apart by the source's name. */
+function groupForSource(sourceType: string, name: string): string | undefined {
+  if (/members' financial interests/i.test(name)) return "rmfi";
+  if (/house of lords/i.test(name)) return "lords";
+  if (/northern ireland assembly/i.test(name)) return "ni_assembly";
+  if (/scottish parliament/i.test(name)) return "scottish_parliament";
+  if (/ministers' interests|ministers' gifts/i.test(name)) return "ministers";
+  if (/business appointment/i.test(name)) return "business_appointments";
+  if (/contracts finder/i.test(name)) return "contracts";
+  return SOURCE_TYPE_GROUP[sourceType];
+}
 
 const GROUP_LABELS: Record<string, string> = {
   parliament: "UK Parliament",
@@ -26,6 +44,12 @@ const GROUP_LABELS: Record<string, string> = {
   appg: "Register of All-Party Parliamentary Groups",
   electoral_commission: "Electoral Commission",
   companies_house: "Companies House",
+  lords: "House of Lords Register of Interests",
+  ni_assembly: "Northern Ireland Assembly register",
+  scottish_parliament: "Scottish Parliament register",
+  ministers: "Ministers' interests, gifts, hospitality and meetings",
+  business_appointments: "Business appointment advice",
+  contracts: "Contract awards",
 };
 
 export type DataFreshnessItem = {
@@ -63,10 +87,10 @@ export async function getDataFreshness(): Promise<DataFreshnessItem[]> {
   }
 
   const src = await db.execute(sql`
-    select source_type::text as source_type, max(coalesce(last_success_at, retrieved_at)) as at
-      from sources group by source_type`);
-  for (const r of src.rows as { source_type: string; at: unknown }[]) {
-    const g = SOURCE_TYPE_GROUP[r.source_type];
+    select source_type::text as source_type, name, max(coalesce(last_success_at, retrieved_at)) as at
+      from sources group by source_type, name`);
+  for (const r of src.rows as { source_type: string; name: string; at: unknown }[]) {
+    const g = groupForSource(r.source_type, r.name ?? "");
     if (g) bump(g, iso(r.at));
   }
 
