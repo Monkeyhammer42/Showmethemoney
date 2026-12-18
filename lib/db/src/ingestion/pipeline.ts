@@ -854,6 +854,15 @@ export async function findOrCreateAppg(data: {
   purpose?: string;
   category?: string;
 }): Promise<{ id: number; slug: string; isNew: boolean }> {
+  // Locked so two rows imported at the same time can't both create the same group.
+  return withEntityLock(`appg:${slugify(data.name)}`, () => findOrCreateAppgUnlocked(data));
+}
+
+async function findOrCreateAppgUnlocked(data: {
+  name: string;
+  purpose?: string;
+  category?: string;
+}): Promise<{ id: number; slug: string; isNew: boolean }> {
   const slug = slugify(data.name);
 
   const existing = await db
@@ -908,7 +917,7 @@ export async function getOrCreateSource(data: {
     const existing = await db
       .select({ id: sources.id })
       .from(sources)
-      .where(eq(sources.url, data.url))
+      .where(and(eq(sources.url, data.url), eq(sources.sourceType, data.sourceType)))
       .limit(1);
 
     if (existing.length > 0) {

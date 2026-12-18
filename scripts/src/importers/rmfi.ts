@@ -2,6 +2,7 @@ import {
   getOrCreateSource,
   findOrCreatePerson,
   findOrCreateOrganisation,
+  findOrCreateAppg,
   fetchAndStoreRaw,
   upsertCanonicalRecord,
   upsertInterestDetail,
@@ -23,7 +24,7 @@ import {
   createIngestionRunItem,
 } from "@workspace/db/queries";
 import type { ApiInterest } from "../lib/rmfi-api-parse.js";
-import { parseTravelFromApiInterest, toInterestEntry } from "../lib/rmfi-api-parse.js";
+import { interestCounterparty, parseTravelFromApiInterest, toInterestEntry } from "../lib/rmfi-api-parse.js";
 
 const INTERESTS_API_BASE = "https://interests-api.parliament.uk/api/v1";
 const INTERESTS_ENDPOINT = `${INTERESTS_API_BASE}/Interests`;
@@ -151,6 +152,11 @@ async function main() {
         };
 
         const travelEntry = parseTravelFromApiInterest(interest);
+        // Organisation and APPG named in the register's own structured fields (not guessed from text).
+        const counterparty = interestCounterparty(interest);
+        const appgId = counterparty.appgName
+          ? (await findOrCreateAppg({ name: counterparty.appgName })).id
+          : undefined;
 
         if (travelEntry) {
           const person = await findOrCreatePerson({
@@ -189,6 +195,7 @@ async function main() {
             ...ext,
             personId: person.id,
             organisationId: orgId ?? undefined,
+            appgId,
           });
 
           await upsertTravelDetail({
@@ -246,6 +253,18 @@ async function main() {
             sourceId: source.id,
           });
 
+          let orgId: number | undefined;
+          if (counterparty.orgName) {
+            const org = await findOrCreateOrganisation({
+              name: counterparty.orgName,
+              companiesHouseId: counterparty.companyNumber ?? undefined,
+              nameScope: "rmfi:counterparty",
+              sourceId: source.id,
+            });
+            orgId = org.id;
+          }
+
+          // Title kept as before: older rows without a register id are matched on it (see pipeline step 1b).
           const title = `${entry.category}: ${entry.mpName}`;
           const record = await upsertCanonicalRecord({
             title: title.substring(0, 255),
@@ -255,10 +274,13 @@ async function main() {
             directness: "direct",
             confidenceBand: "medium",
             date: entry.registeredDate ?? undefined,
+            amount: counterparty.amount ?? undefined,
             sourceId: source.id,
             rawSourceRowId: rawRowIds[i],
             ...ext,
             personId: person.id,
+            organisationId: orgId,
+            appgId,
           });
 
           await upsertInterestDetail({

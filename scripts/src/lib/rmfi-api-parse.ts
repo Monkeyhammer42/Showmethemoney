@@ -195,3 +195,82 @@ export function classifyRmfiInterest(interest: ApiInterest):
   if (!description) return { outcome: "skipped", reason: "missing_description" };
   return { outcome: "skipped", reason: "unknown_skip" };
 }
+
+/** Who or what an interest names, taken only from the register's own structured fields. */
+export type InterestCounterparty = {
+  /** Organisation named in the declaration (donor, payer or company). Null for private individuals. */
+  orgName: string | null;
+  /** Companies House number, only when the register itself gives one from Companies House. */
+  companyNumber: string | null;
+  /** How the organisation is linked, in neutral words. */
+  linkLabel: string | null;
+  /** Declared value in GBP, if any. */
+  amount: string | null;
+  /** APPG named in the declaration's own "Appg" field. */
+  appgName: string | null;
+};
+
+const DONOR_CATEGORIES = new Set([
+  "Donations and other support (including loans) for activities as an MP",
+  "Gifts, benefits and hospitality from UK sources",
+  "Gifts and benefits from sources outside the UK",
+]);
+
+const PRIVATE_DONOR = /^(individual|private individual)$/i;
+
+export function interestCounterparty(interest: ApiInterest): InterestCounterparty {
+  const fields = interest.fields ?? [];
+  const category = interest.category?.name?.trim() ?? "";
+  const out: InterestCounterparty = {
+    orgName: null,
+    companyNumber: null,
+    linkLabel: null,
+    amount: null,
+    appgName: cleanAppgName(getFieldValue(fields, "Appg")),
+  };
+
+  if (DONOR_CATEGORIES.has(category)) {
+    const value = getFieldValue(fields, "Value");
+    out.amount = value && /^\d+(\.\d+)?$/.test(value) ? value : null;
+    const status = getFieldValue(fields, "DonorStatus") ?? "";
+    if (!PRIVATE_DONOR.test(status)) {
+      out.orgName = getFieldValue(fields, "DonorCompanyName") ?? getFieldValue(fields, "DonorName");
+      if (/companies house/i.test(getFieldValue(fields, "DonorCompanyIdentifierSource") ?? "")) {
+        out.companyNumber = getFieldValue(fields, "DonorCompanyIdentifier");
+      }
+      out.linkLabel = category.startsWith("Donations") ? "Declared donation or support" : "Declared gift or hospitality";
+    }
+  } else if (category === "Employment and earnings") {
+    const isPrivate = fields.find((f) => f.name === "PayerIsPrivateIndividual")?.value === true;
+    if (!isPrivate) {
+      out.orgName = getFieldValue(fields, "PayerName");
+      out.linkLabel = "Declared employment or earnings";
+    }
+  } else if (category === "Shareholdings") {
+    out.orgName = getFieldValue(fields, "OrganisationName");
+    out.linkLabel = "Declared shareholding";
+  }
+
+  if (out.orgName) out.orgName = out.orgName.replace(/\s+/g, " ").trim().substring(0, 200) || null;
+  if (!out.orgName) {
+    out.companyNumber = null;
+    out.linkLabel = null;
+  }
+  return out;
+}
+
+/**
+ * Members write APPG names in different ways ("APPG for Italy", "Italy APPG",
+ * "All-Party Parliamentary Group for Italy"). Strip only that wording so the same group
+ * gets one page; the rest of the name is kept exactly as written.
+ */
+export function cleanAppgName(raw: string | null): string | null {
+  if (!raw) return null;
+  let s = raw.replace(/\s+/g, " ").trim();
+  s = s.replace(/^(the\s+)?(all[- ]party (parliamentary )?group|appg)\b\s*(for|on|of)?\s*/i, "");
+  s = s.replace(/\s*\b(all[- ]party (parliamentary )?group|appg)\s*$/i, "");
+  s = s.replace(/^the\s+/i, "");
+  s = s.replace(/^[\s:–-]+|[\s:–-]+$/g, "").trim();
+  if (s.length < 2 || /^(n\/?a|none|not applicable)$/i.test(s)) return null;
+  return s.substring(0, 150);
+}
