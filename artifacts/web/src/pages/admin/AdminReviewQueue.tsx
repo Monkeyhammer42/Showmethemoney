@@ -187,7 +187,7 @@ export default function AdminReviewQueue() {
       queryClient.invalidateQueries({ queryKey: ["admin", "review-queue"] });
       setBulkConfirmOpen(false);
       setBulkError(null);
-      alert(`Approved ${result.updated.toLocaleString()} records.`);
+      alert(`Published ${result.updated.toLocaleString()} records (labelled as official-register data, not reviewed).`);
     },
     onError: (err) => {
       setBulkError(err instanceof Error ? err.message : String(err));
@@ -205,10 +205,11 @@ export default function AdminReviewQueue() {
         <Card className="p-4 mb-6 border-emerald-200 bg-emerald-50/50">
           <div className="flex items-center gap-2 mb-3">
             <Zap className="w-5 h-5 text-emerald-600" />
-            <h3 className="font-semibold text-foreground">Bulk approve</h3>
+            <h3 className="font-semibold text-foreground">Publish as official-register data</h3>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
-            Approve many records at once. Use filters to approve by source type, or leave empty to approve all.
+            Publishes <strong>unreviewed</strong> rows labelled “From official register — not individually reviewed”.
+            It does <strong>not</strong> mark anything as reviewed by a person. Official-register imports are already published this way.
             Large batches may take several minutes; if the request times out, use the CLI:{" "}
             <code className="text-xs bg-slate-100 px-1 rounded">pnpm --filter @workspace/scripts run bulk-approve</code>
           </p>
@@ -248,7 +249,7 @@ export default function AdminReviewQueue() {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
             >
               {bulkApproveAll.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-              Bulk approve
+              Publish
             </button>
           </div>
         </Card>
@@ -258,12 +259,12 @@ export default function AdminReviewQueue() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/30" onClick={() => !bulkApproveAll.isPending && setBulkConfirmOpen(false)} aria-hidden />
           <div className="relative bg-white rounded-xl shadow-xl max-w-md w-full p-6">
-            <h3 className="text-lg font-semibold mb-2">Confirm bulk approve</h3>
+            <h3 className="text-lg font-semibold mb-2">Confirm publish</h3>
             <p className="text-sm text-muted-foreground mb-4">
-              This will approve all unreviewed and auto-ingested records
+              This will publish all unreviewed records
               {bulkSourceType ? ` from ${SOURCE_TYPES.find((t) => t.value === bulkSourceType)?.label ?? bulkSourceType}` : ""}
               {bulkLimit && parseInt(bulkLimit, 10) > 0 ? ` (up to ${parseInt(bulkLimit, 10).toLocaleString()})` : ""}.
-              Approved records will appear on the public site. Large batches may take several minutes.
+              They will appear on the public site labelled “From official register — not individually reviewed”. Large batches may take several minutes.
             </p>
             {bulkError && (
               <div className="mb-4 p-2 rounded bg-red-50 text-red-800 text-sm">{bulkError}</div>
@@ -288,7 +289,7 @@ export default function AdminReviewQueue() {
                 disabled={bulkApproveAll.isPending}
                 className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
               >
-                {bulkApproveAll.isPending ? "Approving…" : "Approve"}
+                {bulkApproveAll.isPending ? "Publishing…" : "Publish"}
               </button>
             </div>
           </div>
@@ -414,7 +415,7 @@ export default function AdminReviewQueue() {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
             >
               {bulkApprovePage.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-              Approve all on page
+              I have checked these — mark page as reviewed
             </button>
           </div>
           <div className="space-y-4">

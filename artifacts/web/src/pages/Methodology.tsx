@@ -87,14 +87,14 @@ export default function Methodology() {
           <li><strong>Entity resolution:</strong> Map raw donor and recipient names to canonical Person/Organisation records using slugs and admin verification.</li>
           <li><strong>Merge process:</strong> Duplicate entities are merged via the admin verification panel. Records are reattached to the canonical entity.</li>
           <li><strong>Inferred links:</strong> When Person A is a director of Company X and Company X donated to Person B, we can show an inferred link A→B. These are always marked and carry a lower confidence.</li>
-          <li><strong>Confidence bands:</strong> High = official record or human-verified; Medium = auto-ingested; Low = inferred or disputed.</li>
+          <li><strong>Confidence bands:</strong> High = reviewed by a person; Medium = from an official register, not individually reviewed; Low = inferred or disputed.</li>
         </ul>
 
         <SectionHeading>Limitations</SectionHeading>
         <ul>
           <li><strong>Coverage gaps:</strong> Spousal interests, some registers, and non-reportable activity are not fully captured.</li>
           <li><strong>Update lag:</strong> There is a delay between source publication and our ingest. Parliamentary registers can be days to weeks behind.</li>
-          <li><strong>Data quality:</strong> Auto-ingested records may have minor formatting issues. Human-checked records are verified against the source.</li>
+          <li><strong>Data quality:</strong> Rows from official registers that nobody has reviewed may have minor formatting issues. Rows reviewed by a person have been checked against the source.</li>
           <li><strong>Known issues:</strong> See our <Link href="/corrections">corrections page</Link> for reported and resolved issues.</li>
         </ul>
 
@@ -104,9 +104,9 @@ export default function Methodology() {
         <SectionHeading>Review Statuses</SectionHeading>
         <p>To provide transparency on the quality of our data, every record has a review status:</p>
         <ul>
-          <li><strong>Auto-Ingested:</strong> Parsed by our systems without human review. High likelihood of minor formatting artifacts.</li>
-          <li><strong>Human Checked:</strong> Verified by a researcher against the original source document.</li>
-          <li><strong>Disputed:</strong> Currently under investigation due to user reports or conflicting sources.</li>
+          <li><strong>From official register — not individually reviewed:</strong> Copied automatically from an official register (UK Parliament, Electoral Commission, Companies House). Nobody has checked this row by hand, so small formatting errors are possible. The source link shows the original.</li>
+          <li><strong>Reviewed by a person:</strong> Checked by a researcher against the original source document.</li>
+          <li><strong>Disputed:</strong> Under investigation after a report or conflicting sources. Disputed rows are hidden until resolved.</li>
           <li><strong>Corrected:</strong> Modified from the original raw parse to fix a known error.</li>
         </ul>
 

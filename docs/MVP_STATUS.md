@@ -28,7 +28,7 @@ Last updated: 18 December 2026.
 Graph explorer / influence paths, pattern panels, network insights, councils and planning, government contracts and the query builder are still in the code. They were reworded for neutrality, but not otherwise reviewed. Three automated tests for path-finding and pattern features were already failing and are marked skipped (`artifacts/api-server/src/tests/analytics-api.test.ts`).
 
 ## Open decisions
-1. **How unreviewed data appears publicly.** Imports start as *auto-ingested*, and public pages only show reviewed rows. With tens of thousands of official-register rows, manual review won't keep up, and `bulk-approve` would wrongly label rows "Human checked". Suggested: show auto-ingested rows from official registers, labelled "From official register — not individually reviewed".
+1. ~~How unreviewed data appears publicly~~ — **decided:** official-register rows are shown labelled "From official register — not individually reviewed"; only a person's review sets "Reviewed by a person".
 2. **Electoral Commission recipients.** Parties and other regulated entities are currently stored as *people*. They should probably be organisations.
 3. **Site name.** "UK Political Interests Tracker" is a neutral placeholder; change it in `artifacts/web/src/lib/site.ts`.
 4. **Existing data.** Data imported before these changes was merged by name. A fresh re-import is recommended (see `docs/HOSTING.md`).

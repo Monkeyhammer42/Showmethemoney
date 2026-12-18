@@ -47,7 +47,7 @@ export default function Corrections() {
 
         <SectionHeading className="mt-12">Automated Ingestion Notice</SectionHeading>
         <p>
-          Many records on this platform are marked as <strong>Auto-Ingested</strong>. This means they were extracted from public PDFs, CSVs, or APIs using automated scripts. Because government reporting formats frequently change without notice, formatting errors (such as merged names or split currency values) can occur. We rely on the community and human spot-checks to elevate these records to <strong>Human Checked</strong> status over time.
+          Many records on this platform are labelled <strong>From official register — not individually reviewed</strong>. This means they were extracted from public PDFs, CSVs, or APIs using automated scripts. Because government reporting formats frequently change without notice, formatting errors (such as merged names or split currency values) can occur. We rely on the community and human spot-checks to elevate these records to <strong>Reviewed by a person</strong> status over time.
         </p>
       </div>
     </Container>

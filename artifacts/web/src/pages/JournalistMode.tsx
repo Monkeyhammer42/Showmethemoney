@@ -147,10 +147,8 @@ export default function JournalistMode() {
               onChange={(e) => handleFilterChange("reviewStatus", e.target.value)}
             >
               <option value="">All statuses</option>
-              <option value="human_checked">Human checked</option>
-              <option value="auto_ingested">Auto-ingested</option>
-              <option value="unreviewed">Unreviewed</option>
-              <option value="disputed">Disputed</option>
+              <option value="auto_ingested">From official register — not individually reviewed</option>
+              <option value="human_checked">Reviewed by a person</option>
               <option value="corrected">Corrected</option>
             </select>
           </div>

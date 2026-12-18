@@ -75,7 +75,6 @@ router.get("/public/records", async (req, res) => {
       page,
       limit,
       recordType,
-      reviewStatus: "human_checked",
     });
     res.json(result);
   } catch (err) {

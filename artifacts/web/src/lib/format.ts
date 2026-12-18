@@ -131,9 +131,9 @@ export function formatConfidenceBandLabel(band: string): string {
 
 export function formatReviewStatusLabel(status: string): string {
   const map: Record<string, string> = {
-    unreviewed: "Unreviewed",
-    auto_ingested: "Auto-Ingested",
-    human_checked: "Human Checked",
+    unreviewed: "Not yet published",
+    auto_ingested: "From official register — not individually reviewed",
+    human_checked: "Reviewed by a person",
     disputed: "Disputed",
     corrected: "Corrected",
   };

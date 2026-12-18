@@ -200,10 +200,8 @@ export default function RecordsIndex() {
               onChange={(e) => handleFilterChange("reviewStatus", e.target.value)}
             >
               <option value="">All Statuses</option>
-              <option value="human_checked">Human Checked</option>
-              <option value="auto_ingested">Auto-Ingested</option>
-              <option value="unreviewed">Unreviewed</option>
-              <option value="disputed">Disputed</option>
+              <option value="auto_ingested">From official register — not individually reviewed</option>
+              <option value="human_checked">Reviewed by a person</option>
               <option value="corrected">Corrected</option>
             </select>
           </div>

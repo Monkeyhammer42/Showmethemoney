@@ -26,8 +26,7 @@ Why: one file (`render.yaml`) creates everything, the database is managed and ba
 3. When asked, paste your **Companies House API key** (get it free: https://developer.company-information.service.gov.uk/ → *Your applications* → *Create* → *REST* key). `ADMIN_API_KEY` is generated for you; copy it from the service's *Environment* tab to sign in at `/admin/login`.
 4. Click **Apply**. The first deploy builds the image, creates the tables (`pnpm db:push`) and starts the site.
 5. **First data load** (once): in the cron job page click **Trigger run**. The first run is long (Electoral Commission history is big), so later weekly runs are much quicker.
-6. Approve data: imported rows start as *auto-ingested*. Public pages currently only show approved rows, so review them at `/admin/review`.
-   ⚠️ There is also a `bulk-approve` script, but it labels every row **"Human checked"** even though nobody checked them. Don't use it until we decide how unreviewed official-register data should appear (see `docs/MVP_STATUS.md`, "Open decisions").
+6. Imported rows appear straight away, labelled **"From official register — not individually reviewed"**. When you check a row against its source at `/admin/review`, it becomes **"Reviewed by a person"**. Disputed rows are hidden. (The `bulk-approve` script now only publishes *unreviewed* rows with the official-register label; it never marks anything as reviewed.)
 7. Review possible duplicates and Companies House name matches at `/admin/verification`.
 
 ### Custom domain
