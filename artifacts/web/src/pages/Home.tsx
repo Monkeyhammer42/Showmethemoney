@@ -38,78 +38,70 @@ export default function Home() {
 
   return (
     <div className="flex flex-col w-full min-w-0">
-      <section className="relative overflow-hidden bg-slate-900 text-white py-24 lg:py-32">
-        <div className="absolute inset-0 z-0 opacity-20">
-          <img 
-            src={`${import.meta.env.BASE_URL}images/hero-bg.png`} 
-            alt="Institutional background" 
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent" />
-        </div>
-        
-        <Container className="relative z-10 flex flex-col items-center text-center">
-          <Badge className="mb-6 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-colors">
-            {SITE_NAME}
-          </Badge>
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-serif font-bold tracking-tight max-w-4xl leading-tight text-white">
-            Public records on <span className="text-emerald-400">UK politics</span>, in one place.
-          </h1>
-          <p className="mt-6 text-lg md:text-xl text-slate-300 max-w-2xl leading-relaxed">
-            See donations, declared interests, roles and sponsored travel as published in official registers. Every item links to its original source.
-          </p>
-          
-          <div className="w-full max-w-2xl mt-10">
-            <form onSubmit={handleSearch} className="relative flex items-center">
-              <Search className="absolute left-4 w-6 h-6 text-slate-400" />
-              <input 
-                name="q"
-                type="text" 
-                placeholder="Search by name, constituency, or organisation..." 
-                className="w-full pl-14 pr-32 py-4 md:py-5 rounded-2xl bg-white text-slate-900 text-lg border-2 border-transparent focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 transition-all shadow-xl"
-              />
-              <button 
-                type="submit"
-                className="absolute right-2 top-2 bottom-2 px-6 bg-primary hover:opacity-90 text-primary-foreground rounded-xl font-medium transition-opacity"
-              >
-                Search
-              </button>
-            </form>
+      {/* Hero: blue "desktop sky" band with a search window */}
+      <section className="bg-gradient-to-b from-[#1d5fc8] via-[#1d70b8] to-[#3a8ad6] text-white border-b-4 border-[#0a3f9e]">
+        <Container className="py-12 md:py-16 grid lg:grid-cols-[1.1fr_1fr] gap-10 items-center">
+          <div>
+            <h1 className="text-4xl md:text-5xl font-bold leading-tight text-white">
+              Public records on UK politics, in one place.
+            </h1>
+            <p className="mt-5 text-lg md:text-xl text-white max-w-xl leading-relaxed">
+              See donations, declared interests, roles and sponsored travel as published in official registers. Every item links to its original source.
+            </p>
+          </div>
+
+          <div className="win text-[#0b0c0c]">
+            <div className="win-titlebar">
+              <Search className="w-4 h-4" aria-hidden="true" />
+              <span>Search public records</span>
+            </div>
+            <div className="win-body bg-[#f7f6f0]">
+              <form onSubmit={handleSearch} role="search">
+                <label htmlFor="home-search" className="block font-bold mb-1">
+                  Name, constituency or organisation
+                </label>
+                <p id="home-search-hint" className="text-sm text-[#505a5f] mb-2">For example, an MP’s name or a company.</p>
+                <div className="flex gap-2">
+                  <input
+                    id="home-search"
+                    name="q"
+                    type="search"
+                    aria-describedby="home-search-hint"
+                    className="flex-1 min-w-0 px-3 py-2.5 text-lg bg-white border-2 border-[#0b0c0c] rounded-[2px]"
+                  />
+                  <button type="submit" className="btn-primary text-lg">
+                    Search
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </Container>
       </section>
 
-      <section className="py-16 bg-white border-b border-slate-100">
+      <section className="py-12 bg-white border-b border-[#b1b4b6]">
         <Container>
-          <div className="mb-10">
-            <h2 className="text-2xl font-serif font-bold text-slate-900 flex items-center gap-2">
-              <Compass className="w-6 h-6 text-primary" />
-              Start here
-            </h2>
-            <p className="mt-2 text-slate-600">
-              Three ways to explore the data.
-            </p>
-          </div>
-          <div className="grid md:grid-cols-3 gap-6">
-            <Link href="/search">
-              <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Find your MP</h4>
-                <p className="text-sm text-slate-500 mt-1">Search by name or constituency. View their donations, interests, and financial links in one place.</p>
-              </Card>
-            </Link>
-            <Link href="/journalist?recordType=donation">
-              <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Browse donations</h4>
-                <p className="text-sm text-slate-500 mt-1">Filter by amount, sector, party, and date. Share your filter with a copyable link.</p>
-              </Card>
-            </Link>
-            <Link href="/graph-explorer">
-              <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Explore links</h4>
-                <p className="text-sm text-slate-500 mt-1">See which people and organisations are linked through published donations and interests. Filter by date for historical views.</p>
-              </Card>
-            </Link>
-          </div>
+          <h2 className="text-2xl font-bold flex items-center gap-2">
+            <Compass className="w-6 h-6 text-[#1d70b8]" aria-hidden="true" />
+            Start here
+          </h2>
+          <p className="mt-2 mb-6 text-[#3f474b]">Three ways to explore the data.</p>
+          <ul className="grid md:grid-cols-3 gap-6">
+            {[
+              { href: "/search", title: "Find your MP", body: "Search by name or constituency. See their roles, donations, interests and travel in one place." },
+              { href: "/journalist?recordType=donation", title: "Browse donations", body: "Filter by amount, party and date. Share your filter with a copyable link." },
+              { href: "/graph-explorer", title: "Connections map", body: "See which people and organisations are linked through published records. Each line links to its source." },
+            ].map((c) => (
+              <li key={c.href}>
+                <Link href={c.href} className="group block h-full no-underline text-[#0b0c0c]">
+                  <Card className="p-5 h-full group-hover:border-[#0a3f9e] group-hover:shadow-md transition-shadow">
+                    <h3 className="font-bold text-lg text-[#1d70b8] underline underline-offset-2 group-hover:decoration-[3px]">{c.title}</h3>
+                    <p className="text-[#3f474b] mt-2">{c.body}</p>
+                  </Card>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </Container>
       </section>
 
@@ -118,7 +110,7 @@ export default function Home() {
           <Container>
             <div className="mb-8">
               <h2 className="text-2xl font-serif font-bold text-slate-900 flex items-center gap-2">
-                <TrendingUp className="w-6 h-6 text-emerald-600" />
+                <TrendingUp className="w-6 h-6 text-emerald-600" aria-hidden="true" />
                 Recently recorded donations
               </h2>
               <p className="mt-2 text-slate-600 text-sm">
@@ -154,38 +146,38 @@ export default function Home() {
       <section className="py-20 bg-white">
         <Container>
           <div className="text-center mb-16">
-            <h2 className="text-3xl font-serif font-bold text-slate-900">How the Tracker Works</h2>
+            <h2 className="text-3xl font-serif font-bold text-slate-900">How this site works</h2>
             <p className="mt-4 text-slate-600 max-w-2xl mx-auto">
-              Source documents become structured records. Records become a graph of connections. Every claim traces back to evidence.
+              Source documents become structured records. Records show who is linked to what. Every item traces back to its source.
             </p>
           </div>
 
           <div className="grid md:grid-cols-3 gap-8">
-            <Card className="p-8 border-none shadow-md bg-slate-50">
-              <div className="w-12 h-12 bg-primary/10 text-primary rounded-xl flex items-center justify-center mb-6">
+            <Card className="p-8">
+              <div aria-hidden="true" className="w-12 h-12 bg-primary/10 text-primary rounded-xl flex items-center justify-center mb-6">
                 <Database className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-bold mb-3 text-slate-900">1. Raw Source Layer</h3>
+              <h3 className="text-xl font-bold mb-3 text-slate-900">1. Official sources</h3>
               <p className="text-slate-600 leading-relaxed">
                 We begin by ingesting original source documents, such as the Register of Members' Financial Interests or Electoral Commission data.
               </p>
             </Card>
 
-            <Card className="p-8 border-none shadow-md bg-slate-50">
-              <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-xl flex items-center justify-center mb-6">
+            <Card className="p-8">
+              <div aria-hidden="true" className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-xl flex items-center justify-center mb-6">
                 <Shield className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-bold mb-3 text-slate-900">2. Canonical Records</h3>
+              <h3 className="text-xl font-bold mb-3 text-slate-900">2. One record per item</h3>
               <p className="text-slate-600 leading-relaxed">
                 Raw data is parsed into structured, canonical records (like a specific donation or registered interest). Every record links back to its exact source.
               </p>
             </Card>
 
-            <Card className="p-8 border-none shadow-md bg-slate-50">
-              <div className="w-12 h-12 bg-purple-100 text-purple-700 rounded-xl flex items-center justify-center mb-6">
+            <Card className="p-8">
+              <div aria-hidden="true" className="w-12 h-12 bg-purple-100 text-purple-700 rounded-xl flex items-center justify-center mb-6">
                 <LinkIcon className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-bold mb-3 text-slate-900">3. Derived Relationships</h3>
+              <h3 className="text-xl font-bold mb-3 text-slate-900">3. Links between records</h3>
               <p className="text-slate-600 leading-relaxed">
                 We establish connections between entities. We explicitly separate direct, declared links from inferred relationships.
               </p>

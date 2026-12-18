@@ -105,8 +105,8 @@ export function describeEdgeDirection(
   targetName: string,
 ): string {
   const r = relationType.toLowerCase();
-  if (r === "donated_to") return `Payment: ${sourceName} → ${targetName}`;
-  if (r === "received_donation_from") return `Payment: ${sourceName} → ${targetName} (donation received)`;
+  if (r === "donated_to") return `Donation: ${sourceName} → ${targetName}`;
+  if (r === "received_donation_from") return `Donation: ${targetName} → ${sourceName}`;
   if (r === "has_interest_in") return `Declared: ${sourceName} → ${targetName}`;
   if (r === "officer_of" || r === "director_of" || r === "psc_of") return `Role: ${sourceName} → ${targetName}`;
   if (r === "supports_appg") return `APPG link: ${sourceName} ↔ ${targetName}`;
@@ -119,7 +119,7 @@ export function describeEdgeDirection(
 export function reviewStatusShort(status: string): string {
   const m: Record<string, string> = {
     unreviewed: "Unreviewed",
-    auto_ingested: "Auto-ingested",
+    auto_ingested: "Official register (not individually reviewed)",
     human_checked: "Reviewed",
     disputed: "Disputed",
     corrected: "Corrected",

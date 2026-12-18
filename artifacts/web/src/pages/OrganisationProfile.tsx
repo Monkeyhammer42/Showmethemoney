@@ -213,17 +213,6 @@ export default function OrganisationProfile() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: centrality } = useQuery({
-    queryKey: ["organisation-centrality", slug],
-    queryFn: async () => {
-      const res = await fetch(`/api/organisations/${encodeURIComponent(slug)}/centrality`);
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
-      return res.json() as Promise<{ highlyConnected: boolean }>;
-    },
-    enabled: slug.length > 0,
-    staleTime: 10 * 60 * 1000,
-  });
 
   const { data: parliamentOrg } = useQuery({
     queryKey: ["organisation-parliament", slug],
@@ -399,7 +388,6 @@ export default function OrganisationProfile() {
     : "";
 
   const profileTags = [
-    ...(centrality?.highlyConnected ? ["Highly connected"] : []),
     ...(chCompanyNo ? ["Company"] : []),
   ];
 
@@ -652,8 +640,6 @@ export default function OrganisationProfile() {
           entityId={organisation.id}
           name={organisation.name}
           slug={organisation.slug}
-          title="Donations and gifts (network)"
-          description="Explore connections from this organisation to people, APPGs, and others."
         />
 
         <Link

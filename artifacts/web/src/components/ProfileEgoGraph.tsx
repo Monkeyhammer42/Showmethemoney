@@ -4,12 +4,11 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Loader2, AlertCircle, Network, LayoutGrid, ExternalLink } from "lucide-react";
-import { ConnectionGraph, type LinkData } from "@/components/ConnectionGraph";
-import { GraphExplorerCardTree } from "@/components/GraphExplorerCardTree";
+import { Loader2, AlertCircle, Network, List } from "lucide-react";
+import { ConnectionGraph, ConnectionsLegend, ConnectionsList, type LinkData } from "@/components/ConnectionGraph";
 import { GraphEvidenceSheet, type SelectedGraphEdge } from "@/components/GraphEvidenceSheet";
 import { getGraphExplorerExploreRoute } from "@/lib/routes";
-import { Card } from "@/components/shared";
+import { Window } from "@/components/shared";
 
 type EntityType = "person" | "organisation" | "appg";
 
@@ -28,6 +27,7 @@ type EgoGraphResponse = {
     relationType: string;
     label: string | null;
     directness: string;
+    reviewStatus?: string;
     recordId: number;
     recordTitle: string;
     recordDate: string | null;
@@ -59,7 +59,7 @@ function toSelectedEdge(
     label: l.label,
     directness: l.directness ?? "direct",
     confidenceBand: "medium",
-    reviewStatus: "human_checked",
+    reviewStatus: l.reviewStatus ?? "auto_ingested",
     recordId: l.recordId,
     recordTitle: l.recordTitle,
     recordDate: l.recordDate,
@@ -76,14 +76,13 @@ export function ProfileEgoGraph({
   entityId,
   name,
   slug,
-  title = "Network graph",
-  description = "Same graph and card-tree views as the Graph Explorer: hover edges for amounts and direction, click for evidence.",
+  title = "Connections map",
+  description = "People and organisations linked to this profile through published records. Select a line for its evidence, or switch to the list view.",
   graphDepth = 3,
   limit = 150,
 }: Props) {
-  const [viewLayout, setViewLayout] = React.useState<"graph" | "cards">("graph");
+  const [viewLayout, setViewLayout] = React.useState<"graph" | "list">("graph");
   const [hiddenNodeIds, setHiddenNodeIds] = React.useState<Set<string>>(new Set());
-  const [pinnedNodeIds, setPinnedNodeIds] = React.useState<Set<string>>(new Set());
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [selectedEdge, setSelectedEdge] = React.useState<SelectedGraphEdge | null>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -114,7 +113,6 @@ export function ProfileEgoGraph({
 
   React.useEffect(() => {
     setHiddenNodeIds(new Set());
-    setPinnedNodeIds(new Set());
   }, [entityParam, graphDepth, limit]);
 
   const graphData = React.useMemo(() => {
@@ -133,121 +131,95 @@ export function ProfileEgoGraph({
     [graphData.nodes],
   );
 
+  const toggleCls = (on: boolean) => `btn-bevel !py-1 text-sm`;
+
   return (
-    <Card className="overflow-hidden border-border/90 p-0">
-      <div className="border-b border-border/80 bg-muted/30 px-4 py-3 sm:px-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">{title}</h2>
-            <p className="mt-1 text-sm text-muted-foreground max-w-3xl">{description}</p>
+    <Window
+      title={title}
+      icon={<Network className="h-4 w-4" />}
+      bodyClassName="p-0"
+      actions={
+        <Link
+          href={getGraphExplorerExploreRoute(entityType, entityId, name, slug)}
+          className="text-xs font-normal text-white underline underline-offset-2 hover:decoration-2 whitespace-nowrap"
+        >
+          Open full map
+        </Link>
+      }
+    >
+      <div className="border-b border-[#b1b4b6] bg-[#f7f6f0] px-4 py-3 space-y-3">
+        <p className="text-sm text-[#3f474b] max-w-3xl">{description}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ConnectionsLegend />
+          <div className="flex items-center gap-1" role="group" aria-label="View">
+            <button type="button" className={toggleCls(viewLayout === "graph")} aria-pressed={viewLayout === "graph"} onClick={() => setViewLayout("graph")}>
+              <Network className="h-4 w-4" aria-hidden="true" /> Map
+            </button>
+            <button type="button" className={toggleCls(viewLayout === "list")} aria-pressed={viewLayout === "list"} onClick={() => setViewLayout("list")}>
+              <List className="h-4 w-4" aria-hidden="true" /> List
+            </button>
           </div>
-          <Link
-            href={getGraphExplorerExploreRoute(entityType, entityId, name, slug)}
-            className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-          >
-            Open in Graph Explorer <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
         </div>
+        {egoData && (
+          <p className="text-xs text-[#505a5f]">
+            {graphData.nodes.length} entities · {graphData.links.length} records. Lines show that a record exists; they do not suggest cause or wrongdoing.
+            {hiddenNodeIds.size > 0 && (
+              <>
+                {" "}
+                <button type="button" className="link" onClick={() => setHiddenNodeIds(new Set())}>
+                  Show {hiddenNodeIds.size} hidden
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       <div ref={containerRef} className="relative min-h-[380px]">
         {isLoading && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/70" role="status">
+            <Loader2 className="h-10 w-10 animate-spin text-[#1d70b8]" aria-hidden="true" />
+            <span className="sr-only">Loading connections</span>
           </div>
         )}
 
         {isError && (
-          <div className="flex items-start gap-2 p-4 text-sm text-red-800 dark:text-red-200">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            {error instanceof Error ? error.message : "Could not load graph"}
+          <div className="flex items-start gap-2 p-4 text-sm text-[#942514]" role="alert">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            {error instanceof Error ? error.message : "Could not load connections"}
           </div>
         )}
 
-        {egoData && graphData.nodes.length === 0 && !isLoading && (
-          <div className="p-6 text-sm text-muted-foreground">No graph nodes returned.</div>
+        {egoData && graphData.nodes.length <= 1 && !isLoading && (
+          <div className="p-6 text-sm text-[#505a5f]">No linked people or organisations yet.</div>
         )}
 
-        {egoData && graphData.nodes.length > 0 && (
-          <>
-            <div className="absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <span className="text-xs font-medium text-foreground bg-background/95 border border-border px-2.5 py-1 rounded-md shadow-sm">
-                  {graphData.nodes.length} nodes · {graphData.links.length} links
-                </span>
-                <div className="flex rounded-lg border border-border bg-background/95 p-0.5 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => setViewLayout("graph")}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                      viewLayout === "graph" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/80"
-                    }`}
-                    title="Radial graph"
-                  >
-                    <Network className="h-3.5 w-3.5" />
-                    Graph
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewLayout("cards")}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                      viewLayout === "cards" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/80"
-                    }`}
-                    title="Layered card tree"
-                  >
-                    <LayoutGrid className="h-3.5 w-3.5" />
-                    Cards
-                  </button>
-                </div>
-              </div>
-              {hiddenNodeIds.size > 0 && viewLayout === "graph" && (
-                <button
-                  type="button"
-                  onClick={() => setHiddenNodeIds(new Set())}
-                  className="text-xs px-2 py-1 rounded-lg border border-border bg-background/95 hover:bg-muted/60"
-                >
-                  Restore {hiddenNodeIds.size} hidden
-                </button>
-              )}
+        {egoData && graphData.nodes.length > 1 &&
+          (viewLayout === "graph" ? (
+            <div className="h-[min(62vh,600px)] w-full min-h-[380px]">
+              <ConnectionGraph
+                center={egoData.center}
+                nodes={graphData.nodes}
+                links={graphData.links}
+                width={dimensions.width}
+                height={dimensions.height}
+                onHideNode={(id) => setHiddenNodeIds((s) => new Set([...s, id]))}
+                onLinkClick={openEdge}
+              />
             </div>
-
-            {viewLayout === "graph" ? (
-              <div className="h-[min(52vh,520px)] w-full min-h-[360px]">
-                <ConnectionGraph
-                  center={egoData.center}
-                  nodes={graphData.nodes}
-                  links={graphData.links}
-                  width={dimensions.width}
-                  height={dimensions.height}
-                  hiddenNodeIds={hiddenNodeIds}
-                  pinnedNodeIds={pinnedNodeIds}
-                  onHideNode={(id) => setHiddenNodeIds((s) => new Set([...s, id]))}
-                  onPinNode={(id) =>
-                    setPinnedNodeIds((s) => {
-                      const next = new Set(s);
-                      if (next.has(id)) next.delete(id);
-                      else next.add(id);
-                      return next;
-                    })
-                  }
-                  onLinkClick={openEdge}
-                />
-              </div>
-            ) : (
-              <div className="max-h-[min(70vh,640px)] w-full overflow-y-auto bg-slate-50 dark:bg-slate-950/50">
-                <GraphExplorerCardTree
-                  centerKey={`${egoData.center.entityType}:${egoData.center.entityId}`}
-                  nodes={graphData.nodes}
-                  links={graphData.links}
-                  onLinkActivate={openEdge}
-                />
-              </div>
-            )}
-          </>
-        )}
+          ) : (
+            <div className="max-h-[min(70vh,640px)] overflow-y-auto px-4 py-2">
+              <ConnectionsList
+                centerKey={`${egoData.center.entityType}:${egoData.center.entityId}`}
+                nodes={graphData.nodes}
+                links={graphData.links}
+                onLinkActivate={openEdge}
+              />
+            </div>
+          ))}
       </div>
 
       <GraphEvidenceSheet open={sheetOpen} onOpenChange={setSheetOpen} selectedEdge={selectedEdge} />
-    </Card>
+    </Window>
   );
 }

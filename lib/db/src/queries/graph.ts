@@ -676,6 +676,7 @@ export type EgoGraphEdge = {
   relationType: string;
   label: string | null;
   directness: string;
+  reviewStatus: string;
   recordId: number;
   recordTitle: string;
   recordDate: string | null;
@@ -735,6 +736,7 @@ export async function getEgoGraph(opts: {
         relationType: String(e.relationType),
         label: e.label ? String(e.label) : null,
         directness: String(e.directness),
+        reviewStatus: String(e.reviewStatus),
         recordId: e.recordId as number,
         recordTitle: String(e.recordTitle),
         recordDate: e.recordDate ? new Date(e.recordDate).toISOString() : null,

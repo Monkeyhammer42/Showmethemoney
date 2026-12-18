@@ -63,17 +63,6 @@ export default function PersonProfile() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: centrality } = useQuery({
-    queryKey: ["person-centrality", slug],
-    queryFn: async () => {
-      const res = await fetch(`/api/people/${encodeURIComponent(slug)}/centrality`);
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(await res.text().catch(() => res.statusText));
-      return res.json() as Promise<{ highlyConnected: boolean }>;
-    },
-    enabled: slug.length > 0,
-    staleTime: 10 * 60 * 1000,
-  });
 
   const { data: parliament, isLoading: parliamentLoading } = useQuery({
     queryKey: ["person-parliament", slug],
@@ -273,7 +262,6 @@ export default function PersonProfile() {
         title={person.name}
         subtitle={subtitle}
         stats={stats}
-        tags={centrality?.highlyConnected ? ["Highly connected"] : undefined}
       />
 
       {showOneConnectedGraph && (
@@ -627,8 +615,6 @@ export default function PersonProfile() {
             entityId={person.id}
             name={person.name}
             slug={person.slug}
-            title="Donations and interests (network)"
-            description="Explore connections from this person to organisations, APPGs, and others. Switch between graph and card tree; hover edges for amounts."
           />
 
           <Link

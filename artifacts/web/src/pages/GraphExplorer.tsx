@@ -1,12 +1,11 @@
 import * as React from "react";
 import { Container, Card, Badge, EmptyState } from "@/components/shared";
 import { Link, useSearch, useLocation } from "wouter";
-import { Loader2, Link2, AlertCircle, Network, Copy, Download, LayoutGrid } from "lucide-react";
+import { Loader2, Link2, AlertCircle, Network, Copy, Download, List } from "lucide-react";
 import { GraphEvidenceSheet, type SelectedGraphEdge } from "@/components/GraphEvidenceSheet";
 import { GraphEntityPicker, type PickedEntity } from "@/components/GraphEntityPicker";
 import { getEntityRoute } from "@/lib/routes";
-import { ConnectionGraph } from "@/components/ConnectionGraph";
-import { GraphExplorerCardTree } from "@/components/GraphExplorerCardTree";
+import { ConnectionGraph, ConnectionsLegend, ConnectionsList, type LinkData } from "@/components/ConnectionGraph";
 import { getExploreQueue, shiftNextExplore } from "@/lib/graphExploreQueue";
 
 type EntityType = "person" | "organisation" | "appg";
@@ -85,11 +84,6 @@ function toGraphParam(p: PickedEntity) {
   return `${p.entityType}:${p.id}`;
 }
 
-const NODE_COLORS: Record<EntityType, string> = {
-  person: "#0ea5e9",
-  organisation: "#8b5cf6",
-  appg: "#f59e0b",
-};
 
 const DATE_PRESETS: { value: string; label: string; dateFrom?: string; dateTo?: string }[] = [
   { value: "", label: "All dates" },
@@ -105,7 +99,7 @@ function evidenceBadgeVariant(band: "High" | "Medium" | "Low") {
 }
 
 export default function GraphExplorer() {
-  const [viewLayout, setViewLayout] = React.useState<"graph" | "cards">("graph");
+  const [viewLayout, setViewLayout] = React.useState<"graph" | "list">("graph");
   const [mode, setMode] = React.useState<"explore" | "path">("explore");
   const [explorePick, setExplorePick] = React.useState<PickedEntity | null>(null);
   const [fromPick, setFromPick] = React.useState<PickedEntity | null>(null);
@@ -326,11 +320,11 @@ export default function GraphExplorer() {
     <div className="min-h-screen flex flex-col min-w-0">
       <div className="shrink-0 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 overflow-x-auto">
         <Container className="py-6">
-          <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground">Graph Explorer</h1>
+          <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground">Connections map</h1>
           <p className="mt-2 text-sm text-muted-foreground max-w-3xl">
             Choose <strong>Explore network</strong> to load donations, interests, and travel links around one entity up to a set depth.
             Choose <strong>Find path</strong> to search for a shortest chain between two entities (when the API finds one). Use the date range to
-            limit evidence to a period. After a graph loads, use pan (drag background), zoom (wheel), and the toolbar to reset the view.
+            limit evidence to a period. On the map, drag to move, use the + / − buttons (or Ctrl + scroll) to zoom, and press Tab to move between entities. The List view shows the same links as a table.
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2 relative z-20">
@@ -534,42 +528,6 @@ export default function GraphExplorer() {
             )}
           </Card>
 
-          <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
-            <span className="font-medium">Nodes:</span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: NODE_COLORS.person }} /> Person
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: NODE_COLORS.organisation }} /> Organisation
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: NODE_COLORS.appg }} /> APPG
-            </span>
-            <span className="mx-1">·</span>
-            <span className="font-medium">Connections:</span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#14b8a6" }} /> Donations
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#6366f1" }} /> Interests
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#f59e0b" }} /> Travel
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#64748b" }} /> Officer/Director
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#8b5cf6" }} /> APPG support
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 rounded" style={{ backgroundColor: "#e11d48" }} /> Lobbied
-            </span>
-            <span className="mx-1">·</span>
-            <span className="font-medium">Hover node:</span>
-            <span>× hide</span>
-            <span>○ pin</span>
-          </div>
         </Container>
       </div>
 
@@ -627,30 +585,17 @@ export default function GraphExplorer() {
                 <span className="text-sm font-medium text-foreground bg-white/95 dark:bg-slate-800/95 border border-border px-3 py-1.5 rounded-lg shadow-sm">
                   {graphData.nodes.length} nodes · {graphData.links.length} connection{graphData.links.length !== 1 ? "s" : ""}
                 </span>
-                <div className="flex rounded-lg border border-border bg-white/95 dark:bg-slate-800/95 p-0.5 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => setViewLayout("graph")}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                      viewLayout === "graph" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/80"
-                    }`}
-                    title="Radial graph"
-                  >
-                    <Network className="h-3.5 w-3.5" />
-                    Graph
+                <div className="flex items-center gap-1" role="group" aria-label="View">
+                  <button type="button" className="btn-bevel !py-1 text-sm" aria-pressed={viewLayout === "graph"} onClick={() => setViewLayout("graph")}>
+                    <Network className="h-4 w-4" aria-hidden="true" /> Map
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewLayout("cards")}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                      viewLayout === "cards" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/80"
-                    }`}
-                    title="Layered card tree"
-                  >
-                    <LayoutGrid className="h-3.5 w-3.5" />
-                    Cards
+                  <button type="button" className="btn-bevel !py-1 text-sm" aria-pressed={viewLayout === "list"} onClick={() => setViewLayout("list")}>
+                    <List className="h-4 w-4" aria-hidden="true" /> List
                   </button>
                 </div>
+              </div>
+              <div className="rounded-md border border-[#8f9bae] bg-white/95 px-3 py-2 shadow-sm">
+                <ConnectionsLegend className="text-xs" />
               </div>
               {hiddenNodeIds.size > 0 && viewLayout === "graph" && (
                 <button
@@ -659,15 +604,6 @@ export default function GraphExplorer() {
                   className="text-xs px-2 py-1 rounded-lg border border-border bg-white/95 hover:bg-muted/60"
                 >
                   Restore {hiddenNodeIds.size} hidden node{hiddenNodeIds.size !== 1 ? "s" : ""}
-                </button>
-              )}
-              {viewLayout === "graph" && (
-                <button
-                  type="button"
-                  onClick={() => setGraphResetNonce((n) => n + 1)}
-                  className="text-xs px-2 py-1 rounded-lg border border-border bg-white/95 hover:bg-muted/60"
-                >
-                  Reset pan & zoom
                 </button>
               )}
             </div>
@@ -698,7 +634,7 @@ export default function GraphExplorer() {
                   label: l.label,
                   directness: l.directness ?? "direct",
                   confidenceBand: "medium",
-                  reviewStatus: "human_checked",
+                  reviewStatus: (l as LinkData).reviewStatus ?? "auto_ingested",
                   recordId: l.recordId,
                   recordTitle: l.recordTitle,
                   recordDate: l.recordDate,
@@ -712,8 +648,8 @@ export default function GraphExplorer() {
               }}
             />
             ) : (
-              <div className="h-full min-h-[50vh] w-full overflow-y-auto bg-slate-50 dark:bg-slate-950/50">
-                <GraphExplorerCardTree
+              <div className="h-full min-h-[50vh] w-full overflow-y-auto bg-white px-4 pt-28 pb-4">
+                <ConnectionsList
                   centerKey={`${egoData.center.entityType}:${egoData.center.entityId}`}
                   nodes={graphData.nodes}
                   links={graphData.links}
@@ -725,7 +661,7 @@ export default function GraphExplorer() {
                       label: l.label,
                       directness: l.directness ?? "direct",
                       confidenceBand: "medium",
-                      reviewStatus: "human_checked",
+                      reviewStatus: (l as LinkData).reviewStatus ?? "auto_ingested",
                       recordId: l.recordId,
                       recordTitle: l.recordTitle,
                       recordDate: l.recordDate,

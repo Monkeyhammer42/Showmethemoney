@@ -33,7 +33,7 @@ export function Card({
 }) {
   return (
     <div
-      className={cn("bg-card border border-border/50 rounded-xl shadow-sm overflow-hidden", className)}
+      className={cn("bg-card border border-[#8f9bae] border-t-[3px] border-t-[#0a4fc4] rounded-md shadow-sm overflow-hidden", className)}
       onClick={onClick}
       onKeyDown={
         onClick
@@ -57,11 +57,47 @@ export function SectionHeading({ children, className }: { children: ReactNode; c
   return <h2 className={cn("text-2xl font-serif font-bold text-foreground mb-4", className)}>{children}</h2>;
 }
 
+/**
+ * A 2000s-desktop style "window": blue title bar + white body.
+ * The title is a real heading so screen-reader users can jump between windows.
+ */
+export function Window({
+  title,
+  icon,
+  children,
+  className,
+  bodyClassName,
+  headingLevel = 2,
+  actions,
+  id,
+}: {
+  title: ReactNode;
+  icon?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  headingLevel?: 2 | 3;
+  actions?: ReactNode;
+  id?: string;
+}) {
+  const Heading = headingLevel === 3 ? "h3" : "h2";
+  return (
+    <section className={cn("win", className)} aria-labelledby={id ? `${id}-title` : undefined}>
+      <div className="win-titlebar">
+        {icon && <span aria-hidden="true" className="inline-flex">{icon}</span>}
+        <Heading id={id ? `${id}-title` : undefined} className="flex-1 min-w-0">{title}</Heading>
+        {actions}
+      </div>
+      <div className={cn("win-body", bodyClassName)}>{children}</div>
+    </section>
+  );
+}
+
 export function PageIntro({ title, description }: { title: ReactNode; description?: ReactNode }) {
   return (
     <div className="mb-8">
-      <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground tracking-tight">{title}</h1>
-      {description && <p className="mt-4 text-lg text-muted-foreground max-w-3xl leading-relaxed">{description}</p>}
+      <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground">{title}</h1>
+      {description && <p className="mt-4 text-lg text-[#3f474b] max-w-3xl leading-relaxed">{description}</p>}
     </div>
   );
 }
@@ -80,18 +116,18 @@ export function Badge({
   title?: string;
 }) {
   const variants = {
-    default: "bg-primary text-primary-foreground",
-    outline: "border border-border text-foreground",
-    success: "bg-emerald-100 text-emerald-800 border border-emerald-200",
-    warning: "bg-amber-100 text-amber-800 border border-amber-200",
-    danger: "bg-red-100 text-red-800 border border-red-200",
-    neutral: "bg-slate-100 text-slate-700 border border-slate-200",
+    default: "bg-[#d2e2f1] text-[#0c2d4a] border border-[#9cbbd8]",
+    outline: "border border-[#505a5f] text-foreground bg-white",
+    success: "bg-[#cce2d8] text-[#005a30] border border-[#9fc8b4]",
+    warning: "bg-[#fff7bf] text-[#594d00] border border-[#e0cf5c]",
+    danger: "bg-[#f4cdc6] text-[#942514] border border-[#e0a59a]",
+    neutral: "bg-[#eeefef] text-[#383f43] border border-[#c4c8ca]",
   };
   
   return (
     <span
       title={title}
-      className={cn("inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium", variants[variant], className)}
+      className={cn("inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-bold", variants[variant], className)}
     >
       {children}
     </span>
@@ -316,12 +352,12 @@ export function ProfileHeader({
   stats?: { label: string; value: string | number }[];
 }) {
   return (
-    <div className="bg-white border-b border-border py-10 mb-8">
+    <div className="bg-white border-b-4 border-[#0a4fc4] py-8 mb-8">
       <Container>
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 min-w-0">
-          <div className="min-w-0">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-foreground break-words">{title}</h1>
-            {subtitle && <p className="mt-3 text-lg sm:text-xl text-muted-foreground break-words">{subtitle}</p>}
+            {subtitle && <p className="mt-3 text-lg sm:text-xl text-[#3f474b] break-words">{subtitle}</p>}
             {tags && tags.length > 0 && (
               <div className="mt-5">
                 <TagStrip tags={tags} />
@@ -330,14 +366,14 @@ export function ProfileHeader({
           </div>
           
           {stats && stats.length > 0 && (
-            <div className="flex flex-wrap gap-4 sm:gap-6 shrink-0 bg-slate-50 p-4 rounded-xl border border-border/50 overflow-x-auto">
+            <dl className="flex flex-wrap gap-4 sm:gap-6 lg:max-w-[50%] bg-[#f7f6f0] p-4 rounded-md border border-[#8f9bae]">
               {stats.map((stat, i) => (
-                <div key={i} className="text-center px-2">
-                  <div className="text-3xl font-bold text-primary">{stat.value}</div>
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground mt-1 font-medium">{stat.label}</div>
+                <div key={i} className="text-center px-2 flex flex-col-reverse">
+                  <dt className="text-xs uppercase tracking-wider text-[#3f474b] mt-1 font-bold">{stat.label}</dt>
+                  <dd className="text-3xl font-bold text-[#0b0c0c]">{stat.value}</dd>
                 </div>
               ))}
-            </div>
+            </dl>
           )}
         </div>
       </Container>
