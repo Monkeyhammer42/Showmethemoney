@@ -3,13 +3,13 @@
 # data refresh runs on GitHub Actions (.github/workflows/weekly-import.yml).
 # In Render: New → Blueprint → pick this repo. Paid all-on-Render version: render.paid.yaml.
 #
-# Free web services go to sleep after ~15 minutes without visitors; the next visit takes
-# up to a minute to wake it. Check current free-plan limits on render.com — they change.
+# The website uses a paid "starter" instance: free instances sleep after 15 idle minutes
+# and this service often failed to wake again.
 services:
   - type: web
     name: uk-political-tracker
     runtime: docker
-    plan: free
+    plan: starter
     region: frankfurt
     healthCheckPath: /api/healthz
     envVars:

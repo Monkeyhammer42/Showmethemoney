@@ -15,13 +15,3 @@ process.on("unhandledRejection", (reason) => {
 app.listen(port, () => {
   console.log(`Server listening on port ${port}`);
 });
-
-// Render's free plan puts the site to sleep after 15 idle minutes, and on this service it does
-// not wake up again. Visiting our own public URL every 10 minutes keeps it awake.
-// Only runs on Render (which sets RENDER_EXTERNAL_URL). Set KEEP_AWAKE=false to turn off.
-const publicUrl = process.env.RENDER_EXTERNAL_URL;
-if (publicUrl && process.env.KEEP_AWAKE !== "false") {
-  setInterval(() => {
-    fetch(`${publicUrl}/api/healthz`).catch(() => undefined);
-  }, 10 * 60 * 1000);
-}
