@@ -1,0 +1,45 @@
+# PAID Render setup (~$27/month): website + managed Postgres + weekly import job, all on Render.
+# Not used by default. To use it: rename this file to render.yaml (replacing the free one).
+# Check current plan names/prices on render.com before applying — they change.
+services:
+  - type: web
+    name: uk-political-tracker
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /api/healthz
+    # Creates/updates database tables before each deploy.
+    preDeployCommand: pnpm db:push
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: uk-political-tracker-db
+          property: connectionString
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: COMPANIES_HOUSE_API_KEY
+        sync: false # you paste this in Render's dashboard; never in the repo
+
+  - type: cron
+    name: uk-political-tracker-imports
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    schedule: "17 3 * * 1" # Mondays 03:17 UTC
+    dockerCommand: pnpm --filter @workspace/scripts import:full
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: uk-political-tracker-db
+          property: connectionString
+      - key: COMPANIES_HOUSE_API_KEY
+        sync: false
+      # Councils / planning are not in the MVP — skip them.
+      - key: FULL_IMPORT_SKIP
+        value: local-councils,local-members,local-planning-api
+
+databases:
+  - name: uk-political-tracker-db
+    region: frankfurt
+    plan: basic-1gb
+    postgresMajorVersion: "16"
