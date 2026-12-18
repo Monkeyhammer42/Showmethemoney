@@ -11,61 +11,15 @@ import {
   upsertDonationDetail,
   linkEntity,
   touchSourceSuccess,
+  convertEcRecipientPersonToOrganisation,
 } from "./pipeline.js";
 import { extractEcRefFromEcCsvRow } from "./ecRef.js";
+import { parseCSV, isIndividualRecipient } from "./ecParse.js";
+
+export { parseCSV, isIndividualRecipient };
 import { updateIngestionRunStatus, createIngestionRunItem } from "../queries/ingestion.js";
 
 const EC_API_URL = "https://search.electoralcommission.org.uk/api/csv/Donations";
-
-function parseCSVLine(line: string): string[] {
-  const fields: string[] = [];
-  let current = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (i + 1 < line.length && line[i + 1] === '"') {
-          current += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        current += ch;
-      }
-    } else {
-      if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ",") {
-        fields.push(current.trim());
-        current = "";
-      } else {
-        current += ch;
-      }
-    }
-  }
-  fields.push(current.trim());
-  return fields;
-}
-
-function parseCSV(text: string): Record<string, string>[] {
-  const lines = text.split("\n").filter((l) => l.trim().length > 0);
-  if (lines.length < 2) return [];
-
-  const headers = parseCSVLine(lines[0]);
-  const rows: Record<string, string>[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const values = parseCSVLine(lines[i]);
-    const row: Record<string, string> = {};
-    for (let j = 0; j < headers.length; j++) {
-      row[headers[j]] = values[j] ?? "";
-    }
-    rows.push(row);
-  }
-  return rows;
-}
 
 function parseDate(dateStr: string): Date | undefined {
   if (!dateStr) return undefined;
@@ -163,6 +117,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
     const seenPageSignatures = new Set<string>();
     const seenDonationKeys = new Set<string>();
     const seenDateCursors = new Set<string>();
+    const convertedRecipientIds = new Set<string>();
     let repeatedPageBreak = false;
     let dateCursorTo: string | null = null;
     let dateCursorShifts = 0;
@@ -252,7 +207,15 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
           for (const [k, v] of Object.entries(row)) normalizedRow[normKey(k)] = v;
 
           const recipientName = normalizedRow["regulatedentityname"] || "";
-          const donorName = normalizedRow["donorname"] || "";
+          const donorStatusRaw = normalizedRow["donorstatus"] || "";
+          // Some register rows have no donor name (e.g. "Unidentifiable Donor", or an impermissible
+          // donor whose name is withheld). Keep them with a data-gap label and link no donor entity.
+          const donorUnidentified = !(normalizedRow["donorname"] || "").trim();
+          const donorName = donorUnidentified
+            ? /unidentifiable/i.test(donorStatusRaw)
+              ? "Unidentifiable donor (name not publicly available)"
+              : "Donor name not publicly available"
+            : normalizedRow["donorname"] || "";
           const valueStr = normalizedRow["value"] || normalizedRow["totalvalue"] || "0";
           const donorStatus = normalizedRow["donorstatus"] || "";
           const acceptedDateStr = normalizedRow["accepteddate"] || "";
@@ -290,14 +253,35 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
           const regulatedEntityId = (normalizedRow["regulatedentityid"] || "").trim();
           const donorId = (normalizedRow["donorid"] || "").trim();
           const companyRegNo = (normalizedRow["companyregistrationnumber"] || "").trim();
-          const person = await findOrCreatePerson({
-            name: recipientName,
-            ids: regulatedEntityId ? [{ type: "ec_regulated_entity_id", value: regulatedEntityId }] : [],
-            nameScope: "electoral_commission:recipient",
-            sourceId: source.id,
-          });
+          const recipientEntityType = (normalizedRow["regulatedentitytype"] || "").trim();
+          const recipientDoneeType = (normalizedRow["regulateddoneetype"] || "").trim();
+          const recipientIsIndividual = isIndividualRecipient(recipientEntityType, recipientDoneeType);
+          let person: { id: number } | null = null;
+          let recipientOrg: { id: number } | null = null;
+          if (recipientIsIndividual) {
+            person = await findOrCreatePerson({
+              name: recipientName,
+              ids: regulatedEntityId ? [{ type: "ec_regulated_entity_id", value: regulatedEntityId }] : [],
+              nameScope: "electoral_commission:recipient",
+              sourceId: source.id,
+            });
+          } else {
+            const recipientOrgType = recipientDoneeType || recipientEntityType || undefined;
+            if (regulatedEntityId && !convertedRecipientIds.has(regulatedEntityId)) {
+              // Earlier versions saved parties etc. as people — fix those in place.
+              await convertEcRecipientPersonToOrganisation(regulatedEntityId, recipientOrgType);
+              convertedRecipientIds.add(regulatedEntityId);
+            }
+            recipientOrg = await findOrCreateOrganisation({
+              name: recipientName,
+              orgType: recipientOrgType,
+              ids: regulatedEntityId ? [{ type: "ec_regulated_entity_id", value: regulatedEntityId }] : [],
+              nameScope: "electoral_commission:recipient",
+              sourceId: source.id,
+            });
+          }
           const donorIsIndividual = isIndividualDonorStatus(donorStatus);
-          const org = donorIsIndividual
+          const org = donorIsIndividual || donorUnidentified
             ? null
             : await findOrCreateOrganisation({
                 name: donorName,
@@ -325,8 +309,9 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             rawSourceRowId: rawRowIds[i],
             ecRef,
             parseVersion: "ec_v1",
-            personId: person.id,
+            personId: person?.id,
             organisationId: org?.id ?? undefined,
+            recipientOrganisationId: recipientOrg?.id ?? null,
           });
 
           await upsertDonationDetail({
@@ -338,7 +323,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             acceptedDate,
           });
 
-          await linkEntity(record.id, { type: "person", id: person.id });
+          if (person) await linkEntity(record.id, { type: "person", id: person.id });
           if (org?.id) {
             await linkEntity(record.id, { type: "organisation", id: org.id });
           }

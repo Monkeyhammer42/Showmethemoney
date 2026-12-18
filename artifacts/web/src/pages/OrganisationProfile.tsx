@@ -1,6 +1,8 @@
 import * as React from "react";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { EntityEventsTimeline, DownloadRecordsCsv } from "@/components/EntityEventsTimeline";
+import { DataFreshness } from "@/components/DataFreshness";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
 import { DateRangeFilter, useUrlDateRange, inDateRange, isRangeActive, presetForPanels } from "@/components/DateRangeFilter";
 import { Link } from "wouter";
@@ -715,14 +717,14 @@ export default function OrganisationProfile() {
 
             <Card className="p-5 lg:col-span-2">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-foreground">Top recipients</div>
+                <div className="text-sm font-medium text-foreground">People who received donations (A–Z)</div>
                 <Badge variant="neutral">Donations</Badge>
               </div>
               {organisation.donationInsights.topRecipients.length === 0 ? (
                 <div className="mt-3 text-sm text-muted-foreground">No donation recipients found yet.</div>
               ) : (
-                <ul className="mt-3 space-y-2">
-                  {organisation.donationInsights.topRecipients.slice(0, 5).map((r) => (
+                <ul className="mt-3 space-y-2 max-h-80 overflow-y-auto pr-2">
+                  {organisation.donationInsights.topRecipients.map((r) => (
                     <li key={r.personId} className="flex items-center justify-between gap-4">
                       <Link href={getPersonRoute(r.personSlug)} className="text-sm font-medium text-primary hover:underline">
                         {r.personName}
@@ -1043,17 +1045,24 @@ export default function OrganisationProfile() {
 
         <section id="records" className="scroll-mt-28">
         <ProfileCollapsibleSection
-          title="Public funds & related records"
-          subtitle="Chronological list of disclosures. Open any row for detail and source links."
+          title="Timeline: events and records"
+          subtitle="Dated company events, then every published record (donations given or received, interests, travel), newest first. Open any row for detail and source links."
           defaultOpen
           contentClassName="space-y-6"
         >
+        <EntityEventsTimeline entityType="organisation" slug={slug} range={dateRange} />
         {undatedHiddenCount > 0 && (
           <p className="text-xs text-muted-foreground" role="status">
             {undatedHiddenCount} undated record{undatedHiddenCount === 1 ? " is" : "s are"} hidden while a date range is set (date not publicly available).
           </p>
         )}
         <TimelineList records={filteredTimelineRecords} />
+
+        <div className="flex flex-wrap items-center gap-4">
+          <DownloadRecordsCsv entityType="organisation" slug={slug} />
+          <span className="text-sm text-muted-foreground">Every published record on this page, with source links. Opens in Excel or Google Sheets.</span>
+        </div>
+        <DataFreshness compact only={["electoral_commission", "rmfi", "appg", "companies_house"]} />
 
         <ExplainDataPanel
           sources={organisation.records.map((r) => ({

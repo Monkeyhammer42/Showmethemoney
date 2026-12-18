@@ -87,6 +87,7 @@ export async function getRecordsIndex(opts: {
     sourceName: sources.name,
     personId: records.personId,
     organisationId: records.organisationId,
+    recipientOrganisationId: records.recipientOrganisationId,
     appgId: records.appgId,
     interestDescription: interestDetails.description,
     travelCost: travelDetails.cost,
@@ -139,6 +140,9 @@ export async function getRecordsIndex(opts: {
     if (r.personId) {
       const p = await db.select({ name: people.name, slug: people.slug }).from(people).where(eq(people.id, r.personId)).limit(1);
       if (p[0]) { entityName = p[0].name; entitySlug = p[0].slug; entityType = "person"; }
+    } else if (r.recipientOrganisationId) {
+      const o = await db.select({ name: organisations.name, slug: organisations.slug }).from(organisations).where(eq(organisations.id, r.recipientOrganisationId)).limit(1);
+      if (o[0]) { entityName = o[0].name; entitySlug = o[0].slug; entityType = "organisation"; }
     } else if (r.organisationId) {
       const o = await db.select({ name: organisations.name, slug: organisations.slug }).from(organisations).where(eq(organisations.id, r.organisationId)).limit(1);
       if (o[0]) { entityName = o[0].name; entitySlug = o[0].slug; entityType = "organisation"; }
@@ -159,7 +163,7 @@ export async function getRecordsIndex(opts: {
       entitySlug,
       entityType,
       linksPerson: r.personId != null,
-      linksOrganisation: r.organisationId != null,
+      linksOrganisation: r.organisationId != null || r.recipientOrganisationId != null,
       linksAppg: r.appgId != null,
       sourceName: r.sourceName,
       sourceId: r.sourceId,
@@ -213,6 +217,7 @@ export async function searchAdminRecords(opts: {
         sourceName: sources.name,
         personId: records.personId,
         organisationId: records.organisationId,
+        recipientOrganisationId: records.recipientOrganisationId,
         appgId: records.appgId,
         interestDescription: interestDetails.description,
         travelCost: travelDetails.cost,
@@ -250,6 +255,9 @@ export async function searchAdminRecords(opts: {
         entitySlug = p[0].slug;
         entityType = "person";
       }
+    } else if (r.recipientOrganisationId) {
+      const o = await db.select({ name: organisations.name, slug: organisations.slug }).from(organisations).where(eq(organisations.id, r.recipientOrganisationId)).limit(1);
+      if (o[0]) { entityName = o[0].name; entitySlug = o[0].slug; entityType = "organisation"; }
     } else if (r.organisationId) {
       const o = await db
         .select({ name: organisations.name, slug: organisations.slug })
@@ -282,7 +290,7 @@ export async function searchAdminRecords(opts: {
       entitySlug,
       entityType,
       linksPerson: r.personId != null,
-      linksOrganisation: r.organisationId != null,
+      linksOrganisation: r.organisationId != null || r.recipientOrganisationId != null,
       linksAppg: r.appgId != null,
       sourceName: r.sourceName,
       sourceId: r.sourceId,
@@ -364,6 +372,10 @@ async function buildRecordDetail(
   }
   if (r.organisationId) {
     const o = await db.select().from(organisations).where(eq(organisations.id, r.organisationId)).limit(1);
+    if (o[0]) linkedEntities.push({ id: o[0].id, name: o[0].name, slug: o[0].slug, entityType: "organisation" });
+  }
+  if (r.recipientOrganisationId && r.recipientOrganisationId !== r.organisationId) {
+    const o = await db.select().from(organisations).where(eq(organisations.id, r.recipientOrganisationId)).limit(1);
     if (o[0]) linkedEntities.push({ id: o[0].id, name: o[0].name, slug: o[0].slug, entityType: "organisation" });
   }
   if (r.appgId) {
@@ -659,6 +671,7 @@ export async function getReviewQueueRecords(opts: {
         sourceName: sources.name,
         personId: records.personId,
         organisationId: records.organisationId,
+        recipientOrganisationId: records.recipientOrganisationId,
         appgId: records.appgId,
         updatedAt: records.updatedAt,
       })
@@ -678,6 +691,9 @@ export async function getReviewQueueRecords(opts: {
     if (r.personId) {
       const p = await db.select({ name: people.name, slug: people.slug }).from(people).where(eq(people.id, r.personId)).limit(1);
       if (p[0]) { entityName = p[0].name; entitySlug = p[0].slug; entityType = "person"; }
+    } else if (r.recipientOrganisationId) {
+      const o = await db.select({ name: organisations.name, slug: organisations.slug }).from(organisations).where(eq(organisations.id, r.recipientOrganisationId)).limit(1);
+      if (o[0]) { entityName = o[0].name; entitySlug = o[0].slug; entityType = "organisation"; }
     } else if (r.organisationId) {
       const o = await db.select({ name: organisations.name, slug: organisations.slug }).from(organisations).where(eq(organisations.id, r.organisationId)).limit(1);
       if (o[0]) { entityName = o[0].name; entitySlug = o[0].slug; entityType = "organisation"; }

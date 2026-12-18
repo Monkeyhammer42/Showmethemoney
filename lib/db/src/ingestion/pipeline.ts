@@ -46,6 +46,7 @@ export type CanonicalRecordPayload = {
   parseConfidence?: number | null;
   personId?: number;
   organisationId?: number;
+  recipientOrganisationId?: number | null;
   appgId?: number;
 };
 
@@ -203,6 +204,7 @@ export async function upsertCanonicalRecord(
     confidenceBand: payload.confidenceBand ?? "medium",
     personId: payload.personId ?? null,
     organisationId: payload.organisationId ?? null,
+    recipientOrganisationId: payload.recipientOrganisationId ?? null,
     appgId: payload.appgId ?? null,
     rawSourceRowId: payload.rawSourceRowId ?? null,
     lastSeenAt: new Date(),
@@ -328,6 +330,7 @@ export async function upsertCanonicalRecord(
         payload.parseConfidence != null ? String(payload.parseConfidence) : null,
       personId: payload.personId ?? null,
       organisationId: payload.organisationId ?? null,
+      recipientOrganisationId: payload.recipientOrganisationId ?? null,
       appgId: payload.appgId ?? null,
     })
     .returning({ id: records.id });
@@ -885,3 +888,69 @@ export { insertIngestionStructuredError } from "./ingestionErrors.js";
 export { ensureEntityIdentity } from "./entityIdentities.js";
 
 export { db, pool };
+
+/**
+ * Electoral Commission recipients that are not individuals (parties, members' associations,
+ * third-party campaigners…) used to be stored as people. If a person row exists for this
+ * regulated-entity id, turn it into an organisation: move the identifier, repoint that
+ * person's records to the new organisation as recipient, then remove the empty person row.
+ * Safe to call repeatedly; does nothing once converted.
+ */
+export async function convertEcRecipientPersonToOrganisation(
+  regulatedEntityId: string,
+  orgType: string | undefined,
+): Promise<number | null> {
+  const v = regulatedEntityId.trim();
+  if (!v) return null;
+  const [ident] = await db
+    .select({ id: entityIdentities.id, entityId: entityIdentities.entityId })
+    .from(entityIdentities)
+    .where(
+      and(
+        eq(entityIdentities.entityType, "person"),
+        eq(entityIdentities.identityType, "ec_regulated_entity_id"),
+        eq(entityIdentities.identityValue, v),
+      ),
+    )
+    .limit(1);
+  if (!ident) return null;
+  const personId = ident.entityId;
+  const [person] = await db.select({ name: people.name }).from(people).where(eq(people.id, personId)).limit(1);
+  if (!person) return null;
+
+  const slug = await uniqueSlug(organisations, slugify(person.name));
+  const [org] = await db
+    .insert(organisations)
+    .values({ name: person.name, slug, orgType: orgType ?? null })
+    .returning({ id: organisations.id });
+
+  await db
+    .update(entityIdentities)
+    .set({ entityType: "organisation", entityId: org.id })
+    .where(eq(entityIdentities.id, ident.id));
+  await db
+    .update(records)
+    .set({ recipientOrganisationId: org.id, personId: null, updatedAt: new Date() })
+    .where(eq(records.personId, personId));
+
+  // Remove the now-empty person (and bookkeeping rows that only pointed at it).
+  try {
+    await db.execute(sql`delete from entity_identities where entity_type = 'person' and entity_id = ${personId}`);
+    await db.execute(
+      sql`delete from entity_duplicate_suggestions where entity_type = 'person' and (entity_id_low = ${personId} or entity_id_high = ${personId})`,
+    );
+    await db.execute(
+      sql`delete from entity_links where (from_entity_type = 'person' and from_entity_id = ${personId}) or (to_entity_type = 'person' and to_entity_id = ${personId})`,
+    );
+    await db.execute(
+      sql`delete from relationships where (source_entity_type = 'person' and source_entity_id = ${personId}) or (target_entity_type = 'person' and target_entity_id = ${personId})`,
+    );
+    await db.delete(people).where(eq(people.id, personId));
+  } catch (err) {
+    console.warn(
+      `[EC ingest] Converted person ${personId} to organisation ${org.id} but could not delete the old person row:`,
+      err instanceof Error ? err.message : err,
+    );
+  }
+  return org.id;
+}

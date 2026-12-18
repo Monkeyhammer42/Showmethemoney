@@ -1,7 +1,8 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { Search, Shield, Database, Link as LinkIcon, ArrowRight, Newspaper, Network, MapPin, Compass, TrendingUp } from "lucide-react";
-import { Container, Card, Badge } from "@/components/shared";
+import { Container, Card, Badge, Window } from "@/components/shared";
+import { PostcodeLookup } from "@/components/PostcodeLookup";
 import { formatMoney } from "@/lib/format";
 import { getRecordRoute } from "@/lib/routes";
 import { SITE_NAME } from "@/lib/site";
@@ -88,7 +89,7 @@ export default function Home() {
           <p className="mt-2 mb-6 text-[#3f474b]">Three ways to explore the data.</p>
           <ul className="grid md:grid-cols-3 gap-6">
             {[
-              { href: "/search", title: "Find your MP", body: "Search by name or constituency. See their roles, donations, interests and travel in one place." },
+              { href: "/search", title: "Search by name", body: "Search for an MP, peer or organisation by name. See their roles, donations, interests and travel in one place." },
               { href: "/journalist?recordType=donation", title: "Browse donations", body: "Filter by amount, party and date. Share your filter with a copyable link." },
               { href: "/graph-explorer", title: "Connections map", body: "See which people and organisations are linked through published records. Each line links to its source." },
             ].map((c) => (
@@ -102,6 +103,26 @@ export default function Home() {
               </li>
             ))}
           </ul>
+        </Container>
+      </section>
+
+      <section className="py-12 bg-[#f3f2f1] border-b border-[#b1b4b6]">
+        <Container>
+          <div className="grid md:grid-cols-2 gap-6 items-start">
+            <Window id="home-postcode" title="Find your MP by postcode" icon={<MapPin className="w-4 h-4" />}>
+              <PostcodeLookup headingLevel={3} />
+            </Window>
+            <Window id="home-new" title="What's new" icon={<Newspaper className="w-4 h-4" />}>
+              <p>
+                Records added to this site in the last week, newest first. Each one links to its original public source.
+              </p>
+              <p className="mt-3">
+                <Link href="/whats-new" className="link font-bold">
+                  See what&apos;s new this week
+                </Link>
+              </p>
+            </Window>
+          </div>
         </Container>
       </section>
 

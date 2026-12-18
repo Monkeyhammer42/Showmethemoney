@@ -1,4 +1,5 @@
 import React, { ReactNode } from "react";
+import { DataFreshness } from "@/components/DataFreshness";
 import { SITE_NAME } from "@/lib/site";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
@@ -125,6 +126,8 @@ export function SiteFooter() {
             <ul className="space-y-2 text-sm">
               <li><Link href="/search" className={linkCls}>Search</Link></li>
               <li><Link href="/records" className={linkCls}>Browse records</Link></li>
+              <li><Link href="/whats-new" className={linkCls}>What&apos;s new</Link></li>
+              <li><Link href="/local/who-represents-me" className={linkCls}>Find your MP</Link></li>
               <li><Link href="/graph-explorer" className={linkCls}>Connections map</Link></li>
               <li><Link href="/local" className={linkCls}>Local</Link></li>
             </ul>
@@ -145,7 +148,11 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-[#b1b4b6] text-sm flex flex-col md:flex-row justify-between gap-3">
+        <div className="mt-8">
+          <DataFreshness compact />
+        </div>
+
+        <div className="mt-6 pt-6 border-t border-[#b1b4b6] text-sm flex flex-col md:flex-row justify-between gap-3">
           <p>Built from verifiable public records. Every item links to a source.</p>
           <p className="flex items-center gap-2">
             <Info className="w-4 h-4" aria-hidden="true" />

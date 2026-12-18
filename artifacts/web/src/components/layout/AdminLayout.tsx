@@ -14,11 +14,13 @@ import {
   Search,
   GitCompare,
   Inbox,
+  Download,
 } from "lucide-react";
 
 const nav = [
   { href: "/admin/quality", label: "Quality dashboard", icon: Activity },
   { href: "/admin/watchlist", label: "Watchlist", icon: ListTodo },
+  { href: "/admin/imports", label: "Imports", icon: Download },
   { href: "/admin/ingestion", label: "Ingestion history", icon: History },
   { href: "/admin/review", label: "Review queue", icon: ClipboardList },
   { href: "/admin/issues", label: "Issue reports", icon: Inbox },

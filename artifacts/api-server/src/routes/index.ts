@@ -22,6 +22,7 @@ import operationalRouter from "./operational";
 import localRouter from "./local";
 import publicRouter from "./public";
 import trendingRouter from "./trending";
+import extrasRouter from "./extras";
 
 const router: IRouter = Router();
 
@@ -40,6 +41,7 @@ router.use((req, res, next) => {
 });
 
 router.use(healthRouter);
+router.use(extrasRouter);
 router.use(autocompleteRouter);
 router.use(searchRouter);
 router.use(recordsRouter);

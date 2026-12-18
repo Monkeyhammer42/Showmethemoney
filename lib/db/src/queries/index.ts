@@ -106,3 +106,14 @@ export {
   updateWatchlistLastChecked,
 } from "./ingestion";
 export { getPersonRoles, type PersonRoleItem } from "./roles";
+export { getPersonEvents, getOrganisationEvents, type EntityEvent } from "./events";
+export { getDataFreshness, getImportStatus, IMPORT_STEP_LABELS, type DataFreshnessItem, type ImportLogEntry } from "./import-log";
+export {
+  getPersonExportRows,
+  getOrganisationExportRows,
+  exportRowsToCsv,
+  getWhatsNew,
+  getPersonByParliamentId,
+  type ExportRow,
+  type WhatsNewItem,
+} from "./exports";

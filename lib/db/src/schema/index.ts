@@ -22,3 +22,4 @@ export * from "./duplicate-dismissals";
 
 export * from "./entity-duplicate-suggestions";
 export * from "./person-roles";
+export * from "./import-log";

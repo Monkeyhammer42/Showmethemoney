@@ -89,7 +89,7 @@ export async function getOrganisationProfilePageData(
   const org = orgRows[0];
 
   const ORG_RECORDS_LIMIT = 500;
-  const orgWhere = and(eq(records.organisationId, org.id), inArray(records.reviewStatus, APPROVED_STATUSES));
+  const orgWhere = and(or(eq(records.organisationId, org.id), eq(records.recipientOrganisationId, org.id)), inArray(records.reviewStatus, APPROVED_STATUSES));
   const [statsRow, orgRecords] = await Promise.all([
     db
       .select({
@@ -208,8 +208,9 @@ export async function getOrganisationProfilePageData(
     .innerJoin(people, eq(records.personId, people.id))
     .where(and(eq(records.organisationId, org.id), eq(records.recordType, "donation"), inArray(records.reviewStatus, APPROVED_STATUSES)))
     .groupBy(people.id, people.name, people.slug, people.parliamentMemberId)
-    .orderBy(desc(sql`sum(${records.amount})`))
-    .limit(10);
+    // A–Z, never by amount (no rankings).
+    .orderBy(people.name)
+    .limit(50);
 
   const totalDonatedAmount = topRecipientsRows.reduce((acc, r) => acc + Number(r.totalAmount || 0), 0);
 

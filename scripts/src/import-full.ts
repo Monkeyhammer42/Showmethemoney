@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { pool } from "@workspace/db";
 
 type Step = {
   id: string;
@@ -56,6 +57,54 @@ function readState(): State | null {
 function writeState(next: State) {
   mkdirSync(dirname(stateFile), { recursive: true });
   writeFileSync(stateFile, JSON.stringify(next, null, 2));
+}
+
+type Counts = { records: number; people: number; organisations: number; roles: number };
+
+/** Row counts used to show "added N" on the admin Imports page. Never throws. */
+async function countRows(): Promise<Counts | null> {
+  try {
+    const r = await pool.query(
+      `select (select count(*) from records)::int as records,
+              (select count(*) from people)::int as people,
+              (select count(*) from organisations)::int as organisations,
+              (select count(*) from person_roles)::int as roles`,
+    );
+    return r.rows[0] as Counts;
+  } catch {
+    return null;
+  }
+}
+
+const trigger = process.env.GITHUB_ACTIONS === "true" ? "github-actions" : process.env.IMPORT_TRIGGER || "local";
+
+/** Writes to import_log. Logging must never stop an import, so errors are only printed. */
+async function logStart(step: string, before: Counts | null): Promise<number | null> {
+  try {
+    const r = await pool.query(
+      `insert into import_log (step, status, records_before, people_before, organisations_before, roles_before, trigger)
+       values ($1, 'running', $2, $3, $4, $5, $6) returning id`,
+      [step, before?.records ?? null, before?.people ?? null, before?.organisations ?? null, before?.roles ?? null, trigger],
+    );
+    return r.rows[0]?.id ?? null;
+  } catch (err) {
+    console.warn(`[log] could not write import_log (run \`pnpm db:push\` first?):`, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+async function logFinish(id: number | null, status: "completed" | "failed", message?: string): Promise<void> {
+  if (id == null) return;
+  const after = await countRows();
+  try {
+    await pool.query(
+      `update import_log set status = $2, finished_at = now(), records_after = $3, people_after = $4,
+              organisations_after = $5, roles_after = $6, message = $7 where id = $1`,
+      [id, status, after?.records ?? null, after?.people ?? null, after?.organisations ?? null, after?.roles ?? null, message ?? null],
+    );
+  } catch (err) {
+    console.warn(`[log] could not update import_log:`, err instanceof Error ? err.message : err);
+  }
 }
 
 function runScript(script: string): Promise<void> {
@@ -114,8 +163,10 @@ async function main() {
     }
     console.log(`\n[run] ${step.id} -> ${step.script}`);
     if (step.notes) console.log(`      ${step.notes}`);
+    const logId = await logStart(step.id, await countRows());
     try {
       await runScript(step.script);
+      await logFinish(logId, "completed");
       state = {
         ...state,
         updatedAt: new Date().toISOString(),
@@ -131,6 +182,7 @@ async function main() {
         failedStep: step.id,
       };
       writeState(state);
+      await logFinish(logId, "failed", err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500));
       console.error(`[err] ${step.id}:`, err instanceof Error ? err.message : err);
       if (step.required !== false) {
         process.exitCode = 1;
@@ -145,8 +197,10 @@ async function main() {
   console.log("Run `pnpm --filter @workspace/scripts import:assessment` to export uncategorised / failed rows (JSONL).");
 }
 
-main().catch((err) => {
-  console.error("Fatal full import error:", err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error("Fatal full import error:", err);
+    process.exitCode = 1;
+  })
+  .finally(() => pool.end().catch(() => undefined));
 

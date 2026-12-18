@@ -33,6 +33,8 @@ import AdminLogin from "./pages/admin/AdminLogin";
 import AdminRecordSearch from "./pages/admin/AdminRecordSearch";
 import AdminRecordCompare from "./pages/admin/AdminRecordCompare";
 import NotFound from "@/pages/not-found";
+import WhatsNew from "@/pages/WhatsNew";
+import AdminImports from "./pages/admin/AdminImports";
 import { ReportIssueProvider } from "@/contexts/ReportIssueContext";
 import { ReportIssueDialog } from "@/components/ReportIssueDialog";
 import AdminIssues from "./pages/admin/AdminIssues";
@@ -79,6 +81,7 @@ function Router() {
         <Route path="/local/planning" component={PlanningIndex} />
         <Route path="/local/planning/:id" component={LocalPlanningDetail} />
         <Route path="/local/who-represents-me" component={WhoRepresentsMe} />
+        <Route path="/whats-new" component={WhatsNew} />
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />
         <Route path="/journalist" component={JournalistMode} />
@@ -89,6 +92,7 @@ function Router() {
         <Route path="/admin/quality" component={AdminQualityDashboard} />
         <Route path="/admin/watchlist" component={AdminWatchlist} />
         <Route path="/admin/ingestion" component={AdminIngestion} />
+        <Route path="/admin/imports" component={AdminImports} />
         <Route path="/admin/review" component={AdminReviewQueue} />
         <Route path="/admin/verification" component={AdminVerification} />
         <Route path="/admin/record/new" component={AdminRecordCreate} />

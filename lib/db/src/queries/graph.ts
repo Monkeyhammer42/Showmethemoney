@@ -76,7 +76,9 @@ async function fetchEntityFinancialStats(
       .from(records)
       .where(
         and(
-          eq(matchCol, n.entityId),
+          n.entityType === "organisation"
+            ? or(eq(records.organisationId, n.entityId), eq(records.recipientOrganisationId, n.entityId))
+            : eq(matchCol, n.entityId),
           inArray(records.recordType, ["donation", "interest", "travel"]),
           inArray(records.reviewStatus, APPROVED_STATUSES),
         ),
@@ -279,6 +281,54 @@ async function fetchOutgoingEdges(
           amount: amt,
         });
       }
+    }
+
+    // Organisation ↔ organisation donations (e.g. a company donating to a political party).
+    const orgOrgWhere = and(
+      eq(records.recordType, "donation"),
+      approved,
+      or(
+        and(eq(records.organisationId, fromId), isNotNull(records.recipientOrganisationId)),
+        eq(records.recipientOrganisationId, fromId),
+      ),
+    );
+    const orgOrgRows = await db
+      .select({
+        recordId: records.id,
+        recordTitle: records.title,
+        recordDate: records.date,
+        directness: records.directness,
+        reviewStatus: records.reviewStatus,
+        confidenceBand: records.confidenceBand,
+        sourceId: sources.id,
+        sourceName: sources.name,
+        organisationId: records.organisationId,
+        recipientOrganisationId: records.recipientOrganisationId,
+        amount: records.amount,
+      })
+      .from(records)
+      .innerJoin(sources, eq(records.sourceId, sources.id))
+      .where(dateCond ? and(orgOrgWhere, dateCond) : orgOrgWhere)
+      .limit(500);
+    for (const r of orgOrgRows) {
+      const isDonor = r.organisationId === fromId;
+      const otherId = isDonor ? r.recipientOrganisationId : r.organisationId;
+      if (!otherId || otherId === fromId) continue;
+      edges.push({
+        relationType: isDonor ? "donated_to" : "received_donation_from",
+        label: r.recordTitle,
+        directness: String(r.directness),
+        confidenceBand: String(r.confidenceBand),
+        reviewStatus: String(r.reviewStatus),
+        targetEntityId: otherId,
+        targetEntityType: "organisation",
+        recordId: r.recordId,
+        recordTitle: r.recordTitle,
+        recordDate: r.recordDate ? new Date(r.recordDate).toISOString() : null,
+        sourceId: r.sourceId,
+        sourceName: r.sourceName,
+        amount: r.amount != null ? String(r.amount) : null,
+      });
     }
   } else {
     const baseWhere = and(

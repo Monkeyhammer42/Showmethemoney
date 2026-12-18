@@ -1,81 +1,140 @@
 import * as React from "react";
-import { MapPin, Loader2, AlertCircle } from "lucide-react";
+import { Link } from "wouter";
+import { Loader2, AlertCircle, ExternalLink } from "lucide-react";
+import { getPersonRoute } from "@/lib/routes";
 
-type PostcodeLookupProps = {
-  onResolve?: (postcode: string) => void;
-  placeholder?: string;
-  className?: string;
+type LookupResult = {
+  constituency: string;
+  constituencyUrl: string | null;
+  memberName: string | null;
+  party: string | null;
+  parliamentMemberId: number | null;
+  parliamentUrl: string | null;
+  profileSlug: string | null;
 };
 
+const POSTCODE_RE = /^[A-Z]{1,2}[0-9][A-Z0-9]?\s?[0-9][A-Z]{2}$/;
+
 /**
- * Postcode lookup component for Who Represents Me.
- * Full postcode→ward resolution requires ONS/OS data or an external API.
- * For now, shows input with a note that we use council selection.
+ * Find your MP from a postcode. Uses UK Parliament's public constituency search (via our API).
+ * The postcode is not stored.
  */
-export function PostcodeLookup({
-  onResolve,
-  placeholder = "Enter postcode (e.g. SW1A 1AA)",
-  className = "",
-}: PostcodeLookupProps) {
+export function PostcodeLookup({ className = "", headingLevel = 2 }: { className?: string; headingLevel?: 2 | 3 }) {
+  const id = React.useId();
   const [postcode, setPostcode] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  const [message, setMessage] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [results, setResults] = React.useState<LookupResult[] | null>(null);
+  const H = headingLevel === 2 ? "h2" : "h3";
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = postcode.trim().toUpperCase().replace(/\s+/g, " ");
-    if (!trimmed) return;
+    const value = postcode.trim().toUpperCase().replace(/\s+/g, " ");
+    setResults(null);
+    if (!POSTCODE_RE.test(value)) {
+      setError("Enter a full UK postcode, like SW1A 2AA");
+      return;
+    }
+    setError(null);
     setLoading(true);
-    setMessage(null);
-
-    // Stub: postcode lookup not yet implemented. Use council selector instead.
-    setTimeout(() => {
+    try {
+      const res = await fetch(`/api/postcode-lookup?postcode=${encodeURIComponent(value)}`);
+      const body = (await res.json().catch(() => ({}))) as { results?: LookupResult[]; error?: string };
+      if (!res.ok) throw new Error(body.error || "The lookup did not work. Try again later.");
+      setResults(body.results ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The lookup did not work. Try again later.");
+    } finally {
       setLoading(false);
-      setMessage(
-        "Postcode lookup is not yet available. We need ONS postcode data or an external API. Use the council selector below to find your councillors."
-      );
-      onResolve?.(trimmed);
-    }, 500);
+    }
   };
 
   return (
     <div className={className}>
-      <p className="text-sm text-muted-foreground mb-3">
-        There is no <code className="text-xs bg-muted px-1 rounded">/api</code> postcode route yet—resolution needs ONS boundary data or a geocoding partner. Submitting below confirms the stub and nudges you to the council list.
-      </p>
-      <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+      <form onSubmit={handleSubmit} noValidate>
+        <label htmlFor={`${id}-pc`} className="block font-bold mb-1">
+          Postcode
+        </label>
+        <p id={`${id}-hint`} className="text-sm text-muted-foreground mb-2">
+          For example, SW1A 2AA. We pass it to UK Parliament&apos;s public lookup and do not store it.
+        </p>
+        {error && (
+          <p id={`${id}-err`} className="text-sm font-bold text-[#d4351c] mb-2 flex items-center gap-1.5" role="alert">
+            <AlertCircle className="w-4 h-4" aria-hidden="true" />
+            {error}
+          </p>
+        )}
+        <div className="flex flex-col sm:flex-row gap-2">
           <input
+            id={`${id}-pc`}
             type="text"
+            autoComplete="postal-code"
+            inputMode="text"
+            spellCheck={false}
             value={postcode}
             onChange={(e) => setPostcode(e.target.value)}
-            placeholder={placeholder}
-            className="w-full pl-10 pr-4 py-3 rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+            aria-describedby={`${id}-hint${error ? ` ${id}-err` : ""}`}
+            aria-invalid={error ? true : undefined}
+            className={`w-full sm:w-56 px-3 py-2 border-2 bg-white text-foreground ${error ? "border-[#d4351c]" : "border-[#0b0c0c]"}`}
             disabled={loading}
           />
+          <button type="submit" disabled={loading} className="btn-primary inline-flex items-center justify-center gap-2">
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                Looking up…
+              </>
+            ) : (
+              "Find my MP"
+            )}
+          </button>
         </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="px-6 py-3 rounded-xl bg-primary text-primary-foreground font-medium hover:bg-primary/90 disabled:opacity-50 inline-flex items-center justify-center gap-2"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Looking up…
-            </>
-          ) : (
-            "Find my councillors"
-          )}
-        </button>
       </form>
-      {message && (
-        <div className="mt-4 p-4 rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <p className="text-sm text-amber-900 dark:text-amber-100">{message}</p>
-        </div>
-      )}
+
+      <div aria-live="polite">
+        {results && results.length === 0 && (
+          <p className="mt-4 text-sm">No constituency was found for that postcode. Check it and try again.</p>
+        )}
+        {results && results.length > 0 && (
+          <div className="mt-4 space-y-3">
+            {results.map((r) => (
+              <div key={r.constituency} className="border-l-4 border-[#0a4fc4] bg-white p-3">
+                <H className="font-bold text-base">{r.constituency}</H>
+                {r.memberName ? (
+                  <p className="mt-1">
+                    Current MP:{" "}
+                    {r.profileSlug ? (
+                      <Link href={getPersonRoute(r.profileSlug)} className="link font-bold">
+                        {r.memberName}
+                      </Link>
+                    ) : (
+                      <span className="font-bold">{r.memberName}</span>
+                    )}
+                    {r.party ? ` (${r.party})` : ""}
+                  </p>
+                ) : (
+                  <p className="mt-1">This seat has no current MP listed (for example, during an election).</p>
+                )}
+                <p className="mt-1 text-sm flex flex-wrap gap-x-4 gap-y-1">
+                  {r.profileSlug && (
+                    <Link href={getPersonRoute(r.profileSlug)} className="link">
+                      See their records on this site
+                    </Link>
+                  )}
+                  {r.parliamentUrl && (
+                    <a href={r.parliamentUrl} className="link inline-flex items-center gap-1" target="_blank" rel="noreferrer">
+                      Contact details on parliament.uk
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="sr-only">(opens in new tab)</span>
+                    </a>
+                  )}
+                </p>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">Source: UK Parliament Members API.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

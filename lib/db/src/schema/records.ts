@@ -46,6 +46,11 @@ export const records = pgTable("records", {
   adminFlagged: boolean("admin_flagged").default(false).notNull(),
   personId: integer("person_id"),
   organisationId: integer("organisation_id"),
+  /**
+   * For donations: the receiving organisation (e.g. a political party) when the recipient is not
+   * an individual. `organisationId` stays the donor organisation (if any).
+   */
+  recipientOrganisationId: integer("recipient_organisation_id"),
   appgId: integer("appg_id"),
   councilId: integer("council_id").references(() => councils.id),
   planningApplicationId: integer("planning_application_id").references(() => planningApplications.id),

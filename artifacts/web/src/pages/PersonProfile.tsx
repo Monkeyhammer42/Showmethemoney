@@ -23,6 +23,8 @@ import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 import { DateRangeFilter, useUrlDateRange, inDateRange, isRangeActive, presetForPanels } from "@/components/DateRangeFilter";
 import { PersonRolesSection } from "@/components/PersonRolesSection";
+import { EntityEventsTimeline, DownloadRecordsCsv } from "@/components/EntityEventsTimeline";
+import { DataFreshness } from "@/components/DataFreshness";
 import { PersonCompanyAppointmentsSection } from "@/components/PersonCompanyAppointmentsSection";
 
 export default function PersonProfile() {
@@ -817,11 +819,12 @@ export default function PersonProfile() {
 
         <section id="records" className="scroll-mt-28">
         <ProfileCollapsibleSection
-          title="Timeline: roles and records"
-          subtitle="Roles held, then every dated record from a public source, newest first. Uses the record-type and date filters above."
+          title="Timeline: events, roles and records"
+          subtitle="Dated events, roles held, then every dated record from a public source, newest first. Uses the record-type and date filters above."
           defaultOpen
           contentClassName="space-y-6"
         >
+        <EntityEventsTimeline entityType="person" slug={slug} range={dateRange} />
         <PersonRolesSection slug={slug} range={dateRange} />
         <PersonCompanyAppointmentsSection slug={slug} range={dateRange} />
 
@@ -831,6 +834,12 @@ export default function PersonProfile() {
           </p>
         )}
         <TimelineList records={filteredTimelineRecords} />
+
+        <div className="flex flex-wrap items-center gap-4">
+          <DownloadRecordsCsv entityType="person" slug={slug} />
+          <span className="text-sm text-muted-foreground">Every published record on this page, with source links. Opens in Excel or Google Sheets.</span>
+        </div>
+        <DataFreshness compact only={["parliament", "rmfi", "appg", "electoral_commission"]} />
 
         <ExplainDataPanel
           sources={person.records.map((r) => ({

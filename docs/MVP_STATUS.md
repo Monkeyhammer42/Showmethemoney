@@ -6,10 +6,10 @@ Last updated: 18 December 2026.
 |---|---|---|
 | Person, Organisation entities | Built | `lib/db/src/schema/people.ts`, `organisations.ts` |
 | **Role** entity | Built | `lib/db/src/schema/person-roles.ts`; importer `import:parliament-roles` |
-| Event entity | Partly | `events` table exists but isn't populated yet. Timelines are built from records and roles. |
+| Event entity | Built | Dated events on both profiles: roles began/ended, joined/left the House, company incorporated/dissolved, officers appointed/resigned. Built from roles and Companies House data (`lib/db/src/queries/events.ts`, `/api/people/:slug/events`). Each links to its source; name-only Companies House matches are labelled inferred. |
 | Possible duplicates flagged, never auto-merged on name | Built | `entity_duplicate_suggestions`; review at `/admin/verification` |
 | UK Parliament: MPs, roles, committees | Built | `import:parliament-members`, `import:parliament-roles` |
-| Electoral Commission donations | Built | `import:ec` (now uses EC donor and recipient IDs where present) |
+| Electoral Commission donations | Built | `import:ec` (uses EC donor and recipient IDs). Parties, members' associations and third-party campaigners are stored as **organisations** (`records.recipient_organisation_id`); only individual recipients (MPs, councillors, mayors…) are people. Older wrongly-saved "party people" are converted automatically on the next import. Donations with no donor name are kept with a "not publicly available" label. |
 | Companies House: companies, directors, PSCs | Built | `import:companies-house` (needs a free key) |
 | Person and organisation profile pages | Built | `/person/:slug`, `/organisation/:slug` |
 | Timeline with date-range filter | Built | From/To dates and presets on both profiles; shareable as `?from=&to=` |
@@ -19,6 +19,16 @@ Last updated: 18 December 2026.
 | Neutral wording, no scores or rankings | Built | Site name changed from "money=influence". Lists are ordered by date or A–Z, never by amount. The search score is no longer returned. |
 | Keys only in `.env` | Built | `.env` is git-ignored; see `.env.example` |
 | Unreviewed register data shown honestly | Built | Labelled "From official register — not individually reviewed". Only a person reviewing a row sets "Reviewed by a person". Unreviewed manual entries and disputed rows stay hidden. |
+
+## Added December 2026
+| Feature | Where |
+|---|---|
+| Download a profile's records as a spreadsheet (CSV) | Button under each profile timeline; `/api/people/:slug/records.csv`, `/api/organisations/:slug/records.csv` |
+| "Data last updated" per source | Site footer and each profile; `/api/data-freshness` (from the new `import_log` table, falling back to `sources.last_success_at`) |
+| What's new | `/whats-new` — records added in the last 7/30/90 days, ordered by when they were added |
+| Find your MP by postcode | Home page and `/local/who-represents-me`; uses UK Parliament's public constituency search. Postcodes are not stored. |
+| Admin Imports page | `/admin/imports` — last run, result and rows added for each source, plus rows that failed |
+| Import log | `scripts/src/import-full.ts` writes one `import_log` row per step |
 
 ## How matching works now
 1. **Identifier first.** Parliament member ID, EC donor/recipient ID and Companies House number are treated as verified.

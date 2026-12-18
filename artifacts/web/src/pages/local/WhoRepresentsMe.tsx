@@ -81,15 +81,15 @@ export default function WhoRepresentsMe() {
     <Container className="py-12 pb-24 min-w-0">
       <PageIntro
         title="Who represents me?"
-        description="Find your local councillors and committees. Enter your postcode or select your council below."
+        description="Find your MP from your postcode, then find your local councillors by choosing your council below."
       />
 
       <Card className="p-6 mb-10">
         <h2 className="text-lg font-semibold mb-2 flex items-center gap-2">
           <MapPin className="w-5 h-5 text-primary" />
-          Postcode lookup
+          Find your MP
         </h2>
-        <PostcodeLookup />
+        <PostcodeLookup headingLevel={3} />
       </Card>
 
       <div className="mb-6">
