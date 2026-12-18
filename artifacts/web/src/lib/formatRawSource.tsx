@@ -12,14 +12,14 @@ export function formatValueForDisplay(v: unknown): React.ReactNode {
       return v.map((x) => (x === null ? "—" : String(x))).join(", ");
     }
     return (
-      <pre className="text-xs font-mono whitespace-pre-wrap break-words bg-muted/40 p-3 rounded-md border border-border max-h-80 overflow-auto">
+      <pre tabIndex={0} aria-label="Original source data" className="text-xs font-mono whitespace-pre-wrap break-words bg-muted/40 p-3 rounded-md border border-border max-h-80 overflow-auto">
         {JSON.stringify(v, null, 2)}
       </pre>
     );
   }
   if (typeof v === "object") {
     return (
-      <pre className="text-xs font-mono whitespace-pre-wrap break-words bg-muted/40 p-3 rounded-md border border-border max-h-96 overflow-auto">
+      <pre tabIndex={0} aria-label="Original source data" className="text-xs font-mono whitespace-pre-wrap break-words bg-muted/40 p-3 rounded-md border border-border max-h-96 overflow-auto">
         {JSON.stringify(v, null, 2)}
       </pre>
     );

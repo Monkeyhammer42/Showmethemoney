@@ -50,7 +50,7 @@ export default function SourceDetail() {
   return (
     <Container className="py-12">
       <div className="mb-6">
-        <button onClick={() => window.history.back()} className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors inline-flex items-center">
+        <button type="button" onClick={() => window.history.back()} className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors inline-flex items-center min-h-[24px] py-1">
           <ArrowLeft className="w-4 h-4 mr-1" /> Back
         </button>
       </div>
@@ -62,7 +62,7 @@ export default function SourceDetail() {
             <Badge className="bg-blue-600/30 text-blue-200 border-blue-500/50 hover:bg-blue-600/40">Source Document</Badge>
             <ReviewStatusBadge status={source.reviewStatus} className="bg-slate-800/50 border-slate-700 text-slate-300" />
           </div>
-          <h1 className="text-3xl md:text-5xl font-serif font-bold leading-tight max-w-4xl">
+          <h1 className="text-3xl md:text-5xl font-serif font-bold leading-tight max-w-4xl text-white break-words">
             {source.name}
           </h1>
           

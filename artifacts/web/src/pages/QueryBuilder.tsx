@@ -131,8 +131,9 @@ export default function QueryBuilder() {
       <Card className="p-5 mb-10">
         <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
           <div className="md:col-span-2">
-            <label className="text-xs text-muted-foreground">Entity focus (client-side)</label>
+            <label htmlFor="qb-field-1" className="text-xs text-muted-foreground">Entity focus (client-side)</label>
             <select
+              id="qb-field-1"
               value={entityFocus}
               onChange={(e) => setEntityFocus(e.target.value as EntityType)}
               className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
@@ -144,8 +145,9 @@ export default function QueryBuilder() {
             </select>
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Record type</label>
+            <label htmlFor="qb-field-2" className="text-xs text-muted-foreground">Record type</label>
             <select
+              id="qb-field-2"
               value={recordType}
               onChange={(e) => setRecordType(e.target.value)}
               className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
@@ -159,8 +161,9 @@ export default function QueryBuilder() {
             </select>
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Review status</label>
+            <label htmlFor="qb-field-3" className="text-xs text-muted-foreground">Review status</label>
             <select
+              id="qb-field-3"
               value={reviewStatus}
               onChange={(e) => setReviewStatus(e.target.value)}
               className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
@@ -172,8 +175,9 @@ export default function QueryBuilder() {
             </select>
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Directness</label>
+            <label htmlFor="qb-field-4" className="text-xs text-muted-foreground">Directness</label>
             <select
+              id="qb-field-4"
               value={directness}
               onChange={(e) => setDirectness(e.target.value)}
               className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"
@@ -184,8 +188,9 @@ export default function QueryBuilder() {
             </select>
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Limit</label>
+            <label htmlFor="qb-field-5" className="text-xs text-muted-foreground">Limit</label>
             <input
+              id="qb-field-5"
               type="number"
               value={limit}
               onChange={(e) => setLimit(Math.max(1, parseInt(e.target.value || "20", 10)))}
@@ -193,8 +198,9 @@ export default function QueryBuilder() {
             />
           </div>
           <div className="md:col-span-1">
-            <label className="text-xs text-muted-foreground">Page</label>
+            <label htmlFor="qb-field-6" className="text-xs text-muted-foreground">Page</label>
             <input
+              id="qb-field-6"
               type="number"
               value={page}
               onChange={(e) => setPage(Math.max(1, parseInt(e.target.value || "1", 10)))}
@@ -202,8 +208,9 @@ export default function QueryBuilder() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Amount min (£)</label>
+            <label htmlFor="qb-field-7" className="text-xs text-muted-foreground">Amount min (£)</label>
             <input
+              id="qb-field-7"
               type="number"
               min={0}
               value={amountMin}
@@ -213,8 +220,9 @@ export default function QueryBuilder() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Amount max (£)</label>
+            <label htmlFor="qb-field-8" className="text-xs text-muted-foreground">Amount max (£)</label>
             <input
+              id="qb-field-8"
               type="number"
               min={0}
               value={amountMax}
@@ -224,8 +232,9 @@ export default function QueryBuilder() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Date from</label>
+            <label htmlFor="qb-field-9" className="text-xs text-muted-foreground">Date from</label>
             <input
+              id="qb-field-9"
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
@@ -233,8 +242,9 @@ export default function QueryBuilder() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Date to</label>
+            <label htmlFor="qb-field-10" className="text-xs text-muted-foreground">Date to</label>
             <input
+              id="qb-field-10"
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
@@ -242,8 +252,9 @@ export default function QueryBuilder() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">Sector</label>
+            <label htmlFor="qb-field-11" className="text-xs text-muted-foreground">Sector</label>
             <select
+              id="qb-field-11"
               value={sector}
               onChange={(e) => setSector(e.target.value)}
               className="mt-1 w-full rounded-xl border border-border/50 bg-background px-3 py-2 text-sm"

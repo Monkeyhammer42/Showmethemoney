@@ -83,7 +83,7 @@ export default function ExplainDataPanel({ sources, note, confidenceDecay, prove
               </div>
               <div className="mt-3">
                 {extractionVsSource.rawSnippet ? (
-                  <pre className="bg-slate-900 text-white text-xs leading-relaxed p-4 rounded-lg overflow-auto max-h-64 whitespace-pre-wrap">
+                  <pre tabIndex={0} aria-label="Original source data" className="bg-slate-900 text-white text-xs leading-relaxed p-4 rounded-lg overflow-auto max-h-64 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                     {extractionVsSource.rawSnippet}
                   </pre>
                 ) : (

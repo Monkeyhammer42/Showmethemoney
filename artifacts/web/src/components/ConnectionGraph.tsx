@@ -271,6 +271,13 @@ export function ConnectionGraph({
     return m;
   }, [groups]);
 
+  // With many links on a small screen, names would pile on top of each other and run off the edge.
+  // Then only the names in focus are shown (this profile, the selected or hovered shape and its
+  // neighbours), with a button to show them all. The list below the map always has every name.
+  const crowded = nodes.length > (width < 640 ? 10 : 28);
+  const [allNames, setAllNames] = React.useState(false);
+  const showAllLabels = !crowded || allNames;
+
   // Fit the whole map into the box. Labels are drawn at a fixed on-screen size, so allow for their width.
   const fitZoom = React.useMemo(() => {
     let z = 1.6;
@@ -279,12 +286,12 @@ export function ConnectionGraph({
     for (const n of nodes) {
       const p = pos.get(n.id);
       if (!p || (p.x === 0 && p.y === 0)) continue;
-      const labelW = Math.min(n.name.length, LABEL_MAX) * 7 + NODE_SIZE + 10;
+      const labelW = showAllLabels ? Math.min(n.name.length, LABEL_MAX) * 7 + NODE_SIZE + 10 : NODE_SIZE + 4;
       if (Math.abs(p.x) > 1) z = Math.min(z, Math.max(0.05, halfW - labelW) / Math.abs(p.x));
       if (Math.abs(p.y) > 1) z = Math.min(z, halfH / Math.abs(p.y));
     }
     return Math.max(0.25, z);
-  }, [nodes, pos, width, height]);
+  }, [nodes, pos, width, height, showAllLabels]);
   const [zoom, setZoom] = React.useState(fitZoom);
   const [pan, setPan] = React.useState({ x: 0, y: 0 });
   const [selected, setSelected] = React.useState<string | null>(null);
@@ -424,7 +431,14 @@ export function ConnectionGraph({
         >
           Fit to view
         </button>
-        <span className="ml-1 text-xs text-[#505a5f] bg-white/90 px-1">Drag to move · Ctrl + scroll to zoom</span>
+        {crowded && (
+          <button type="button" className={btn} aria-pressed={allNames} onClick={() => setAllNames((v) => !v)}>
+            {allNames ? "Hide names" : "Show all names"}
+          </button>
+        )}
+        <span className="ml-1 text-xs text-[#505a5f] bg-white/90 px-1">
+          {crowded && !allNames ? "Tap a shape to see its name · " : ""}Drag to move · Ctrl + scroll to zoom
+        </span>
       </div>
 
       {selectedNode && (
@@ -552,6 +566,7 @@ export function ConnectionGraph({
             const ly = isCenter ? size + 20 : 4;
             const anchor = isCenter ? "middle" : right ? "start" : "end";
             const label = truncate(n.name, isCenter ? 48 : LABEL_MAX);
+            const labelShown = showAllLabels || isCenter || isSel || hovered === n.id || (focusSet?.has(n.id) ?? false);
             const count = recordCount.get(n.id) ?? 0;
             return (
               <g
@@ -592,7 +607,7 @@ export function ConnectionGraph({
                 <circle r={size + 8} fill="transparent" />
                 {(isCenter || isSel) && <circle r={size + 5} fill={SURFACE} stroke={INK} strokeWidth={3} />}
                 <NodeMark type={n.entityType} size={size} color={style.color} stroke={INK} strokeWidth={1.5} />
-                <text
+                {labelShown && <text
                   x={lx}
                   y={ly}
                   textAnchor={anchor}
@@ -606,7 +621,7 @@ export function ConnectionGraph({
                   fontFamily="Arial, Helvetica, sans-serif"
                 >
                   {label}
-                </text>
+                </text>}
               </g>
             );
           })}

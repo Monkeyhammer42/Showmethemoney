@@ -35,7 +35,7 @@ export default function Corrections() {
         
         <ol className="space-y-4 mt-6">
           <li>
-            <strong>Immediate Tagging:</strong> Upon receiving a credible correction request with a primary source, we immediately change the relevant record's status to <span className="font-bold text-amber-600">Disputed</span>. This adds a warning badge to the record across the entire platform.
+            <strong>Immediate Tagging:</strong> Upon receiving a credible correction request with a primary source, we immediately change the relevant record's status to <span className="font-bold text-amber-800">Disputed</span>. This adds a warning badge to the record across the entire platform.
           </li>
           <li>
             <strong>Human Review:</strong> A researcher will manually cross-reference the disputed record with the original source document and the new evidence provided.

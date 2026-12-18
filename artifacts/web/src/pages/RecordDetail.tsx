@@ -223,7 +223,7 @@ export default function RecordDetail() {
           )}
         </div>
 
-        <div className="p-6 sm:p-8 grid md:grid-cols-3 gap-12">
+        <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-3 gap-12 [&>*]:min-w-0">
           <div className="md:col-span-2 space-y-12">
             <section>
               <SectionHeading className="flex items-center gap-2 border-b border-border pb-3">

@@ -395,7 +395,7 @@ export default function RecordsIndex() {
                         <button
                           type="button"
                           onClick={() => setExpandedId((id) => (id === record.id ? null : record.id))}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                          className="inline-flex items-center gap-1 min-h-[24px] px-1 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                           aria-expanded={expanded}
                         >
                           Details
