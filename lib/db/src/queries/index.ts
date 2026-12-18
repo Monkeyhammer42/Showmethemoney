@@ -49,7 +49,6 @@ export { getGraphPath, getSharedIntermediaries, getEgoGraph, type GraphPathEdge 
 export { getCompareEntities } from "./compare";
 export { getTrendingDonations } from "./trending";
 export { getContractsByOrganisation } from "./government-contracts";
-export { getCentralPeople, getCentralOrganisations, isPersonHighlyConnected, isOrganisationHighlyConnected } from "./network";
 export {
   getWatchlistDrift,
   getSourceCoverage,
