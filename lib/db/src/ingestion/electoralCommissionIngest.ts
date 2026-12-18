@@ -14,6 +14,7 @@ import {
   convertEcRecipientPersonToOrganisation,
   forEachConcurrent,
   importConcurrency,
+  pool,
 } from "./pipeline.js";
 import { extractEcRefFromEcCsvRow } from "./ecRef.js";
 import { parseCSV, isIndividualRecipient } from "./ecParse.js";
@@ -112,6 +113,11 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       console.log(`[EC ingest] Only donations accepted on or after ${fromDateRaw}`);
     }
 
+    const fullRefresh = (process.env.EC_FULL_REFRESH ?? "").toLowerCase() === "true";
+    const budgetMs = Number(process.env.EC_TIME_BUDGET_MIN ?? 120) * 60000;
+    const startedAtMs = Date.now();
+    let stoppedForTime = false;
+    let skipped = 0;
     let start = 0;
     let created = 0;
     let updated = 0;
@@ -146,24 +152,24 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       const csvText = await response.text();
       const allRows = parseCSV(csvText);
       // Belt and braces: also drop older rows here in case the register ignores the date filter.
-      const rows = fromDate
+      const pageRows = fromDate
         ? allRows.filter((r) => {
             const d = parseDate((r["AcceptedDate"] ?? r["accepteddate"] ?? "").trim());
             return !d || d.getTime() >= fromDate!.getTime();
           })
         : allRows;
-      console.log(`[EC ingest] Page start=${start}: received ${rows.length} rows`);
+      console.log(`[EC ingest] Page start=${start}: received ${pageRows.length} rows`);
 
-      if (rows.length === 0) break;
-      if (fromDate && rows.length < allRows.length) {
+      if (pageRows.length === 0) break;
+      if (fromDate && pageRows.length < allRows.length) {
         // Results are newest-first, so once older rows appear we've passed the cut-off.
         console.log(`[EC ingest] Reached EC_FROM_DATE; stopping after this page.`);
       }
 
-      const signature = pageSignature(rows);
+      const signature = pageSignature(pageRows);
       if (seenPageSignatures.has(signature)) {
         // EC API sometimes repeats pages for large offsets. Fallback to date-cursor pagination.
-        const minAcceptedDate = rows
+        const minAcceptedDate = pageRows
           .map((r) => parseDate((r["AcceptedDate"] ?? r["accepteddate"] ?? "").trim()))
           .filter((d): d is Date => !!d)
           .sort((a, b) => a.getTime() - b.getTime())[0];
@@ -193,6 +199,42 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
         continue;
       }
       seenPageSignatures.add(signature);
+
+      // Donations already on the site are skipped: register entries do not change once published,
+      // and re-saving every one each week is what made this step take hours.
+      // Set EC_FULL_REFRESH=true to re-save everything.
+      let rows = pageRows;
+      if (!fullRefresh) {
+        const refs = pageRows.map((r) => {
+          const n: Record<string, string> = {};
+          for (const [k, v] of Object.entries(r)) n[normKey(k)] = v;
+          return extractEcRefFromEcCsvRow(n);
+        });
+        const wanted = [...new Set(refs.filter((x): x is string => !!x))];
+        const have = new Set<string>();
+        if (wanted.length) {
+          const found = await pool.query(
+            `select coalesce(external_id, ec_ref) as ref from records
+              where source_id = $1 and record_type = 'donation'
+                and ((external_id_type = 'electoral_commission_ref' and external_id = any($2::text[])) or ec_ref = any($2::text[]))`,
+            [source.id, wanted],
+          );
+          for (const r of found.rows) have.add(String(r.ref));
+        }
+        rows = pageRows.filter((_, i) => !refs[i] || !have.has(refs[i]!));
+        skipped += pageRows.length - rows.length;
+        console.log(`[EC ingest] ${pageRows.length - rows.length} already on the site, ${rows.length} to add`);
+      }
+
+      if (rows.length === 0) {
+        if (pageRows.length < pageSize) break;
+        start += allRows.length;
+        if (Date.now() - startedAtMs > budgetMs) {
+          stoppedForTime = true;
+          break;
+        }
+        continue;
+      }
 
       const rawRows = rows.map((row, i) => ({
         rowIndex: i,
@@ -364,7 +406,12 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       });
 
       // If we got fewer than a full page, we reached the end.
-      if (rows.length < pageSize) break;
+      if (pageRows.length < pageSize) break;
+      if (Date.now() - startedAtMs > budgetMs) {
+        stoppedForTime = true;
+        console.log(`[EC ingest] Time limit reached; the next run carries on (donations already saved are skipped).`);
+        break;
+      }
       start += allRows.length;
       console.log(`[EC ingest] Page done. Total so far: created=${created} updated=${updated} errored=${errored}`);
     }
@@ -375,10 +422,13 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       recordsCreated: created,
       recordsUpdated: updated,
       recordsErrored: errored,
-      errorMessage: repeatedPageBreak
-        ? "Warning: pagination repeated pages; import completed with date-cursor fallback/early stop."
-        : undefined,
+      errorMessage: stoppedForTime
+        ? "Stopped at the time limit; the next run continues (donations already saved are skipped)."
+        : repeatedPageBreak
+          ? "Warning: pagination repeated pages; import completed with date-cursor fallback/early stop."
+          : undefined,
     });
+    console.log(`[EC ingest] Done: created=${created} updated=${updated} skipped (already saved)=${skipped} errored=${errored}`);
     await touchSourceSuccess(source.id);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

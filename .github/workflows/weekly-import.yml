@@ -21,9 +21,10 @@ on:
         required: false
         default: ""
 
-# Never run two imports at once against the same database.
+# Two runs of the SAME steps never overlap. Runs of different steps (by hand, with "only")
+# can run side by side, e.g. the Electoral Commission in one run and the new registers in another.
 concurrency:
-  group: weekly-import
+  group: weekly-import-${{ github.event.inputs.only || 'all' }}
   cancel-in-progress: false
 
 jobs:
@@ -34,6 +35,8 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
       EC_FROM_DATE: ${{ vars.EC_FROM_DATE }}
+      # Each run spends at most this long on the Electoral Commission; the next run carries on.
+      EC_TIME_BUDGET_MIN: "120"
       FULL_IMPORT_SKIP: local-councils,local-members,local-planning-api
       FULL_IMPORT_ONLY: ${{ github.event.inputs.only }}
     steps:
