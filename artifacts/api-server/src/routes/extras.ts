@@ -47,7 +47,7 @@ router.get("/people/:slug/events", async (req, res) => {
     if (!events) return void res.status(404).json({ error: "Person not found" });
     res.json({ events });
   } catch (err) {
-    req.log?.error({ err }, "person events failed");
+    console.error("person events failed", err);
     res.status(500).json({ error: "Could not load events" });
   }
 });
@@ -60,7 +60,7 @@ router.get("/organisations/:slug/events", async (req, res) => {
     if (!events) return void res.status(404).json({ error: "Organisation not found" });
     res.json({ events });
   } catch (err) {
-    req.log?.error({ err }, "organisation events failed");
+    console.error("organisation events failed", err);
     res.status(500).json({ error: "Could not load events" });
   }
 });
@@ -75,7 +75,7 @@ router.get("/people/:slug/records.csv", async (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${csvFileName(data.name)}"`);
     res.send(exportRowsToCsv(data.rows, siteOrigin(req)));
   } catch (err) {
-    req.log?.error({ err }, "person csv failed");
+    console.error("person csv failed", err);
     res.status(500).send("Could not build the download");
   }
 });
@@ -90,7 +90,7 @@ router.get("/organisations/:slug/records.csv", async (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${csvFileName(data.name)}"`);
     res.send(exportRowsToCsv(data.rows, siteOrigin(req)));
   } catch (err) {
-    req.log?.error({ err }, "organisation csv failed");
+    console.error("organisation csv failed", err);
     res.status(500).send("Could not build the download");
   }
 });
@@ -104,7 +104,7 @@ router.get("/whats-new", async (req, res) => {
   try {
     res.json(await getWhatsNew({ days: Number.isFinite(days) ? days : 7, recordType, page, limit: 50 }));
   } catch (err) {
-    req.log?.error({ err }, "whats-new failed");
+    console.error("whats-new failed", err);
     res.status(500).json({ error: "Could not load recent records" });
   }
 });
@@ -114,7 +114,7 @@ router.get("/data-freshness", async (req, res) => {
     res.setHeader("Cache-Control", "public, max-age=300");
     res.json({ sources: await getDataFreshness() });
   } catch (err) {
-    req.log?.error({ err }, "data-freshness failed");
+    console.error("data-freshness failed", err);
     res.status(500).json({ error: "Could not load data freshness" });
   }
 });
@@ -176,7 +176,7 @@ router.get("/admin/imports", async (req, res) => {
   try {
     res.json(await getImportStatus());
   } catch (err) {
-    req.log?.error({ err }, "admin imports failed");
+    console.error("admin imports failed", err);
     res.status(500).json({ error: "Could not load import status" });
   }
 });
