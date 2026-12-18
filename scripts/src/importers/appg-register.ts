@@ -5,7 +5,9 @@
  * (see importers/rmfi.ts). This step used to guess APPG names, officer roles and supporters
  * from free text, which produced wrong data ("Chair of for Boxing", organisations named after
  * whole sentences). This step now only removes those guessed records and anything that was
- * created just for them. Nothing from an official structured field is removed.
+ * created just for them. It also removes trip-sponsor organisations that no record uses any more
+ * (sponsors now share one name scope with the register's other declarations).
+ * Nothing from an official structured field is removed.
  */
 import { db, pool } from "@workspace/db";
 import { sql } from "drizzle-orm";
@@ -45,10 +47,11 @@ async function main() {
       create temporary table orphan_orgs on commit drop as
       select o.id from organisations o
       where exists (select 1 from entity_identities i where i.entity_type = 'organisation' and i.entity_id = o.id
-                    and i.identity_type = 'name_in:appg:provider')
+                    and i.identity_type in ('name_in:appg:provider', 'name_in:rmfi:sponsor'))
         and not exists (select 1 from entity_identities i where i.entity_type = 'organisation' and i.entity_id = o.id
-                        and i.identity_type <> 'name_in:appg:provider' and i.identity_type not like 'org_slug%')
-        and not exists (select 1 from records r where r.organisation_id = o.id or r.recipient_organisation_id = o.id)`);
+                        and i.identity_type not in ('name_in:appg:provider', 'name_in:rmfi:sponsor'))
+        and not exists (select 1 from records r where r.organisation_id = o.id or r.recipient_organisation_id = o.id)
+        and not exists (select 1 from relationships x where x.source_entity_type = 'organisation' and x.source_entity_id = o.id and x.record_id is not null)`);
 
     // 3. APPGs no record points to any more (the guessed names).
     await tx.execute(sql`

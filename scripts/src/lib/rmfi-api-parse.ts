@@ -22,6 +22,10 @@ export type TravelEntry = {
   purpose: string;
   cost: string | null;
   sponsor: string;
+  /** The register marks this sponsor as a private individual: no organisation is created. */
+  sponsorIsPrivate: boolean;
+  /** Companies House number written in the sponsor's name, e.g. "(Company No. 08114952)". */
+  sponsorCompanyNumber: string | null;
   travelDates: string;
 };
 
@@ -146,10 +150,17 @@ export function parseTravelFromApiInterest(interest: ApiInterest): TravelEntry |
   const donors = getFieldValues(fields, "Donors");
   let sponsor = "Unknown";
   let cost: string | null = null;
+  let sponsorIsPrivate = false;
+  let sponsorCompanyNumber: string | null = null;
   if (donors.length > 0) {
     const first = donors[0];
-    if (first.Name) sponsor = String(first.Name).substring(0, 200);
+    if (first.Name) {
+      const split = splitCompanyNumber(String(first.Name));
+      sponsor = split.name.substring(0, 200);
+      sponsorCompanyNumber = split.companyNumber;
+    }
     if (first.Value) cost = String(first.Value);
+    sponsorIsPrivate = first.IsPrivateIndividual === true;
   }
 
   const registeredDate =
@@ -166,6 +177,8 @@ export function parseTravelFromApiInterest(interest: ApiInterest): TravelEntry |
     purpose: purpose.substring(0, 500),
     cost,
     sponsor: sponsor.substring(0, 255),
+    sponsorIsPrivate,
+    sponsorCompanyNumber,
     travelDates: travelDates.substring(0, 100),
   };
 }
@@ -251,7 +264,11 @@ export function interestCounterparty(interest: ApiInterest): InterestCounterpart
     out.linkLabel = "Declared shareholding";
   }
 
-  if (out.orgName) out.orgName = out.orgName.replace(/\s+/g, " ").trim().substring(0, 200) || null;
+  if (out.orgName) {
+    const split = splitCompanyNumber(out.orgName);
+    out.orgName = split.name.replace(/\s+/g, " ").trim().substring(0, 200) || null;
+    if (!out.companyNumber && split.companyNumber) out.companyNumber = split.companyNumber;
+  }
   if (!out.orgName) {
     out.companyNumber = null;
     out.linkLabel = null;
@@ -273,4 +290,21 @@ export function cleanAppgName(raw: string | null): string | null {
   s = s.replace(/^[\s:–-]+|[\s:–-]+$/g, "").trim();
   if (s.length < 2 || /^(n\/?a|none|not applicable)$/i.test(s)) return null;
   return s.substring(0, 150);
+}
+
+/**
+ * Members sometimes write the company number into the name, e.g.
+ * "Conservative Friends of Israel Limited (Company No. 08114952)" or "PDGN Limited - Company No. 10339168".
+ * Take the number out (it is an official identifier) and keep the rest of the name as written.
+ */
+export function splitCompanyNumber(raw: string): { name: string; companyNumber: string | null } {
+  const re = /[\s,(–-]*\(?\s*(?:company|co\.?|registered company|company registration)\s*(?:no\.?|number|reg(?:istration)?\.?\s*no\.?)\s*:?\s*([A-Z]{2}\d{6}|\d{6,8})\s*\)?/i;
+  const m = raw.match(re);
+  if (!m || m.index == null) return { name: raw.trim(), companyNumber: null };
+  const name = (raw.slice(0, m.index) + raw.slice(m.index + m[0].length)).replace(/\s+/g, " ").replace(/[\s,(–-]+$/, "").trim();
+  const num = m[1].toUpperCase();
+  let clean = name || raw.trim();
+  // "Network (PDGN Limited - Company No. 1)" leaves an open bracket: close it.
+  if ((clean.match(/\(/g) ?? []).length > (clean.match(/\)/g) ?? []).length) clean += ")";
+  return { name: clean, companyNumber: /^\d+$/.test(num) ? num.padStart(8, "0") : num };
 }

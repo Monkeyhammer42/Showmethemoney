@@ -117,3 +117,4 @@ export {
   type ExportRow,
   type WhatsNewItem,
 } from "./exports";
+export { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, type ConnectionNode, type ConnectionLink, type ConnectionChain } from "./connections";

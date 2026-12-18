@@ -170,11 +170,14 @@ async function main() {
           });
 
           let orgId: number | null = null;
-          if (travelEntry.sponsor && travelEntry.sponsor !== "Unknown") {
+          if (travelEntry.sponsor && travelEntry.sponsor !== "Unknown" && !travelEntry.sponsorIsPrivate) {
+            // Same name scope as other declarations in this register, so a trip sponsor and a
+            // gift giver with the same name in the same register are one organisation.
             const org = await findOrCreateOrganisation({
               name: travelEntry.sponsor,
               orgType: "Other",
-              nameScope: "rmfi:sponsor",
+              companiesHouseId: travelEntry.sponsorCompanyNumber ?? undefined,
+              nameScope: "rmfi:counterparty",
               sourceId: source.id,
             });
             orgId = org.id;
@@ -209,32 +212,25 @@ async function main() {
 
           await linkEntity(record.id, { type: "person", id: person.id });
 
+          // Keep the "sponsored travel" link in step with the record (the sponsor may have been
+          // re-matched, e.g. once a company number is read from its name).
+          await db
+            .delete(relationships)
+            .where(and(eq(relationships.recordId, record.id), eq(relationships.relationType, "sponsored_travel_for")));
           if (orgId) {
-            const hasRel = await db
-              .select({ id: relationships.id })
-              .from(relationships)
-              .where(
-                and(
-                  eq(relationships.recordId, record.id),
-                  eq(relationships.relationType, "sponsored_travel_for"),
-                ),
-              )
-              .limit(1);
-            if (hasRel.length === 0) {
-              await db.insert(relationships).values({
-                relationType: "sponsored_travel_for",
-                sourceEntityId: orgId,
-                sourceEntityType: "organisation",
-                targetEntityId: person.id,
-                targetEntityType: "person",
-                recordId: record.id,
-                sourceId: source.id,
-                directness: "direct",
-                confidenceBand: "high",
-                reviewStatus: "auto_ingested",
-                label: `Sponsored travel: ${travelEntry.destination}`,
-              });
-            }
+            await db.insert(relationships).values({
+              relationType: "sponsored_travel_for",
+              sourceEntityId: orgId,
+              sourceEntityType: "organisation",
+              targetEntityId: person.id,
+              targetEntityType: "person",
+              recordId: record.id,
+              sourceId: source.id,
+              directness: "direct",
+              confidenceBand: "high",
+              reviewStatus: "auto_ingested",
+              label: `Sponsored travel: ${travelEntry.destination}`,
+            });
           }
 
           travelCount++;

@@ -1,0 +1,415 @@
+/**
+ * Connections engine: every public link between people, organisations, APPGs and company officers,
+ * held in memory so the explorer tree, the path finder and the picture can follow links any number
+ * of steps without a database query per step.
+ *
+ * Where a link comes from:
+ * - records (declarations, donations, travel): person–organisation, person–APPG, organisation–APPG,
+ *   organisation–organisation (donor to recipient). Only public review statuses.
+ * - Companies House officer lists: organisation–officer. The officer is identified by Companies
+ *   House's own officer ID, so the same officer across companies is Companies House's link, not ours.
+ * - Officer–person matches: an officer matched to an MP/peer. Inferred unless a person has checked it.
+ *
+ * Wording stays neutral ("linked to"); nothing here ranks or scores anything.
+ */
+import { db } from "../index";
+import { sql } from "drizzle-orm";
+
+export type NodeType = "person" | "organisation" | "appg" | "officer";
+
+export type ConnectionNode = {
+  key: string; // e.g. "person:12", "officer:AbCdEf"
+  type: NodeType;
+  id: string;
+  name: string;
+  slug: string | null;
+  subtitle: string | null;
+};
+
+export type ConnectionLink = {
+  node: ConnectionNode;
+  /** Plain words for how they are linked, e.g. "Gift or hospitality", "Director". */
+  how: string[];
+  recordCount: number;
+  amount: number | null;
+  firstDate: string | null;
+  lastDate: string | null;
+  /** Up to 5 record ids, newest first, for "open record" links. */
+  recordIds: number[];
+  sources: string[];
+  /** True when every record behind the link is inferred (e.g. a name-only match). */
+  inferred: boolean;
+  /** Other links the linked node has (excluding this one). */
+  otherLinks: number;
+  /** Keys of other nodes flagged as possible duplicates of the linked node (never merged). */
+  possibleDuplicates: string[];
+};
+
+type Edge = {
+  how: Set<string>;
+  count: number;
+  amount: number;
+  hasAmount: boolean;
+  first: string | null;
+  last: string | null;
+  ids: number[];
+  sources: Set<string>;
+  inferred: boolean;
+};
+
+type Graph = {
+  nodes: Map<string, ConnectionNode>;
+  adj: Map<string, Map<string, Edge>>;
+  dups: Map<string, Set<string>>;
+  builtAt: number;
+};
+
+const TTL_MS = 10 * 60 * 1000;
+let cache: Graph | null = null;
+let building: Promise<Graph> | null = null;
+
+const KIND_LABELS: Record<string, string> = {
+  donation: "Donation",
+  travel: "Travel paid for",
+  appg_officer: "APPG officer",
+  appg_support: "APPG support",
+  "Donations and other support (including loans) for activities as an MP": "Donation or support (declared)",
+  "Gifts, benefits and hospitality from UK sources": "Gift or hospitality",
+  "Gifts and benefits from sources outside the UK": "Gift or hospitality (from outside the UK)",
+  "Employment and earnings": "Employment or earnings",
+  Shareholdings: "Shareholding",
+  Miscellaneous: "Other declaration",
+  "Visits outside the UK": "Travel paid for",
+};
+
+function label(kind: string, appgLink: boolean): string {
+  if (appgLink) return "APPG named on a declaration";
+  return KIND_LABELS[kind] ?? kind.replace(/_/g, " ");
+}
+
+function iso(d: unknown): string | null {
+  if (!d) return null;
+  const x = d instanceof Date ? d : new Date(String(d));
+  return Number.isNaN(x.getTime()) ? null : x.toISOString().slice(0, 10);
+}
+
+function addEdge(g: Graph, a: string, b: string, add: (e: Edge) => void) {
+  for (const [x, y] of [
+    [a, b],
+    [b, a],
+  ]) {
+    let m = g.adj.get(x);
+    if (!m) g.adj.set(x, (m = new Map()));
+    let e = m.get(y);
+    if (!e) {
+      e = { how: new Set(), count: 0, amount: 0, hasAmount: false, first: null, last: null, ids: [], sources: new Set(), inferred: true };
+      m.set(y, e);
+    }
+    add(e);
+  }
+}
+
+async function buildGraph(): Promise<Graph> {
+  const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), builtAt: Date.now() };
+
+  const people = await db.execute(sql`select id, name, slug, party, chamber from people`);
+  for (const r of people.rows as any[]) {
+    const sub = [r.party, r.chamber].filter(Boolean).join(" · ") || null;
+    g.nodes.set(`person:${r.id}`, { key: `person:${r.id}`, type: "person", id: String(r.id), name: r.name, slug: r.slug, subtitle: sub });
+  }
+  const orgs = await db.execute(sql`select id, name, slug, org_type, companies_house_id from organisations`);
+  for (const r of orgs.rows as any[]) {
+    const sub = [r.org_type, r.companies_house_id ? `Company ${r.companies_house_id}` : null].filter(Boolean).join(" · ") || null;
+    g.nodes.set(`organisation:${r.id}`, { key: `organisation:${r.id}`, type: "organisation", id: String(r.id), name: r.name, slug: r.slug, subtitle: sub });
+  }
+  const appgs = await db.execute(sql`select id, name, slug from appgs`);
+  for (const r of appgs.rows as any[]) {
+    g.nodes.set(`appg:${r.id}`, { key: `appg:${r.id}`, type: "appg", id: String(r.id), name: `APPG: ${r.name}`, slug: r.slug, subtitle: "All-party parliamentary group" });
+  }
+
+  // 1. Records, aggregated per linked pair.
+  const rec = await db.execute(sql`
+    with r as (
+      select r.id, r.record_type::text as record_type, r.amount, r.date, r.directness::text as directness,
+             r.person_id, r.organisation_id, r.recipient_organisation_id, r.appg_id,
+             s.name as source_name, i.interest_type
+      from records r
+      left join sources s on s.id = r.source_id
+      left join interest_details i on i.record_id = r.id
+      where r.review_status in ('auto_ingested', 'human_checked', 'corrected')
+    ),
+    e as (
+      select 'person' as at, person_id as aid, 'organisation' as bt, organisation_id as bid, false as appg_link, r.* from r
+        where person_id is not null and organisation_id is not null
+      union all
+      select 'person', person_id, 'appg', appg_id, true, r.* from r where person_id is not null and appg_id is not null
+      union all
+      select 'organisation', organisation_id, 'appg', appg_id, true, r.* from r
+        where organisation_id is not null and appg_id is not null and person_id is null
+      union all
+      select 'organisation', organisation_id, 'organisation', recipient_organisation_id, false, r.* from r
+        where organisation_id is not null and recipient_organisation_id is not null
+    )
+    select at, aid, bt, bid, appg_link, id, coalesce(interest_type, record_type) as kind, amount, date, directness, source_name
+    from e order by date desc nulls last`);
+  for (const r of rec.rows as any[]) {
+    const a = `${r.at}:${r.aid}`;
+    const b = `${r.bt}:${r.bid}`;
+    if (!g.nodes.has(a) || !g.nodes.has(b) || a === b) continue;
+    const d = iso(r.date);
+    const amt = r.amount == null ? null : Number(r.amount);
+    // addEdge calls this once per direction, on two separate Edge objects.
+    addEdge(g, a, b, (e) => {
+      e.how.add(label(String(r.kind), r.appg_link));
+      e.count++;
+      if (amt != null && Number.isFinite(amt)) {
+        e.amount += amt;
+        e.hasAmount = true;
+      }
+      if (d) {
+        if (!e.first || d < e.first) e.first = d;
+        if (!e.last || d > e.last) e.last = d;
+      }
+      if (e.ids.length < 5) e.ids.push(Number(r.id));
+      if (r.source_name) e.sources.add(r.source_name);
+      if (r.directness !== "inferred") e.inferred = false;
+    });
+  }
+
+  // 2. Companies House officers (only for companies we hold).
+  try {
+    const off = await db.execute(sql`
+      select o.id as org_id, co.ch_officer_id, max(co.name) as name,
+             string_agg(distinct co.officer_role, ', ') as roles,
+             min(co.appointed_on) as appointed, max(co.resigned_on) as resigned,
+             bool_or(co.resigned_on is null) as current
+      from ch_officers co
+      join organisations o on o.companies_house_id = co.company_number
+      group by o.id, co.ch_officer_id`);
+    for (const r of off.rows as any[]) {
+      const ok = `officer:${r.ch_officer_id}`;
+      if (!g.nodes.has(ok)) {
+        g.nodes.set(ok, { key: ok, type: "officer", id: String(r.ch_officer_id), name: titleCase(String(r.name)), slug: null, subtitle: "Company officer (Companies House)" });
+      }
+      const roles = String(r.roles ?? "officer").split(", ").map((x) => x.replace(/-/g, " "));
+      addEdge(g, `organisation:${r.org_id}`, ok, (e) => {
+        for (const role of roles) e.how.add(r.current ? capital(role) : `${capital(role)} (resigned)`);
+        e.count++;
+        const a = iso(r.appointed);
+        const z = iso(r.resigned);
+        if (a && (!e.first || a < e.first)) e.first = a;
+        if (z && (!e.last || z > e.last)) e.last = z;
+        e.sources.add("Companies House");
+        e.inferred = false;
+      });
+    }
+    const matches = await db.execute(sql`
+      select cm.person_id, co.ch_officer_id, cm.review_status::text as review_status
+      from ch_person_matches cm join ch_officers co on co.id = cm.ch_officer_id
+      where cm.person_id is not null and cm.review_status <> 'disputed'`);
+    for (const r of matches.rows as any[]) {
+      const pk = `person:${r.person_id}`;
+      const ok = `officer:${r.ch_officer_id}`;
+      if (!g.nodes.has(pk) || !g.nodes.has(ok)) continue;
+      const checked = r.review_status === "human_checked" || r.review_status === "corrected";
+      addEdge(g, pk, ok, (e) => {
+        e.how.add(checked ? "Same person (checked)" : "Possibly the same person (name match only)");
+        e.count++;
+        e.sources.add("Companies House");
+        if (checked) e.inferred = false;
+      });
+    }
+  } catch {
+    // Companies House tables may be empty or missing on a fresh database.
+  }
+
+  // 3. Possible duplicates (shown, never merged).
+  try {
+    const d = await db.execute(sql`
+      select entity_type::text as t, entity_id_low as a, entity_id_high as b
+      from entity_duplicate_suggestions where review_status <> 'rejected'`);
+    for (const r of d.rows as any[]) {
+      const a = `${r.t}:${r.a}`;
+      const b = `${r.t}:${r.b}`;
+      if (!g.dups.has(a)) g.dups.set(a, new Set());
+      if (!g.dups.has(b)) g.dups.set(b, new Set());
+      g.dups.get(a)!.add(b);
+      g.dups.get(b)!.add(a);
+    }
+  } catch {
+    /* optional */
+  }
+  return g;
+}
+
+function capital(s: string) {
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+function titleCase(s: string) {
+  // Companies House gives "SURNAME, Forename Middle": show "Forename Middle Surname".
+  const [last, rest] = s.split(",").map((x) => x.trim());
+  const name = rest ? `${rest} ${last}` : s;
+  return name
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase())
+    .replace(/\bMc([a-z])/g, (_m, c: string) => `Mc${c.toUpperCase()}`);
+}
+
+export async function getConnectionsGraph(): Promise<Graph> {
+  if (cache && Date.now() - cache.builtAt < TTL_MS) return cache;
+  if (!building) {
+    building = buildGraph()
+      .then((g) => {
+        cache = g;
+        return g;
+      })
+      .finally(() => {
+        building = null;
+      });
+  }
+  // Serve the old graph while a new one builds, if we have one.
+  return cache ?? building;
+}
+
+function toLink(g: Graph, from: string, to: string, e: Edge): ConnectionLink {
+  return {
+    node: g.nodes.get(to)!,
+    how: [...e.how].sort(),
+    recordCount: e.count,
+    amount: e.hasAmount ? Math.round(e.amount * 100) / 100 : null,
+    firstDate: e.first,
+    lastDate: e.last,
+    recordIds: e.ids,
+    sources: [...e.sources].sort(),
+    inferred: e.inferred,
+    otherLinks: Math.max(0, (g.adj.get(to)?.size ?? 0) - 1),
+    possibleDuplicates: [...(g.dups.get(to) ?? [])].filter((k) => k !== from),
+  };
+}
+
+const TYPE_ORDER: Record<NodeType, number> = { person: 0, organisation: 1, officer: 2, appg: 3 };
+
+/** Everything directly linked to one node, grouped by type then A–Z (no ranking). */
+export async function getConnections(key: string, opts: { limit?: number; offset?: number } = {}) {
+  const g = await getConnectionsGraph();
+  const node = g.nodes.get(key);
+  if (!node) return null;
+  const all = [...(g.adj.get(key) ?? new Map()).entries()]
+    .map(([to, e]) => toLink(g, key, to, e))
+    .sort((a, b) => TYPE_ORDER[a.node.type] - TYPE_ORDER[b.node.type] || a.node.name.localeCompare(b.node.name));
+  const offset = Math.max(0, opts.offset ?? 0);
+  const limit = Math.min(500, Math.max(1, opts.limit ?? 200));
+  return {
+    node,
+    total: all.length,
+    links: all.slice(offset, offset + limit),
+    possibleDuplicates: [...(g.dups.get(key) ?? [])].map((k) => g.nodes.get(k)).filter(Boolean),
+  };
+}
+
+/** Resolve "person:slug" style references used in URLs. */
+export async function resolveConnectionKey(type: string, idOrSlug: string): Promise<string | null> {
+  const g = await getConnectionsGraph();
+  const t = type === "organization" ? "organisation" : type;
+  if (!["person", "organisation", "appg", "officer"].includes(t)) return null;
+  const direct = `${t}:${idOrSlug}`;
+  if (g.nodes.has(direct)) return direct;
+  for (const n of g.nodes.values()) if (n.type === t && n.slug === idOrSlug) return n.key;
+  return null;
+}
+
+export type ConnectionChain = { nodes: ConnectionNode[]; steps: Omit<ConnectionLink, "node" | "otherLinks" | "possibleDuplicates">[]; inferred: boolean };
+
+/**
+ * Every chain of links between two nodes, up to maxSteps steps, shortest first (then A–Z).
+ * Uses distances from both ends to only walk through nodes that can still reach the end in time.
+ */
+export async function findChains(fromKey: string, toKey: string, opts: { maxSteps?: number; maxChains?: number; includeInferred?: boolean } = {}) {
+  const g = await getConnectionsGraph();
+  const maxSteps = Math.min(5, Math.max(1, opts.maxSteps ?? 4));
+  const maxChains = Math.min(100, Math.max(1, opts.maxChains ?? 30));
+  const useEdge = (e: Edge) => opts.includeInferred || !e.inferred;
+  if (!g.nodes.has(fromKey) || !g.nodes.has(toKey) || fromKey === toKey) return { chains: [], truncated: false };
+
+  const dist = (start: string) => {
+    const d = new Map<string, number>([[start, 0]]);
+    let frontier = [start];
+    for (let step = 1; step <= maxSteps && frontier.length; step++) {
+      const next: string[] = [];
+      for (const k of frontier) {
+        for (const [n, e] of g.adj.get(k) ?? []) {
+          if (!useEdge(e) || d.has(n)) continue;
+          d.set(n, step);
+          next.push(n);
+        }
+      }
+      frontier = next;
+    }
+    return d;
+  };
+  const dTo = dist(toKey);
+  if (!dTo.has(fromKey)) return { chains: [], truncated: false };
+
+  const chains: string[][] = [];
+  let truncated = false;
+  // Search lengths in increasing order so shorter chains come first.
+  for (let len = dTo.get(fromKey)!; len <= maxSteps && !truncated; len++) {
+    const path = [fromKey];
+    const seen = new Set([fromKey]);
+    const walk = (k: string) => {
+      if (truncated) return;
+      const left = len - (path.length - 1);
+      if (k === toKey) {
+        if (left === 0) chains.push([...path]);
+        return;
+      }
+      if (left <= 0) return;
+      const nexts = [...(g.adj.get(k) ?? [])]
+        .filter(([n, e]) => useEdge(e) && !seen.has(n) && (dTo.get(n) ?? Infinity) <= left - 1)
+        .map(([n]) => n)
+        .sort((a, b) => g.nodes.get(a)!.name.localeCompare(g.nodes.get(b)!.name));
+      for (const n of nexts) {
+        if (chains.length >= maxChains) {
+          truncated = true;
+          return;
+        }
+        path.push(n);
+        seen.add(n);
+        walk(n);
+        path.pop();
+        seen.delete(n);
+      }
+    };
+    walk(fromKey);
+  }
+
+  return {
+    truncated,
+    chains: chains.map((p): ConnectionChain => {
+      const steps = p.slice(1).map((k, i) => {
+        const { node: _n, otherLinks: _o, possibleDuplicates: _p, ...rest } = toLink(g, p[i], k, g.adj.get(p[i])!.get(k)!);
+        return rest;
+      });
+      return { nodes: p.map((k) => g.nodes.get(k)!), steps, inferred: steps.some((s) => s.inferred) };
+    }),
+  };
+}
+
+/** Name search across the graph, for the path finder's pickers (includes company officers). */
+export async function searchConnectionNodes(q: string, limit = 10) {
+  const g = await getConnectionsGraph();
+  const needle = q.trim().toLowerCase();
+  if (needle.length < 2) return [];
+  const out: ConnectionNode[] = [];
+  for (const n of g.nodes.values()) {
+    if (!g.adj.has(n.key) && n.type !== "person") continue;
+    if (n.name.toLowerCase().includes(needle)) out.push(n);
+  }
+  return out
+    .sort((a, b) => {
+      const as = a.name.toLowerCase().startsWith(needle) ? 0 : 1;
+      const bs = b.name.toLowerCase().startsWith(needle) ? 0 : 1;
+      return as - bs || a.name.localeCompare(b.name);
+    })
+    .slice(0, limit);
+}
