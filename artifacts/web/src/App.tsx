@@ -1,4 +1,5 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { useLayoutEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -56,9 +57,19 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Open each new page at the top, not at the scroll position of the page before. */
+function ScrollToTop() {
+  const [path] = useLocation();
+  useLayoutEffect(() => {
+    if (!window.location.hash) window.scrollTo(0, 0);
+  }, [path]);
+  return null;
+}
+
 function Router() {
   return (
     <AppShell>
+      <ScrollToTop />
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/search" component={Search} />
