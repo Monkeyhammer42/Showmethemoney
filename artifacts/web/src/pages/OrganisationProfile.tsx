@@ -22,7 +22,6 @@ import { formatMoney, extractAmountFromText, formatDate } from "@/lib/format";
 import {
   splitFinancialTotals,
   countRecordsByFlow,
-  formatSplitCount,
 } from "@/lib/profile-financials";
 import { getPersonRoute, getCouncilRoute, getLocalPlanningDetailRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
@@ -400,21 +399,12 @@ export default function OrganisationProfile() {
   const travelCount = countRecordsByFlow(organisation.records, "travel", "organisation");
 
   const stats = [
-    { label: "Total Records", value: organisation.summaryStats.totalRecords },
-    {
-      label: "Donations (given · other)",
-      value: formatSplitCount(donationCount.primary, donationCount.secondary),
-    },
-    {
-      label: "Interests (given · other)",
-      value: formatSplitCount(interestCount.primary, interestCount.secondary),
-    },
-    {
-      label: "Travel (given · other)",
-      value: formatSplitCount(travelCount.primary, travelCount.secondary),
-    },
+    { label: "All records", value: organisation.summaryStats.totalRecords },
+    { label: "Donations reported to the Electoral Commission", value: donationCount.primary + donationCount.secondary },
+    { label: "Declarations naming it", value: interestCount.primary + interestCount.secondary },
+    { label: "Travel records", value: travelCount.primary + travelCount.secondary },
     ...(totalFinancialAmount > 0
-      ? [{ label: "Total financial (known)", value: formatMoney(totalFinancialAmount.toFixed(2)) }]
+      ? [{ label: "Total of amounts stated", value: formatMoney(totalFinancialAmount.toFixed(2)) }]
       : []),
   ];
 
@@ -633,7 +623,7 @@ export default function OrganisationProfile() {
         <section id="connections" className="scroll-mt-28">
         <ProfileCollapsibleSection
           title="Connections"
-          subtitle="Interactive network graph and card tree (same as Graph Explorer), plus financial summaries."
+          subtitle="The links of this organisation, then the total of the amounts stated in its records."
           defaultOpen
           contentClassName="space-y-6"
         >
@@ -644,16 +634,18 @@ export default function OrganisationProfile() {
           slug={organisation.slug}
         />
         {organisation.donationInsights && (
+          <>
+          <p className="text-sm text-muted-foreground">These boxes add up the amounts written in the records listed under Records further down this page. Records with no stated amount are not counted.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Donations (known amounts)</div>
+              <div className="text-sm font-bold text-foreground">Donations it made: amounts stated</div>
               <div className="mt-2 space-y-1.5">
                 <div className="flex justify-between gap-2 text-sm">
-                  <span className="text-muted-foreground">Given (linked recipient)</span>
+                  <span className="text-muted-foreground">To a person with a page here</span>
                   <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.donation.primary.toFixed(2))}</span>
                 </div>
                 <div className="flex justify-between gap-2 text-sm">
-                  <span className="text-muted-foreground">Other (no linked person)</span>
+                  <span className="text-muted-foreground">To others (for example a party)</span>
                   <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.donation.secondary.toFixed(2))}</span>
                 </div>
               </div>
@@ -661,14 +653,14 @@ export default function OrganisationProfile() {
             </Card>
 
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Interests (known amounts)</div>
+              <div className="text-sm font-bold text-foreground">Declarations naming it: amounts stated</div>
               <div className="mt-2 space-y-1.5">
                 <div className="flex justify-between gap-2 text-sm">
-                  <span className="text-muted-foreground">Given (linked recipient)</span>
+                  <span className="text-muted-foreground">To a person with a page here</span>
                   <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.interest.primary.toFixed(2))}</span>
                 </div>
                 <div className="flex justify-between gap-2 text-sm">
-                  <span className="text-muted-foreground">Other (no linked person)</span>
+                  <span className="text-muted-foreground">Person not matched to a page here</span>
                   <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.interest.secondary.toFixed(2))}</span>
                 </div>
               </div>
@@ -676,14 +668,14 @@ export default function OrganisationProfile() {
             </Card>
 
             <Card className="p-5">
-              <div className="text-sm text-muted-foreground">Travel (known amounts)</div>
+              <div className="text-sm font-bold text-foreground">Travel it paid for: amounts stated</div>
               <div className="mt-2 space-y-1.5">
                 <div className="flex justify-between gap-2 text-sm">
-                  <span className="text-muted-foreground">Given (linked recipient)</span>
+                  <span className="text-muted-foreground">To a person with a page here</span>
                   <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.travel.primary.toFixed(2))}</span>
                 </div>
                 <div className="flex justify-between gap-2 text-sm">
-                  <span className="text-muted-foreground">Other (no linked person)</span>
+                  <span className="text-muted-foreground">Person not matched to a page here</span>
                   <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.travel.secondary.toFixed(2))}</span>
                 </div>
               </div>
@@ -692,14 +684,14 @@ export default function OrganisationProfile() {
 
             {totalFinancialAmount > 0 && (
               <Card className="p-5">
-                <div className="text-sm text-muted-foreground">Total financial (known)</div>
+                <div className="text-sm font-bold text-foreground">All of these together</div>
                 <div className="mt-2 space-y-1.5">
                   <div className="flex justify-between gap-2 text-sm">
-                    <span className="text-muted-foreground">Given (linked recipient)</span>
+                    <span className="text-muted-foreground">To a person with a page here</span>
                     <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.total.primary.toFixed(2))}</span>
                   </div>
                   <div className="flex justify-between gap-2 text-sm">
-                    <span className="text-muted-foreground">Other (no linked person)</span>
+                    <span className="text-muted-foreground">Other side not matched</span>
                     <span className="font-semibold tabular-nums text-foreground">{formatMoney(flow.total.secondary.toFixed(2))}</span>
                   </div>
                 </div>
@@ -736,6 +728,7 @@ export default function OrganisationProfile() {
               )}
             </Card>
           </div>
+          </>
         )}
         </ProfileCollapsibleSection>
         </section>
