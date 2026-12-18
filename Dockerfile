@@ -9,14 +9,25 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm run build:prod
 
-FROM node:22-slim AS run
+# "full": everything, including the importers and database tools. Used by the VPS setup
+# (deploy/vps) to run imports and schema updates:
+#   docker run --env-file .env <image> pnpm db:push
+FROM node:22-slim AS full
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
 RUN corepack enable
-# Keep the full workspace so the same image can also run imports / schema updates:
-#   docker run --env-file .env uk-political-tracker pnpm db:push
-#   docker run --env-file .env uk-political-tracker pnpm --filter @workspace/scripts import:ec
 COPY --from=build /app /app
+EXPOSE 8080
+CMD ["node", "artifacts/api-server/dist/index.cjs"]
+
+# Default (last) stage: just the built website and server (a few MB instead of ~700 MB),
+# so hosts like Render can start or wake it quickly. The server bundle needs no node_modules.
+FROM node:22-slim AS run
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=8080
+COPY --from=build /app/artifacts/api-server/dist /app/artifacts/api-server/dist
+COPY --from=build /app/artifacts/web/dist /app/artifacts/web/dist
 EXPOSE 8080
 CMD ["node", "artifacts/api-server/dist/index.cjs"]

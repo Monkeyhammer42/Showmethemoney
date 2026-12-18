@@ -28,6 +28,7 @@ services:
   app:
     build:
       context: ../..
+      target: full # needs the importers and database tools
     restart: unless-stopped
     depends_on:
       db:
