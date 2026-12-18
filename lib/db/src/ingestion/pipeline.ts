@@ -29,7 +29,7 @@ export type RawRow = {
 export type CanonicalRecordPayload = {
   title: string;
   summary?: string;
-  recordType: "donation" | "interest" | "travel" | "appg_officer" | "appg_support";
+  recordType: "donation" | "interest" | "travel" | "appg_officer" | "appg_support" | "business_appointment" | "contract" | "meeting";
   date?: Date;
   amount?: string;
   reviewStatus?: "unreviewed" | "auto_ingested" | "human_checked" | "disputed" | "corrected";
@@ -898,6 +898,31 @@ async function findOrCreateAppgUnlocked(data: {
 
   await ensureEntityIdentity({ type: "appg", id: created.id }, "appg_slug", created.slug);
   return { id: created.id, slug: created.slug, isNew: true };
+}
+
+/**
+ * Mark this source's records that the latest full read did not include as no longer listed
+ * (is_active = false). Nothing is deleted: the record keeps its first-seen and last-seen dates,
+ * so profiles can say "declared from X, no longer on the register since Y".
+ * Skips when the read looks incomplete (fewer than half the currently listed records), so a
+ * partial download never retires the whole register.
+ */
+export async function retireUnseenRecords(sourceId: number, seenSince: Date, seenCount: number): Promise<number> {
+  const { rows } = await pool.query(
+    `select count(*)::int as n from records where source_id = $1 and is_active`,
+    [sourceId],
+  );
+  const listed = rows[0]?.n ?? 0;
+  if (seenCount === 0 || seenCount < listed / 2) {
+    console.warn(`Not marking old records: only ${seenCount} read vs ${listed} listed, the read may be incomplete.`);
+    return 0;
+  }
+  const res = await pool.query(
+    `update records set is_active = false, updated_at = now()
+      where source_id = $1 and is_active and (last_seen_at is null or last_seen_at < $2)`,
+    [sourceId, seenSince],
+  );
+  return res.rowCount ?? 0;
 }
 
 export async function touchSourceSuccess(sourceId: number): Promise<void> {

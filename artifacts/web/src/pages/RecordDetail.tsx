@@ -1,6 +1,7 @@
 import React from "react";
 import { useParams, Link } from "wouter";
 import { useGetRecord, getGetRecordQueryKey } from "@workspace/api-client-react";
+import { RecordListingAndCite } from "@/components/RecordListingAndCite";
 import { Container, SectionHeading, Card, ReviewStatusBadge, KeyValueList, SourceLink, Badge, EmptyState } from "@/components/shared";
 import { 
   formatRecordTypeLabel, 
@@ -256,6 +257,12 @@ export default function RecordDetail() {
               <SectionHeading className="flex items-center gap-2 border-b border-border pb-3">
                 <LinkIcon className="w-5 h-5 text-primary" /> Linked Entities
               </SectionHeading>
+              {record.directness === "inferred" && (
+                <p className="mt-4 border-l-4 border-dashed border-[#6f4d00] bg-[#fff7e0] p-3 text-sm text-[#0b0c0c]">
+                  <strong>Inferred link.</strong> The source does not give an official ID, so the names below were matched by
+                  name only. It may not be the same person or organisation.
+                </p>
+              )}
               <div className="mt-6 space-y-3">
                 {record.linkedEntities.map(entity => (
                   <Link 
@@ -279,6 +286,7 @@ export default function RecordDetail() {
           </div>
 
           <div className="space-y-8">
+            <RecordListingAndCite id={record.id} title={record.title} sourceName={record.source.name} />
             <section>
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Metadata</h3>
               <KeyValueList items={metaItems} />

@@ -24,6 +24,7 @@ import publicRouter from "./public";
 import trendingRouter from "./trending";
 import extrasRouter from "./extras";
 import connectionsRouter from "./connections";
+import feedsRouter from "./feeds";
 
 const router: IRouter = Router();
 
@@ -44,6 +45,7 @@ router.use((req, res, next) => {
 router.use(healthRouter);
 router.use(extrasRouter);
 router.use(connectionsRouter);
+router.use(feedsRouter);
 router.use(autocompleteRouter);
 router.use(searchRouter);
 router.use(recordsRouter);

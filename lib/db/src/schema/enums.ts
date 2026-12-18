@@ -35,6 +35,9 @@ export const recordTypeEnum = pgEnum("record_type", [
   "planning_application",
   "committee_membership",
   "ch_officer_snapshot",
+  "business_appointment",
+  "contract",
+  "meeting",
 ]);
 
 export const directnessEnum = pgEnum("directness", ["direct", "inferred"]);

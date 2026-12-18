@@ -42,6 +42,9 @@ const TYPES = [
   { value: "travel", label: "Travel" },
   { value: "appg_officer", label: "APPG officers" },
   { value: "appg_support", label: "APPG support" },
+  { value: "contract", label: "Public contracts" },
+  { value: "business_appointment", label: "Business appointment advice" },
+  { value: "meeting", label: "Ministerial meetings" },
 ];
 
 export default function WhatsNew() {

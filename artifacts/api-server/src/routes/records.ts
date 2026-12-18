@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { GetRecordsQueryParams, GetRecordParams, GetRecordResponse } from "@workspace/api-zod";
 import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawSnippetData, getRecordRawFullData } from "@workspace/db/queries";
+import { pool } from "@workspace/db";
 
 const router: IRouter = Router();
 
@@ -47,6 +48,29 @@ router.get("/records/:id", async (req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });
+  }
+});
+
+/** When this record was first and last read from its source, and whether it is still listed. */
+router.get("/records/:id/listing", async (req, res) => {
+  try {
+    const id = parseInt(String(req.params.id ?? "0"), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const { rows } = await pool.query(
+      `select created_at as "firstSeen", last_seen_at as "lastSeen", is_active as "stillListed"
+         from records where id = $1 and review_status in ('auto_ingested','human_checked','corrected')`,
+      [id],
+    );
+    if (!rows[0]) {
+      res.status(404).json({ error: "Record not found" });
+      return;
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
   }
 });
 

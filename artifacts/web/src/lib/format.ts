@@ -117,6 +117,9 @@ export function formatRecordTypeLabel(type: string): string {
     travel: "Sponsored Travel",
     appg_officer: "APPG Officer",
     appg_support: "APPG Support",
+    contract: "Public Contract",
+    business_appointment: "Business Appointment Advice",
+    meeting: "Ministerial Meeting",
   };
   return map[type.toLowerCase()] || type.replace(/_/g, " ");
 }

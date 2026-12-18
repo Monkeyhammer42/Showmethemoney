@@ -10,6 +10,7 @@ import {
   linkEntity,
   insertIngestionStructuredError,
   touchSourceSuccess,
+  retireUnseenRecords,
   forEachConcurrent,
   importConcurrency,
   pool,
@@ -94,6 +95,7 @@ async function main() {
     startedAt: new Date(),
   });
 
+  const startedAt = new Date();
   try {
     console.log(`Fetching: ${INTERESTS_ENDPOINT}`);
     const interests = await fetchAllInterests();
@@ -327,6 +329,10 @@ async function main() {
     });
 
     await touchSourceSuccess(source.id);
+
+    // Declarations no longer in the register stay on the site, marked as no longer listed.
+    const retired = await retireUnseenRecords(source.id, startedAt, created + updated);
+    if (retired) console.log(`${retired} earlier declarations are no longer in the register (kept, marked as no longer listed).`);
 
     console.log(
       `\nDone! Created: ${created}, Updated: ${updated}, Errored: ${errored} (${travelCount} travel records)`,

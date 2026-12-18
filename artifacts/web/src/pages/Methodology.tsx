@@ -15,6 +15,28 @@ export default function Methodology() {
           This site operates on a strict evidence-first principle. Every single claim, relationship, and figure displayed on this site is directly traceable to a verifiable public record. We do not editorialize, we do not speculate, and we do not imply wrongdoing.
         </p>
 
+        <SectionHeading className="mt-12">Sources and how names are matched</SectionHeading>
+        <p>
+          <strong>Matched by official ID (verified):</strong> MPs' Register of Financial Interests, House of Lords
+          Register of Interests, Northern Ireland Assembly register, Scottish Parliament register, Electoral
+          Commission donations, Companies House, and public contract awards from Contracts Finder (only for companies
+          already on this site, matched by company number).
+        </p>
+        <p>
+          <strong>Matched by name only (inferred):</strong> the List of Ministers' Interests, ministers' gifts,
+          hospitality and meetings, and business appointment advice to former ministers (all published on GOV.UK).
+          These do not carry a parliamentary ID, so the minister is matched to an MP or peer by name. A link is made
+          only when exactly one person fits; otherwise the record is kept without a link. Inferred links are marked
+          "Inferred" with a dashed border, and are left out of "How are two names connected?" unless you ask for them.
+        </p>
+        <p>
+          <strong>Not yet included:</strong> the Welsh Senedd register and the Register of Consultant Lobbyists.
+        </p>
+        <p>
+          <strong>History:</strong> when a declaration disappears from a register it is not deleted. Its record says
+          it is no longer listed, with the dates it was seen.
+        </p>
+
         <SectionHeading className="mt-12">The Three-Layer Transparency Model</SectionHeading>
         
         <div className="grid gap-6 mt-6 mb-12">

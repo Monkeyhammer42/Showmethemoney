@@ -158,6 +158,9 @@ export default function QueryBuilder() {
               <option value="travel">Travel</option>
               <option value="appg_officer">APPG officers</option>
               <option value="appg_support">APPG support</option>
+              <option value="contract">Public contracts</option>
+              <option value="business_appointment">Business appointment advice</option>
+              <option value="meeting">Ministerial meetings</option>
             </select>
           </div>
           <div>

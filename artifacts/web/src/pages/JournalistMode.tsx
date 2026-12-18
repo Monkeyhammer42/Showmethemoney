@@ -136,6 +136,9 @@ export default function JournalistMode() {
               <option value="travel">Sponsored travel</option>
               <option value="appg_officer">APPG officers</option>
               <option value="appg_support">APPG support</option>
+              <option value="contract">Public contracts</option>
+              <option value="business_appointment">Business appointment advice</option>
+              <option value="meeting">Ministerial meetings</option>
             </select>
           </div>
 

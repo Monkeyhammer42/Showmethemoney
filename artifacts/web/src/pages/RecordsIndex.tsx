@@ -190,6 +190,9 @@ export default function RecordsIndex() {
               <option value="travel">Sponsored Travel</option>
               <option value="appg_officer">APPG Officers</option>
               <option value="appg_support">APPG Support</option>
+              <option value="contract">Public Contracts</option>
+              <option value="business_appointment">Business Appointment Advice</option>
+              <option value="meeting">Ministerial Meetings</option>
             </select>
           </div>
 

@@ -22,6 +22,7 @@ export function WatchlistButton({ entityType, entityId, slug, name, onToggle }: 
   };
 
   return (
+    <span className="inline-flex items-center gap-2">
     <button
       type="button"
       onClick={handleClick}
@@ -38,5 +39,9 @@ export function WatchlistButton({ entityType, entityId, slug, name, onToggle }: 
       />
       {inList ? "Watching" : "Watch"}
     </button>
+      <a href={`/api/feeds/${entityType}/${slug}`} className="link text-sm py-1" title="News feed of new records for a feed reader app">
+        Updates feed<span className="sr-only"> for {name ?? slug}</span>
+      </a>
+    </span>
   );
 }
