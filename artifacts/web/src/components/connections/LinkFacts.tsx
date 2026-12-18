@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { getRecordRoute } from "@/lib/routes";
-import { formatAmount, formatDates, recordWord, type ConnectionStep, type ConnectionNode, nodeHref, TYPE_LABEL } from "@/lib/connections";
+import { ArrowRight, Minus } from "lucide-react";
+import { formatAmount, formatDates, recordWord, type ConnectionStep, type ConnectionNode, type ConnectionFlow, nodeHref, TYPE_LABEL } from "@/lib/connections";
 
 /** "Inferred" tag: the link rests on a name match or similar, not on an official identifier. */
 export function InferredTag() {
@@ -45,25 +46,79 @@ export function NodeMeta({ node }: { node: ConnectionNode }) {
   );
 }
 
-/** The facts behind one link: what kind of record, how many, amount, dates, source, record links. */
-export function LinkFacts({ step, compact = false }: { step: ConnectionStep; compact?: boolean }) {
+/** One flow as a sentence: "BPI gave gifts or hospitality to Alex Sobel · 2 records · £4,332". */
+export function FlowSentence({ flow, from, to }: { flow: ConnectionFlow; from: ConnectionNode; to: ConnectionNode }) {
+  const amount = formatAmount(flow.amount);
+  const extra = [recordWord(flow.count), amount ? `total stated ${amount}` : null].filter(Boolean).join(" · ");
+  if (flow.direction === "none" || !flow.verb) {
+    return (
+      <li className="flex gap-2 break-words">
+        <Minus className="mt-0.5 h-4 w-4 shrink-0 text-[#505a5f]" aria-hidden="true" />
+        <span>
+          <span className="text-[#505a5f]">Named together: </span>
+          {flow.label} <span className="text-[#505a5f]">({extra})</span>
+        </span>
+      </li>
+    );
+  }
+  const [a, b] = flow.direction === "out" ? [from, to] : [to, from];
+  return (
+    <li className="flex gap-2 break-words">
+      <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-[#1d70b8]" aria-hidden="true" />
+      <span>
+        <strong>{a.name}</strong> {flow.verb} <strong>{b.name}</strong> <span className="text-[#505a5f]">({extra})</span>
+      </span>
+    </li>
+  );
+}
+
+/**
+ * The facts behind one link: which way it goes, what kind of record, how many, amount, dates, source, record links.
+ * from/to are the two names, so each kind of link can be written as a sentence.
+ */
+export function LinkFacts({
+  step,
+  compact = false,
+  from,
+  to,
+}: {
+  step: ConnectionStep;
+  compact?: boolean;
+  from?: ConnectionNode;
+  to?: ConnectionNode;
+}) {
   const amount = formatAmount(step.amount);
   const dates = formatDates(step.firstDate, step.lastDate);
   const extra = step.recordCount - step.recordIds.length;
   return (
     <div className="text-sm text-[#0b0c0c] space-y-1 min-w-0">
-      <p className="break-words">
-        <span className="text-[#505a5f]">Linked by: </span>
-        {step.how.join(", ")}
-        {step.inferred && (
-          <>
-            {" "}
-            <InferredTag />
-          </>
-        )}
-      </p>
+      {from && to && step.flows?.length ? (
+        <>
+          <ul className="space-y-1">
+            {step.flows.map((f) => (
+              <FlowSentence key={`${f.direction}|${f.label}`} flow={f} from={from} to={to} />
+            ))}
+          </ul>
+          {step.inferred && (
+            <p>
+              <InferredTag />
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="break-words">
+          <span className="text-[#505a5f]">Linked by: </span>
+          {step.how.join(", ")}
+          {step.inferred && (
+            <>
+              {" "}
+              <InferredTag />
+            </>
+          )}
+        </p>
+      )}
       <p className="break-words text-[#3f474b]">
-        {[recordWord(step.recordCount), amount ? `total stated ${amount}` : null, dates]
+        {(from && to && step.flows?.length ? [dates] : [recordWord(step.recordCount), amount ? `total stated ${amount}` : null, dates])
           .filter(Boolean)
           .join(" · ")}
       </p>

@@ -5,23 +5,12 @@ import { ArrowDownUp, Loader2 } from "lucide-react";
 import { Container, PageIntro, Window } from "@/components/shared";
 import { NodePicker } from "@/components/connections/NodePicker";
 import { ConnectionTree } from "@/components/connections/ConnectionTree";
-import { ConnectionColumns } from "@/components/connections/ConnectionColumns";
+import { FlowPicture } from "@/components/connections/FlowPicture";
 import { LinkFacts, NodeMeta, NodeName } from "@/components/connections/LinkFacts";
 import { fetchChains, fetchConnections, type ConnectionNode } from "@/lib/connections";
 
 const DISCLAIMER =
   "A chain only shows that these published records exist and name both sides of each step. It does not suggest that one thing caused another, or any wrongdoing.";
-
-function useWide(minPx = 1024) {
-  const [wide, setWide] = React.useState(() => typeof window !== "undefined" && window.matchMedia(`(min-width: ${minPx}px)`).matches);
-  React.useEffect(() => {
-    const m = window.matchMedia(`(min-width: ${minPx}px)`);
-    const on = () => setWide(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, [minPx]);
-  return wide;
-}
 
 /** Turn a "person:12" or "person:slug" reference from the URL into a node. */
 function useNodeFromKey(key: string | null) {
@@ -84,9 +73,8 @@ export default function Connections() {
 
 function ExploreMode({ startKey, onStart }: { startKey: string | null; onStart: (k: string | null) => void }) {
   const start = useNodeFromKey(startKey);
-  const wide = useWide();
   const [view, setView] = React.useState<"picture" | "list">("picture");
-  const showPicture = wide && view === "picture";
+  const showPicture = view === "picture";
 
   return (
     <div className="space-y-6">
@@ -104,7 +92,7 @@ function ExploreMode({ startKey, onStart }: { startKey: string | null; onStart: 
           title={`Linked to ${start.data.name}`}
           bodyClassName="p-4"
           actions={
-            wide ? (
+            (
               <div className="flex gap-1" role="group" aria-label="View">
                 <button type="button" className="btn-bevel !py-0.5 text-xs" aria-pressed={view === "picture"} onClick={() => setView("picture")}>
                   Picture
@@ -113,19 +101,19 @@ function ExploreMode({ startKey, onStart }: { startKey: string | null; onStart: 
                   List
                 </button>
               </div>
-            ) : undefined
+            )
           }
         >
           <p className="mb-4 text-sm text-[#3f474b]">
             {showPicture
-              ? "Choose a name to open its links in the next column. Keep going as far as you like."
+              ? "Arrows show which way money, gifts, support, shares or roles went. Choose a name to see the records, then put it in the middle to keep going."
               : "Open any name to see what it is linked to. Keep going as far as you like."}{" "}
-            Dashed borders mark inferred links (matched by name only).{" "}
+            {showPicture ? "" : "Dashed borders mark inferred links (matched by name only). "}
             <Link href={`/connections?mode=path&from=${encodeURIComponent(start.data.key)}`} className="link">
               How is {start.data.name} connected to someone else?
             </Link>
           </p>
-          {showPicture ? <ConnectionColumns start={start.data} /> : <ConnectionTree rootKey={start.data.key} rootName={start.data.name} />}
+          {showPicture ? <FlowPicture start={start.data} /> : <ConnectionTree rootKey={start.data.key} rootName={start.data.name} />}
         </Window>
       )}
     </div>
@@ -229,7 +217,7 @@ function PathMode({
                   Chain {i + 1}: {c.steps.length} step{c.steps.length === 1 ? "" : "s"}
                   {c.inferred ? " (includes an inferred link)" : ""}
                 </h3>
-                <p className="mt-1 text-sm text-[#3f474b] break-words">{c.nodes.map((n) => n.name).join(" → ")}</p>
+                <p className="mt-1 text-sm text-[#3f474b] break-words">{c.nodes.map((n) => n.name).join(" – ")}</p>
                 <ol className="mt-3 space-y-3">
                   {c.nodes.map((n, j) => (
                     <li key={n.key + j} className="min-w-0">
@@ -240,7 +228,7 @@ function PathMode({
                       {j < c.steps.length && (
                         <div className="ml-2 mt-2 border-l-4 border-[#1d70b8] pl-3">
                           <p className="text-xs font-bold uppercase tracking-wide text-[#505a5f]">Step {j + 1}: linked to {c.nodes[j + 1].name}</p>
-                          <LinkFacts step={c.steps[j]} compact />
+                          <LinkFacts step={c.steps[j]} compact from={n} to={c.nodes[j + 1]} />
                         </div>
                       )}
                     </li>

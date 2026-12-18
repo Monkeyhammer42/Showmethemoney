@@ -26,8 +26,24 @@ export type ConnectionNode = {
   subtitle: string | null;
 };
 
+/**
+ * One kind of link, with its direction relative to the node being viewed.
+ * "out": the viewed node -> the linked node (e.g. the viewed company gave a donation to the linked MP).
+ * "in": the linked node -> the viewed node. "none": the record has no direction (a meeting, a name in common).
+ */
+export type ConnectionFlow = {
+  direction: "out" | "in" | "none";
+  label: string;
+  /** Words that go between the two names, e.g. "gave gifts or hospitality to". Null when there is no direction. */
+  verb: string | null;
+  count: number;
+  amount: number | null;
+};
+
 export type ConnectionLink = {
   node: ConnectionNode;
+  /** Which way each kind of link goes. */
+  flows: ConnectionFlow[];
   /** Plain words for how they are linked, e.g. "Gift or hospitality", "Director". */
   how: string[];
   recordCount: number;
@@ -55,6 +71,7 @@ type Edge = {
   ids: number[];
   sources: Set<string>;
   inferred: boolean;
+  flows: Map<string, { direction: "out" | "in" | "none"; label: string; verb: string | null; count: number; amount: number; hasAmount: boolean }>;
 };
 
 type Graph = {
@@ -85,7 +102,54 @@ const KIND_LABELS: Record<string, string> = {
   "Visits outside the UK": "Travel paid for",
 };
 
-function label(kind: string, appgLink: boolean): string {
+/**
+ * Which way money, a gift, a stake or a role goes for each kind of record.
+ * Fixed by what each register records; nothing is guessed from amounts or names.
+ * Value: [verb, who it goes from]. "b" means it goes from the second side of the pair to the first.
+ */
+const FLOW: Record<string, [string, "a" | "b"]> = {
+  // person (a) and organisation (b): the organisation gave to the person.
+  donation: ["gave a donation to", "b"],
+  "Donations and other support (including loans) for activities as an MP": ["gave donations or support to", "b"],
+  "Gifts, benefits and hospitality from UK sources": ["gave gifts or hospitality to", "b"],
+  "Gifts and benefits from sources outside the UK": ["gave gifts or benefits to", "b"],
+  travel: ["paid for travel by", "b"],
+  "Visits outside the UK": ["paid for travel by", "b"],
+  "Employment and earnings": ["made payments to", "b"],
+  "Ministerial hospitality": ["gave hospitality to", "b"],
+  "Ministerial gift (received)": ["gave a gift to", "b"],
+  "Ministerial gift (recieved)": ["gave a gift to", "b"],
+  // person (a) and organisation (b): the person holds something in, or took a role at, the organisation.
+  Shareholdings: ["holds or held shares in", "a"],
+  business_appointment: ["was given advice about a role at", "a"],
+};
+
+function flowOf(kind: string, at: string, bt: string): [string, "a" | "b"] | null {
+  if (at === "organisation" && bt === "organisation") {
+    // Donations: donor (a) -> recipient (b). Contracts: a is the supplier, b the buyer, so the buyer awarded it.
+    if (kind === "donation") return ["gave a donation to", "a"];
+    if (kind === "contract") return ["awarded a contract to", "b"];
+    return null;
+  }
+  // Organisation named with an APPG and no person: the APPG register lists the organisation as giving support.
+  if (at === "organisation" && bt === "appg") return ["gave support to", "a"];
+  if (at === "person" && bt === "organisation") return FLOW[kind] ?? null;
+  return null;
+}
+
+function addFlow(e: Edge, direction: "out" | "in" | "none", lbl: string, verb: string | null, amt: number | null) {
+  const k = `${direction}|${lbl}`;
+  let f = e.flows.get(k);
+  if (!f) e.flows.set(k, (f = { direction, label: lbl, verb, count: 0, amount: 0, hasAmount: false }));
+  f.count++;
+  if (amt != null && Number.isFinite(amt)) {
+    f.amount += amt;
+    f.hasAmount = true;
+  }
+}
+
+function label(kind: string, appgLink: boolean, at = "person"): string {
+  if (appgLink && at === "organisation") return KIND_LABELS[kind] ?? "APPG support";
   if (appgLink) return "APPG named on a declaration";
   return KIND_LABELS[kind] ?? kind.replace(/_/g, " ");
 }
@@ -96,7 +160,8 @@ function iso(d: unknown): string | null {
   return Number.isNaN(x.getTime()) ? null : x.toISOString().slice(0, 10);
 }
 
-function addEdge(g: Graph, a: string, b: string, add: (e: Edge) => void) {
+/** Adds to both directions of a pair. add() gets each side's Edge and whether that side is a. */
+function addEdge(g: Graph, a: string, b: string, add: (e: Edge, isA: boolean) => void) {
   for (const [x, y] of [
     [a, b],
     [b, a],
@@ -105,10 +170,10 @@ function addEdge(g: Graph, a: string, b: string, add: (e: Edge) => void) {
     if (!m) g.adj.set(x, (m = new Map()));
     let e = m.get(y);
     if (!e) {
-      e = { how: new Set(), count: 0, amount: 0, hasAmount: false, first: null, last: null, ids: [], sources: new Set(), inferred: true };
+      e = { how: new Set(), count: 0, amount: 0, hasAmount: false, first: null, last: null, ids: [], sources: new Set(), inferred: true, flows: new Map() };
       m.set(y, e);
     }
-    add(e);
+    add(e, x === a);
   }
 }
 
@@ -162,8 +227,12 @@ async function buildGraph(): Promise<Graph> {
     const d = iso(r.date);
     const amt = r.amount == null ? null : Number(r.amount);
     // addEdge calls this once per direction, on two separate Edge objects.
-    addEdge(g, a, b, (e) => {
-      e.how.add(label(String(r.kind), r.appg_link));
+    const kind = String(r.kind);
+    const lbl = label(kind, r.appg_link, r.at);
+    const flow = flowOf(kind, r.at, r.bt);
+    addEdge(g, a, b, (e, isA) => {
+      e.how.add(lbl);
+      addFlow(e, flow ? ((flow[1] === "a") === isA ? "out" : "in") : "none", lbl, flow?.[0] ?? null, amt);
       e.count++;
       if (amt != null && Number.isFinite(amt)) {
         e.amount += amt;
@@ -195,8 +264,13 @@ async function buildGraph(): Promise<Graph> {
         g.nodes.set(ok, { key: ok, type: "officer", id: String(r.ch_officer_id), name: titleCase(String(r.name)), slug: null, subtitle: "Company officer (Companies House)" });
       }
       const roles = String(r.roles ?? "officer").split(", ").map((x) => x.replace(/-/g, " "));
-      addEdge(g, `organisation:${r.org_id}`, ok, (e) => {
-        for (const role of roles) e.how.add(r.current ? capital(role) : `${capital(role)} (resigned)`);
+      addEdge(g, `organisation:${r.org_id}`, ok, (e, isOrg) => {
+        for (const role of roles) {
+          const lbl = r.current ? capital(role) : `${capital(role)} (resigned)`;
+          e.how.add(lbl);
+          // The officer holds the role in the company.
+          addFlow(e, isOrg ? "in" : "out", lbl, r.current ? `is listed as ${role} of` : `was listed as ${role} of`, null);
+        }
         e.count++;
         const a = iso(r.appointed);
         const z = iso(r.resigned);
@@ -216,7 +290,9 @@ async function buildGraph(): Promise<Graph> {
       if (!g.nodes.has(pk) || !g.nodes.has(ok)) continue;
       const checked = r.review_status === "human_checked" || r.review_status === "corrected";
       addEdge(g, pk, ok, (e) => {
-        e.how.add(checked ? "Same person (checked)" : "Possibly the same person (name match only)");
+        const lbl = checked ? "Same person (checked)" : "Possibly the same person (name match only)";
+        e.how.add(lbl);
+        addFlow(e, "none", lbl, null, null);
         e.count++;
         e.sources.add("Companies House");
         if (checked) e.inferred = false;
@@ -275,8 +351,12 @@ export async function getConnectionsGraph(): Promise<Graph> {
 }
 
 function toLink(g: Graph, from: string, to: string, e: Edge): ConnectionLink {
+  const order = { in: 0, out: 1, none: 2 };
   return {
     node: g.nodes.get(to)!,
+    flows: [...e.flows.values()]
+      .map((f) => ({ direction: f.direction, label: f.label, verb: f.verb, count: f.count, amount: f.hasAmount ? Math.round(f.amount * 100) / 100 : null }))
+      .sort((x, y) => order[x.direction] - order[y.direction] || x.label.localeCompare(y.label)),
     how: [...e.how].sort(),
     recordCount: e.count,
     amount: e.hasAmount ? Math.round(e.amount * 100) / 100 : null,
@@ -292,6 +372,14 @@ function toLink(g: Graph, from: string, to: string, e: Edge): ConnectionLink {
 
 const TYPE_ORDER: Record<NodeType, number> = { person: 0, organisation: 1, officer: 2, appg: 3 };
 
+/** Which group a link is listed under: to the viewed node, from it, both ways, or no direction. */
+export function linkGroup(l: Pick<ConnectionLink, "flows">): "in" | "out" | "both" | "none" {
+  const i = l.flows.some((f) => f.direction === "in");
+  const o = l.flows.some((f) => f.direction === "out");
+  return i && o ? "both" : i ? "in" : o ? "out" : "none";
+}
+const GROUP_ORDER = { in: 0, out: 1, both: 2, none: 3 };
+
 /** Everything directly linked to one node, grouped by type then A–Z (no ranking). */
 export async function getConnections(key: string, opts: { limit?: number; offset?: number } = {}) {
   const g = await getConnectionsGraph();
@@ -299,12 +387,20 @@ export async function getConnections(key: string, opts: { limit?: number; offset
   if (!node) return null;
   const all = [...(g.adj.get(key) ?? new Map()).entries()]
     .map(([to, e]) => toLink(g, key, to, e))
-    .sort((a, b) => TYPE_ORDER[a.node.type] - TYPE_ORDER[b.node.type] || a.node.name.localeCompare(b.node.name));
+    .sort(
+      (a, b) =>
+        GROUP_ORDER[linkGroup(a)] - GROUP_ORDER[linkGroup(b)] ||
+        TYPE_ORDER[a.node.type] - TYPE_ORDER[b.node.type] ||
+        a.node.name.localeCompare(b.node.name),
+    );
+  const groups = { in: 0, out: 0, both: 0, none: 0 };
+  for (const l of all) groups[linkGroup(l)]++;
   const offset = Math.max(0, opts.offset ?? 0);
   const limit = Math.min(500, Math.max(1, opts.limit ?? 200));
   return {
     node,
     total: all.length,
+    groups,
     links: all.slice(offset, offset + limit),
     possibleDuplicates: [...(g.dups.get(key) ?? [])].map((k) => g.nodes.get(k)).filter(Boolean),
   };

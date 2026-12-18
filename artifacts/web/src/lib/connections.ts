@@ -13,7 +13,17 @@ export type ConnectionNode = {
   subtitle: string | null;
 };
 
+/** One kind of link and which way it goes, relative to the name being viewed ("out" = from it). */
+export type ConnectionFlow = {
+  direction: "out" | "in" | "none";
+  label: string;
+  verb: string | null;
+  count: number;
+  amount: number | null;
+};
+
 export type ConnectionStep = {
+  flows?: ConnectionFlow[];
   how: string[];
   recordCount: number;
   amount: number | null;
@@ -33,6 +43,7 @@ export type ConnectionLink = ConnectionStep & {
 export type ConnectionsResponse = {
   node: ConnectionNode;
   total: number;
+  groups?: { in: number; out: number; both: number; none: number };
   links: ConnectionLink[];
   possibleDuplicates: string[];
 };
@@ -111,4 +122,27 @@ export function formatDates(first: string | null, last: string | null): string |
 
 export function recordWord(n: number) {
   return n === 1 ? "1 record" : `${n} records`;
+}
+
+export type LinkGroup = "in" | "out" | "both" | "none";
+
+export function linkGroup(l: Pick<ConnectionStep, "flows">): LinkGroup {
+  const f = l.flows ?? [];
+  const i = f.some((x) => x.direction === "in");
+  const o = f.some((x) => x.direction === "out");
+  return i && o ? "both" : i ? "in" : o ? "out" : "none";
+}
+
+/** Headings for each group of links, in plain words. */
+export function groupHeading(g: LinkGroup, name: string): { title: string; help: string } {
+  switch (g) {
+    case "in":
+      return { title: `Going to ${name}`, help: `These gave money, gifts or support to ${name}, or hold shares or a role in it.` };
+    case "out":
+      return { title: `Going from ${name}`, help: `${name} gave money, gifts or support to these, or holds shares or a role in them.` };
+    case "both":
+      return { title: "Both ways", help: `Records go in both directions between ${name} and these.` };
+    default:
+      return { title: "Other links (no direction)", help: "Named together on a record, a meeting, or possibly the same person." };
+  }
 }

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
-import { fetchConnections, PAGE_SIZE, type ConnectionLink } from "@/lib/connections";
+import { fetchConnections, groupHeading, linkGroup, PAGE_SIZE, type ConnectionLink, type ConnectionNode } from "@/lib/connections";
 import { LinkFacts, NodeMeta, NodeName, PossibleDuplicateTag } from "./LinkFacts";
 
 /**
@@ -60,12 +60,12 @@ function TreeLevel({
     <div>
       {depth === 1 && (
         <p className="mb-2 text-sm text-[#3f474b]">
-          {shownTotal === 1 ? "1 link" : `${shownTotal} links`}, A to Z within each kind. Open any name to see what it is linked to.
+          {shownTotal === 1 ? "1 link" : `${shownTotal} links`}, grouped by which way they go, then A to Z. Open any name to see what it is linked to.
         </p>
       )}
       <ul className="space-y-2">
         {Array.from({ length: pages }, (_, i) => (
-          <TreePage key={i} nodeKey={nodeKey} offset={i * PAGE_SIZE} parentKey={parentKey} ancestors={ancestors} depth={depth} />
+          <TreePage key={i} viewed={first.data!.node} nodeKey={nodeKey} offset={i * PAGE_SIZE} parentKey={parentKey} ancestors={ancestors} depth={depth} />
         ))}
       </ul>
       {pages * PAGE_SIZE < total && (
@@ -78,12 +78,14 @@ function TreeLevel({
 }
 
 function TreePage({
+  viewed,
   nodeKey,
   offset,
   parentKey,
   ancestors,
   depth,
 }: {
+  viewed: ConnectionNode;
   nodeKey: string;
   offset: number;
   parentKey: string | null;
@@ -109,18 +111,29 @@ function TreePage({
       </li>
     );
   }
+  const links = q.data.links.filter((l) => l.node.key !== parentKey);
   return (
     <>
-      {q.data.links
-        .filter((l) => l.node.key !== parentKey)
-        .map((l) => (
-          <TreeRow key={l.node.key} link={l} ancestors={ancestors} depth={depth} />
-        ))}
+      {links.map((l, i) => {
+        const g = linkGroup(l);
+        const head = i === 0 || linkGroup(links[i - 1]) !== g ? groupHeading(g, viewed.name) : null;
+        return (
+          <React.Fragment key={l.node.key}>
+            {head && (
+              <li className="list-none pt-2">
+                <p className={"font-bold " + (depth === 1 ? "text-base" : "text-sm")}>{head.title}</p>
+                <p className="text-xs text-[#505a5f]">{head.help}</p>
+              </li>
+            )}
+            <TreeRow link={l} viewed={viewed} ancestors={ancestors} depth={depth} />
+          </React.Fragment>
+        );
+      })}
     </>
   );
 }
 
-function TreeRow({ link, ancestors, depth }: { link: ConnectionLink; ancestors: string[]; depth: number }) {
+function TreeRow({ link, viewed, ancestors, depth }: { link: ConnectionLink; viewed: ConnectionNode; ancestors: string[]; depth: number }) {
   const [open, setOpen] = React.useState(false);
   const childId = React.useId();
   const repeat = ancestors.includes(link.node.key);
@@ -160,7 +173,7 @@ function TreeRow({ link, ancestors, depth }: { link: ConnectionLink; ancestors: 
         )}
       </div>
       <div className="mt-2">
-        <LinkFacts step={link} />
+        <LinkFacts step={link} from={viewed} to={link.node} />
       </div>
       {repeat && <p className="mt-1 text-xs text-[#505a5f]">Already shown above in this chain.</p>}
       {canOpen && open && (
