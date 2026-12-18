@@ -14,7 +14,7 @@
       { "house": "Commons", "name": "Parliamentary Private Secretary", "id": 77, "startDate": "2020-02-14T00:00:00", "endDate": "2021-09-15T00:00:00", "additionalInfo": "to the Home Office", "additionalInfoLink": "https://evil.example.com/not-parliament" }
     ],
     "committeeMemberships": [
-      { "house": "Commons", "name": "Treasury Committee", "id": 158, "startDate": "2020-03-02T00:00:00", "endDate": null, "additionalInfo": "Member", "additionalInfoLink": null },
+      { "house": 1, "name": "Treasury Committee", "id": 158, "startDate": "2020-03-02T00:00:00", "endDate": null, "additionalInfo": "Member", "additionalInfoLink": null },
       { "house": "Commons", "name": "Treasury Committee", "id": 158, "startDate": "2020-03-02T00:00:00", "endDate": null, "additionalInfo": "Member", "additionalInfoLink": null },
       { "house": "Commons", "name": "", "id": 9, "startDate": "2020-03-02T00:00:00", "endDate": null, "additionalInfo": null, "additionalInfoLink": null }
     ],

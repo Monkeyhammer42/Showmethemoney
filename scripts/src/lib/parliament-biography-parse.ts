@@ -5,7 +5,8 @@
  */
 
 export type BiographyItem = {
-  house?: string | null;
+  /** The live API returns 1 (Commons) / 2 (Lords); older docs show text. */
+  house?: number | string | null;
   name?: string | null;
   id?: number | null;
   startDate?: string | null;
@@ -59,6 +60,13 @@ export function toIsoDate(v: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
+export function houseLabel(h: number | string | null | undefined): string | null {
+  if (h === 1 || h === "1") return "Commons";
+  if (h === 2 || h === "2") return "Lords";
+  if (typeof h === "string" && h.trim()) return h.trim();
+  return null;
+}
+
 export function memberCareerUrl(memberId: number): string {
   return `https://members.parliament.uk/member/${memberId}/career`;
 }
@@ -89,7 +97,7 @@ export function parseBiography(memberId: number, body: BiographyResponse): Parse
         roleKind,
         title,
         detail: (it.additionalInfo ?? "").trim() || null,
-        house: (it.house ?? "").trim() || null,
+        house: houseLabel(it.house),
         startDate,
         endDate,
         externalId,

@@ -30,6 +30,7 @@ test("Parliament biography: duplicate rows and blank names are dropped; committe
   assert.equal(roles.length, 1);
   assert.equal(roles[0].endDate, null);
   assert.equal(roles[0].detail, "Member");
+  assert.equal(roles[0].house, "Commons", "numeric house 1 from the live API becomes Commons");
   assert.equal(roles[0].sourceUrl, "https://committees.parliament.uk/committee/158");
 });
 
