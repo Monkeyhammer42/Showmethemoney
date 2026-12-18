@@ -22,19 +22,34 @@ import { parseBiography, type BiographyResponse } from "../lib/parliament-biogra
 const BASE = process.env.PARLIAMENT_API_BASE ?? "https://members-api.parliament.uk/api";
 
 async function fetchBiography(memberId: number): Promise<BiographyResponse | null> {
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const res = await fetch(`${BASE}/Members/${memberId}/Biography`, {
-      headers: { Accept: "application/json", "User-Agent": "UK-Political-Interests-Tracker/1.0 (roles import)" },
-    });
-    if (res.status === 404) return null;
-    if (res.ok) return (await res.json()) as BiographyResponse;
-    if (res.status === 429 || res.status >= 500) {
-      await new Promise((r) => setTimeout(r, 1000 * attempt));
-      continue;
+  const maxAttempts = 6;
+  let lastProblem = "";
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      const res = await fetch(`${BASE}/Members/${memberId}/Biography`, {
+        signal: controller.signal,
+        headers: { Accept: "application/json", "User-Agent": "UK-Political-Interests-Tracker/1.0 (roles import)" },
+      });
+      clearTimeout(timer);
+      if (res.status === 404) return null;
+      if (res.ok) return (await res.json()) as BiographyResponse;
+      lastProblem = `${res.status} ${res.statusText}`;
+      if (res.status !== 429 && res.status < 500 && res.status !== 403) {
+        throw new Error(`Members API ${lastProblem} for member ${memberId}`);
+      }
+      // Rate-limited or server trouble: wait (honouring Retry-After) and try again.
+      const retryAfter = Number(res.headers.get("retry-after"));
+      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 2000 * attempt * attempt;
+      await new Promise((r) => setTimeout(r, Math.min(waitMs, 60000)));
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("Members API")) throw err;
+      lastProblem = err instanceof Error ? err.message : String(err); // network error / timeout
+      await new Promise((r) => setTimeout(r, 2000 * attempt * attempt));
     }
-    throw new Error(`Members API ${res.status} ${res.statusText} for member ${memberId}`);
   }
-  throw new Error(`Members API kept failing for member ${memberId}`);
+  throw new Error(`Members API kept failing for member ${memberId} (${lastProblem})`);
 }
 
 async function main() {
@@ -114,6 +129,7 @@ async function main() {
         await createIngestionRunItem({ runId: run.id, rowIndex: i, status: "completed" });
       } catch (err) {
         errored++;
+        if (errored <= 10) console.warn(`  could not import roles for ${p.name} (member ${memberId}):`, err instanceof Error ? err.message : err);
         await createIngestionRunItem({
           runId: run.id,
           rowIndex: i,
