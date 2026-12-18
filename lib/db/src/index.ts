@@ -18,6 +18,11 @@ export const pool = new Pool({
   // Fail fast when DB host/network is unreachable instead of hanging silently.
   connectionTimeoutMillis: Number(process.env.DB_CONNECTION_TIMEOUT_MS ?? 10000),
 });
+// Hosted databases (e.g. Neon) close idle connections. Without this listener, Node treats
+// that as an unhandled error and the whole site crashes. The pool reconnects on next use.
+pool.on("error", (err) => {
+  console.warn("[db] idle connection closed by the database:", err.message);
+});
 export const db = drizzle(pool, { schema });
 
 export * from "./schema";
