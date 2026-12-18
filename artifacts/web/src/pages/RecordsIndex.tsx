@@ -154,7 +154,7 @@ export default function RecordsIndex() {
     <Container className="py-12 min-w-0">
       <PageIntro 
         title="Public Records" 
-        description="Browse the canonical dataset of political influence. All data is sourced directly from verifiable public registers." 
+        description="Browse the canonical dataset of political donations, interests and related public records. All data is sourced directly from verifiable public registers." 
       />
 
       <div className="flex flex-col lg:flex-row gap-8 items-start">

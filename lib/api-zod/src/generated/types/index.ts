@@ -6,10 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./adminIssueReportPatchRequest";
+export * from "./adminIssueReportPatchRequestStatus";
+export * from "./adminIssueReportsListResponse";
 export * from "./autocompleteResponse";
 export * from "./autocompleteSuggestion";
+export * from "./dismissedDuplicatePairRow";
+export * from "./dismissedDuplicatePairsListResponse";
 export * from "./getAutocompleteParams";
 export * from "./getIngestionRunsParams";
+export * from "./getPersonParliament200";
 export * from "./getRecordsParams";
 export * from "./globalSearchParams";
 export * from "./healthStatus";
@@ -17,11 +23,23 @@ export * from "./ingestionRunDetailResponse";
 export * from "./ingestionRunItem";
 export * from "./ingestionRunsResponse";
 export * from "./ingestionRunSummary";
+export * from "./issueReportRow";
 export * from "./linkedEntity";
+export * from "./listAdminIssueReportsParams";
+export * from "./listAdminIssueReportsStatus";
+export * from "./listDismissedDuplicatePairsParams";
+export * from "./okResponse";
+export * from "./organisationProfileResponse";
+export * from "./organisationProfileResponseSummaryStats";
 export * from "./personProfileResponse";
 export * from "./personProfileResponseSummaryStats";
 export * from "./personRecord";
+export * from "./publicIssueReportCreateRequest";
+export * from "./publicIssueReportCreateRequestSubjectType";
+export * from "./publicIssueReportCreateResponse";
 export * from "./recordDetailResponse";
+export * from "./recordDetailResponseAppgOfficerDetail";
+export * from "./recordDetailResponseAppgSupportDetail";
 export * from "./recordDetailResponseDonationDetail";
 export * from "./recordDetailResponseInterestDetail";
 export * from "./recordDetailResponseTravelDetail";

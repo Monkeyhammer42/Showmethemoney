@@ -12,7 +12,7 @@ export default function Methodology() {
 
       <div className="prose prose-slate prose-lg max-w-none text-slate-700">
         <p className="lead">
-          money=influence operates on a strict evidence-first principle. Every single claim, relationship, and figure displayed on this site is directly traceable to a verifiable public record. We do not editorialize, we do not speculate, and we do not imply wrongdoing.
+          This site operates on a strict evidence-first principle. Every single claim, relationship, and figure displayed on this site is directly traceable to a verifiable public record. We do not editorialize, we do not speculate, and we do not imply wrongdoing.
         </p>
 
         <SectionHeading className="mt-12">The Three-Layer Transparency Model</SectionHeading>
@@ -35,7 +35,7 @@ export default function Methodology() {
           <Card className="p-6 bg-purple-50/50 border-purple-100">
             <h3 className="text-xl font-bold text-purple-900 mt-0 mb-2">3. Derived Relationship Layer</h3>
             <p className="mb-0">
-              The final layer is the graph of connections. We generate relationships based on the canonical records. This allows users to see the network of influence.
+              The final layer is the graph of connections. We generate relationships based on the canonical records. This allows users to see which people and organisations are linked in the public record. A link shows that a record exists; it does not suggest cause, motive or wrongdoing.
             </p>
           </Card>
         </div>
@@ -48,7 +48,15 @@ export default function Methodology() {
           <li><strong>Direct:</strong> A connection explicitly stated in a record (e.g., Company X donated to Politician Y).</li>
           <li><strong>Inferred:</strong> A connection logically deduced through a shared entity (e.g., Person Z is a director of Company X, and Company X donated to Politician Y. The link between Person Z and Politician Y is inferred).</li>
         </ul>
-        <p>Inferred links are always marked with a warning badge and accompanied by a confidence score.</p>
+        <p>Inferred links are always marked with a warning badge and a confidence level (high / medium / low). The level describes how the link was made, not anything about the people involved.</p>
+
+        <SectionHeading>Matching people and organisations</SectionHeading>
+        <ul>
+          <li><strong>Verified:</strong> matched using an identifier issued by the register itself, such as a UK Parliament member ID, an Electoral Commission donor ID or a Companies House company number.</li>
+          <li><strong>Inferred — name match only:</strong> for example, a company director whose name is the same as an MP’s. Companies House does not say whether an officer is an MP, so this may be a different person. These links are shown with a label until a reviewer confirms or rejects them.</li>
+          <li><strong>Never merged on name alone:</strong> when two records share a name, we keep them as separate entries and flag them for a person to review. Records are only combined after that review.</li>
+        </ul>
+        <p>A link between two entries means a public record connects them. It does not suggest cause, motive or wrongdoing.</p>
 
         <SectionHeading>Data Gaps & Transparency</SectionHeading>
         <p>

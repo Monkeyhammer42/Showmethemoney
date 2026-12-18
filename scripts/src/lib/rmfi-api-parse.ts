@@ -36,6 +36,7 @@ export type ApiInterest = {
   summary?: string | null;
   category?: { name?: string | null } | null;
   member?: {
+    id?: number | null;
     nameDisplayAs?: string | null;
     nameListAs?: string | null;
     house?: string | null;

@@ -7,6 +7,10 @@ import {
   deleteOrphanRecord,
   dismissDuplicateRecordPair,
   listDuplicatePairDismissals,
+  listDuplicateSuggestions,
+  rejectDuplicateSuggestion,
+  listChMatchesForReview,
+  reviewChMatch,
 } from "@workspace/db/queries";
 
 const router: IRouter = Router();
@@ -26,6 +30,72 @@ router.get("/admin/verification", async (req, res) => {
       limitOrphans: parseNumber(req.query.limitOrphans, 100),
     });
     res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+/** Possible duplicates flagged by importers (never auto-merged). */
+router.get("/admin/verification/duplicate-suggestions", async (req, res) => {
+  try {
+    const t = String(req.query.entityType ?? "");
+    const result = await listDuplicateSuggestions({
+      entityType: t === "person" || t === "organisation" ? t : undefined,
+      limit: parseNumber(req.query.limit, 50),
+      offset: parseNumber(req.query.offset, 0),
+    });
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+/** Companies House officer ↔ person matches made on name only (need human review). */
+router.get("/admin/verification/ch-matches", async (req, res) => {
+  try {
+    res.json({ items: await listChMatchesForReview(parseNumber(req.query.limit, 50)) });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.post("/admin/verification/ch-matches/:id/:decision", async (req, res) => {
+  try {
+    const id = parseNumber(req.params.id, NaN);
+    const decision = req.params.decision;
+    if (!Number.isFinite(id) || (decision !== "confirm" && decision !== "reject")) {
+      res.status(400).json({ error: "Use /ch-matches/:id/confirm or /ch-matches/:id/reject" });
+      return;
+    }
+    const ok = await reviewChMatch(id, decision);
+    if (!ok) {
+      res.status(404).json({ error: "Match not found" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+/** Admin confirms the pair are different entities. */
+router.post("/admin/verification/duplicate-suggestions/:id/reject", async (req, res) => {
+  try {
+    const id = parseNumber(req.params.id, NaN);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const result = await rejectDuplicateSuggestion(id);
+    if (!result.ok) {
+      res.status(404).json({ error: "Suggestion not found" });
+      return;
+    }
+    res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });

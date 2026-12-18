@@ -6,7 +6,16 @@ export {
   getOrganisationSlugByCompaniesHouseId,
   listOrganisations,
 } from "./organisations";
-export { getCompaniesHouseSnapshot, type CompaniesHouseProfileSnapshot } from "./companies-house-profile";
+export {
+  getCompaniesHouseSnapshot,
+  getPersonCompanyAppointments,
+  listChMatchesForReview,
+  reviewChMatch,
+  type CompaniesHouseProfileSnapshot,
+  type PossiblePersonMatch,
+  type PersonCompanyAppointment,
+  type ChMatchReviewItem,
+} from "./companies-house-profile";
 export { getSourcePageData, listSourcesBrief } from "./sources";
 export {
   getRecordPageData,
@@ -53,6 +62,9 @@ export {
   mergeOrganisations,
   deleteDuplicateRecords,
   deleteOrphanRecord,
+  listDuplicateSuggestions,
+  rejectDuplicateSuggestion,
+  type DuplicateSuggestionRow,
 } from "./verification";
 export {
   dismissDuplicateRecordPair,
@@ -94,3 +106,4 @@ export {
   createIngestionRunItem,
   updateWatchlistLastChecked,
 } from "./ingestion";
+export { getPersonRoles, type PersonRoleItem } from "./roles";

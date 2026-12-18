@@ -19,26 +19,18 @@ function membershipActiveCondition() {
   );
 }
 
-export async function listCouncils(opts: { q?: string; limit?: number }) {
+export async function listCouncils(opts: { q?: string; limit?: number; offset?: number }) {
   const lim = Math.min(Math.max(opts.limit ?? 50, 1), 100);
+  const offset = Math.max(opts.offset ?? 0, 0);
   const q = opts.q?.trim();
-  if (q) {
-    const safe = q.replace(/[%_\\]/g, "");
-    const pattern = `%${safe}%`;
-    return db
-      .select({
-        id: councils.id,
-        slug: councils.slug,
-        name: councils.name,
-        country: councils.country,
-        tier: councils.tier,
-      })
-      .from(councils)
-      .where(or(ilike(councils.name, pattern), ilike(councils.slug, pattern)))
-      .orderBy(councils.name)
-      .limit(lim);
-  }
-  return db
+  const where = q
+    ? (() => {
+        const pattern = `%${q.replace(/[%_\\]/g, "")}%`;
+        return or(ilike(councils.name, pattern), ilike(councils.slug, pattern));
+      })()
+    : undefined;
+  const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(councils).where(where);
+  const rows = await db
     .select({
       id: councils.id,
       slug: councils.slug,
@@ -47,8 +39,11 @@ export async function listCouncils(opts: { q?: string; limit?: number }) {
       tier: councils.tier,
     })
     .from(councils)
+    .where(where)
     .orderBy(councils.name)
-    .limit(lim);
+    .limit(lim)
+    .offset(offset);
+  return { councils: rows, total };
 }
 
 export async function getCouncilBySlug(slug: string) {

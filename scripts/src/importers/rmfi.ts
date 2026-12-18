@@ -157,6 +157,9 @@ async function main() {
             chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
             party: interest.member?.party ?? undefined,
             constituency: interest.member?.memberFrom ?? undefined,
+            ids: interest.member?.id != null ? [{ type: "parliament_member_id", value: String(interest.member.id) }] : [],
+            nameScope: "rmfi:member",
+            sourceId: source.id,
           });
 
           let orgId: number | null = null;
@@ -164,6 +167,8 @@ async function main() {
             const org = await findOrCreateOrganisation({
               name: travelEntry.sponsor,
               orgType: "Other",
+              nameScope: "rmfi:sponsor",
+              sourceId: source.id,
             });
             orgId = org.id;
           }
@@ -234,7 +239,10 @@ async function main() {
 
           const person = await findOrCreatePerson({
             name: entry.mpName,
-            chamber: "House of Commons",
+            chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
+            ids: interest.member?.id != null ? [{ type: "parliament_member_id", value: String(interest.member.id) }] : [],
+            nameScope: "rmfi:member",
+            sourceId: source.id,
           });
 
           const title = `${entry.category}: ${entry.mpName}`;

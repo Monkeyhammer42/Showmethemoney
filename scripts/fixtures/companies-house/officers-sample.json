@@ -1,0 +1,10 @@
+{
+  "items": [
+    { "name": "SMITH, John Michael", "officer_role": "director", "appointed_on": "2018-04-01", "date_of_birth": { "month": 3, "year": 1970 }, "links": { "officer": { "appointments": "/officers/AbC123xyz/appointments" } } },
+    { "name": "SMITH, John Michael", "officer_role": "secretary", "appointed_on": "2018-04-01", "links": { "officer": { "appointments": "/officers/AbC123xyz/appointments" } } },
+    { "name": "O'BRIEN-JONES, Mary", "officer_role": "director", "appointed_on": "2015-01-10", "resigned_on": "2020-06-30", "links": { "officer": { "appointments": "/officers/Zz9/appointments" } } },
+    { "name": "EXAMPLE NOMINEES LIMITED", "officer_role": "corporate-secretary", "appointed_on": "2010-01-01", "links": { "officer": { "appointments": "/officers/Corp1/appointments" } } },
+    { "name": "", "officer_role": "director" }
+  ],
+  "total_results": 5
+}

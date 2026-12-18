@@ -21,12 +21,16 @@ import { AnnotationsSection } from "@/components/AnnotationsSection";
 import { PatternsPanel } from "@/components/PatternsPanel";
 import { TimelineAnalyticsV2 } from "@/components/TimelineAnalyticsV2";
 import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
+import { DateRangeFilter, useUrlDateRange, inDateRange, isRangeActive, presetForPanels } from "@/components/DateRangeFilter";
+import { PersonRolesSection } from "@/components/PersonRolesSection";
+import { PersonCompanyAppointmentsSection } from "@/components/PersonCompanyAppointmentsSection";
 
 export default function PersonProfile() {
   const params = useParams();
   const slug = params.slug || "";
   const [recordTypeFilter, setRecordTypeFilter] = React.useState<"all" | "donation" | "interest" | "travel" | "other">("all");
-  const [timeWindowFilter, setTimeWindowFilter] = React.useState<"all" | "12m" | "3y">("all");
+  const [dateRange, setDateRange] = useUrlDateRange();
+  const timeWindowFilter = presetForPanels(dateRange);
 
   const { data: person, isLoading, isError } = useGetPersonBySlug(slug, {
     query: { queryKey: getGetPersonBySlugQueryKey(slug), enabled: slug.length > 0 }
@@ -176,11 +180,6 @@ export default function PersonProfile() {
 
   const filteredTimelineRecords = React.useMemo(() => {
     if (!person) return [];
-    const now = new Date();
-    const cutoff12m = new Date(now);
-    cutoff12m.setFullYear(now.getFullYear() - 1);
-    const cutoff3y = new Date(now);
-    cutoff3y.setFullYear(now.getFullYear() - 3);
     return person.records.filter((r) => {
       if (recordTypeFilter !== "all") {
         if (recordTypeFilter === "other") {
@@ -191,14 +190,15 @@ export default function PersonProfile() {
           return false;
         }
       }
-      if (!r.date || timeWindowFilter === "all") return true;
-      const d = new Date(r.date);
-      if (Number.isNaN(d.getTime())) return true;
-      if (timeWindowFilter === "12m") return d >= cutoff12m;
-      if (timeWindowFilter === "3y") return d >= cutoff3y;
-      return true;
+      // Undated records are hidden while a date range is set (counted below so nothing silently disappears).
+      return inDateRange(r.date, dateRange, false);
     });
-  }, [person, recordTypeFilter, timeWindowFilter]);
+  }, [person, recordTypeFilter, dateRange]);
+
+  const undatedHiddenCount = React.useMemo(() => {
+    if (!person || !isRangeActive(dateRange)) return 0;
+    return person.records.filter((r) => !r.date).length;
+  }, [person, dateRange]);
 
   if (isLoading) {
     return (
@@ -286,7 +286,7 @@ export default function PersonProfile() {
               <div>
                 <h2 className="text-base font-semibold text-foreground">One connected graph</h2>
                 <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                  Councillors and MPs can be the same person. When we&apos;ve linked them, you&apos;ll see national and local roles on the same profile—so influence from Westminster to your council is visible in one place.
+                  Councillors and MPs can be the same person. When we&apos;ve linked them, you&apos;ll see national and local roles on the same profile—so national and local roles appear in one place.
                 </p>
               </div>
             </div>
@@ -563,7 +563,7 @@ export default function PersonProfile() {
             </div>
             <p className="text-sm text-muted-foreground mb-4">
               {showOneConnectedGraph
-                ? "National and local roles are linked on this profile. Influence from Westminster to your council is visible in one place."
+                ? "National and local roles are linked on this profile and appear in one place."
                 : "This person is linked to local councils and committees in our data. Same person record as national roles (e.g. MP)."}
             </p>
             {localMemberships.councils && localMemberships.councils.length > 0 && (
@@ -704,7 +704,7 @@ export default function PersonProfile() {
 
             <Card className="p-5 lg:col-span-2">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-foreground">Top donor organisations</div>
+                <div className="text-sm font-medium text-foreground">Organisations linked to donations, interests or travel (A–Z)</div>
                 <Badge variant="neutral">Donations</Badge>
               </div>
               {!insights ? (
@@ -713,7 +713,7 @@ export default function PersonProfile() {
                 <div className="mt-3 text-sm text-muted-foreground">No donation-linked organisations found yet.</div>
               ) : (
                 <ul className="mt-3 space-y-2">
-                  {insights.topDonors.slice(0, 5).map((d) => (
+                  {insights.topDonors.map((d) => (
                     <li key={d.organisationId} className="flex items-center justify-between gap-4">
                       <Link href={getOrganisationRoute(d.organisationSlug)} className="text-sm font-medium text-primary hover:underline">
                         {d.organisationName}
@@ -736,7 +736,7 @@ export default function PersonProfile() {
 
         {insights && insights.biggestDonations.length > 0 && (
           <Card className="p-5 mb-10">
-            <div className="text-sm font-medium text-foreground">Largest donations and interests (sample)</div>
+            <div className="text-sm font-medium text-foreground">Most recent records with a stated value</div>
             <ul className="mt-3 space-y-2">
               {insights.biggestDonations.map((d) => (
                 <li key={d.recordId} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -809,26 +809,7 @@ export default function PersonProfile() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground w-full sm:w-auto sm:mr-1">
-                Time window
-              </span>
-              {(["all", "12m", "3y"] as const).map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  onClick={() => setTimeWindowFilter(w)}
-                  className={
-                    "px-3 py-1.5 rounded-full border-2 text-xs font-semibold transition-all " +
-                    (timeWindowFilter === w
-                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                      : "bg-card text-foreground border-border hover:border-primary/40")
-                  }
-                >
-                  {w === "all" ? "All time" : w === "12m" ? "Last 12 months" : "Last 3 years"}
-                </button>
-              ))}
-            </div>
+            <DateRangeFilter value={dateRange} onChange={setDateRange} idPrefix="person-dates" />
           </div>
         </div>
 
@@ -850,11 +831,19 @@ export default function PersonProfile() {
 
         <section id="records" className="scroll-mt-28">
         <ProfileCollapsibleSection
-          title="Chronological record list"
-          subtitle="Every row is a structured entry from a public source. Newest-first within your filters."
+          title="Timeline: roles and records"
+          subtitle="Roles held, then every dated record from a public source, newest first. Uses the record-type and date filters above."
           defaultOpen
           contentClassName="space-y-6"
         >
+        <PersonRolesSection slug={slug} range={dateRange} />
+        <PersonCompanyAppointmentsSection slug={slug} range={dateRange} />
+
+        {undatedHiddenCount > 0 && (
+          <p className="text-xs text-muted-foreground" role="status">
+            {undatedHiddenCount} undated record{undatedHiddenCount === 1 ? " is" : "s are"} hidden while a date range is set (date not publicly available).
+          </p>
+        )}
         <TimelineList records={filteredTimelineRecords} />
 
         <ExplainDataPanel

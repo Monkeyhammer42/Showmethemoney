@@ -1,4 +1,5 @@
 import React, { ReactNode } from "react";
+import { SITE_NAME } from "@/lib/site";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
@@ -27,8 +28,8 @@ export function SiteHeader() {
             <div className="bg-primary text-white p-1.5 rounded-lg">
               <Scale className="w-5 h-5" />
             </div>
-            <span className="font-serif font-bold text-lg hidden sm:block text-foreground tracking-tight">
-              money=influence
+            <span className="font-serif font-bold text-lg hidden 2xl:block whitespace-nowrap text-foreground tracking-tight">
+              {SITE_NAME}
             </span>
           </Link>
           
@@ -83,10 +84,10 @@ export function SiteFooter() {
           <div className="md:col-span-2">
             <Link href="/" className="flex items-center gap-2 mb-4">
               <Scale className="w-6 h-6 text-primary-foreground" />
-              <span className="font-serif font-bold text-xl text-white">money=influence</span>
+              <span className="font-serif font-bold text-xl text-white">{SITE_NAME}</span>
             </Link>
             <p className="text-sm text-slate-400 max-w-md leading-relaxed">
-              A public-interest civic transparency tool mapping relationships between politicians, organisations, and financial interests using verifiable public records.
+              A public-interest transparency tool showing published records that link politicians and organisations. Every item links to its original public source. A link between two entities shows that a record exists; it does not suggest cause or wrongdoing.
             </p>
           </div>
           

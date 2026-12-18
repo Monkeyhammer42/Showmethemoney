@@ -47,3 +47,8 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Secrets — never commit. Copy .env.example to .env and fill in locally / in your host's settings.
+.env
+.env.*
+!.env.example

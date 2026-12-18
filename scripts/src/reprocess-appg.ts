@@ -23,6 +23,7 @@ type ApiInterest = {
   summary?: string | null;
   category?: { name?: string | null } | null;
   member?: {
+    id?: number | null;
     nameDisplayAs?: string | null;
     nameListAs?: string | null;
     house?: string | null;
@@ -422,6 +423,9 @@ async function main() {
             const person = await findOrCreatePerson({
               name: parsed.memberName,
               chamber: interest.member?.house === "Lords" ? "House of Lords" : "House of Commons",
+              ids: interest.member?.id != null ? [{ type: "parliament_member_id", value: String(interest.member.id) }] : [],
+              nameScope: "appg:officer",
+              sourceId,
             });
             const dateIso = appgDateIso(parsed.registrationDate ?? null);
             const record = await upsertCanonicalRecord({
@@ -474,6 +478,8 @@ async function main() {
                 const org = await findOrCreateOrganisation({
                   name: providerName,
                   orgType: "Other",
+                  nameScope: "appg:provider",
+                  sourceId,
                 });
                 orgId = org.id;
                 organisationAliasIndex.set(providerKey, org.id);

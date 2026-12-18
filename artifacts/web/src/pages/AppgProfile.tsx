@@ -290,7 +290,7 @@ export default function AppgProfile() {
 
         <ExplainDataPanel
           sources={[]}
-          note="This influence surface is descriptive: it links organisations to an APPG via officers/support people, then summarises donations and declared interests connected to those people."
+          note="This section is descriptive: it links organisations to an APPG via officers/support people, then summarises donations and declared interests connected to those people."
         />
       </Container>
     </>

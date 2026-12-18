@@ -1,0 +1,26 @@
+{
+  "value": {
+    "representations": [
+      { "house": "Commons", "name": "Exampleton North", "id": 4001, "startDate": "2019-12-12T00:00:00", "endDate": null, "additionalInfo": null, "additionalInfoLink": null }
+    ],
+    "houseMemberships": [
+      { "house": "Commons", "name": "Commons", "id": 1, "startDate": "2019-12-12T00:00:00", "endDate": null, "additionalInfo": null, "additionalInfoLink": null }
+    ],
+    "governmentPosts": [
+      { "house": "Commons", "name": "Parliamentary Under-Secretary of State (Example Department)", "id": 812, "startDate": "2022-09-20T00:00:00", "endDate": "2023-11-13T00:00:00", "additionalInfo": null, "additionalInfoLink": null }
+    ],
+    "oppositionPosts": [],
+    "otherPosts": [
+      { "house": "Commons", "name": "Parliamentary Private Secretary", "id": 77, "startDate": "2020-02-14T00:00:00", "endDate": "2021-09-15T00:00:00", "additionalInfo": "to the Home Office", "additionalInfoLink": "https://evil.example.com/not-parliament" }
+    ],
+    "committeeMemberships": [
+      { "house": "Commons", "name": "Treasury Committee", "id": 158, "startDate": "2020-03-02T00:00:00", "endDate": null, "additionalInfo": "Member", "additionalInfoLink": null },
+      { "house": "Commons", "name": "Treasury Committee", "id": 158, "startDate": "2020-03-02T00:00:00", "endDate": null, "additionalInfo": "Member", "additionalInfoLink": null },
+      { "house": "Commons", "name": "", "id": 9, "startDate": "2020-03-02T00:00:00", "endDate": null, "additionalInfo": null, "additionalInfoLink": null }
+    ],
+    "partyAffiliations": [
+      { "house": "Commons", "name": "Example Party", "id": 4, "startDate": "2019-12-12T00:00:00", "endDate": null, "additionalInfo": null, "additionalInfoLink": null }
+    ]
+  },
+  "links": []
+}

@@ -38,11 +38,26 @@ export const GetAutocompleteResponse = zod.object({
  */
 export const GlobalSearchQueryParams = zod.object({
   q: zod.coerce.string(),
-  party: zod.coerce.string().optional(),
-  sector: zod.coerce.string().optional(),
-  chamber: zod.coerce.string().optional(),
-  hasParliament: zod.coerce.boolean().optional(),
-  hasAppgLinks: zod.coerce.boolean().optional(),
+  party: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter people by party (e.g. Labour, Conservative)"),
+  sector: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter organisations by sector"),
+  chamber: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter people by chamber (e.g. Commons, Lords)"),
+  hasParliament: zod.coerce
+    .boolean()
+    .optional()
+    .describe("Return only entities with linked parliament signals"),
+  hasAppgLinks: zod.coerce
+    .boolean()
+    .optional()
+    .describe("Return only entities with linked APPG signals"),
 });
 
 export const GlobalSearchResponse = zod.object({
@@ -55,7 +70,6 @@ export const GlobalSearchResponse = zod.object({
       subtitle: zod.string().nullish(),
       hasParliament: zod.boolean(),
       hasAppgLinks: zod.boolean(),
-      rankScore: zod.number(),
     }),
   ),
   query: zod.string(),
@@ -71,11 +85,26 @@ export const GetRecordsQueryParams = zod.object({
   recordType: zod.coerce.string().optional(),
   reviewStatus: zod.coerce.string().optional(),
   directness: zod.coerce.string().optional(),
-  amountMin: zod.coerce.number().optional(),
-  amountMax: zod.coerce.number().optional(),
-  dateFrom: zod.coerce.string().optional(),
-  dateTo: zod.coerce.string().optional(),
-  sector: zod.coerce.string().optional(),
+  amountMin: zod.coerce
+    .number()
+    .optional()
+    .describe("Minimum canonical amount (numeric comparison)"),
+  amountMax: zod.coerce
+    .number()
+    .optional()
+    .describe("Maximum canonical amount (numeric comparison)"),
+  dateFrom: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter records on or after this date (YYYY-MM-DD)"),
+  dateTo: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter records on or before this date (YYYY-MM-DD)"),
+  sector: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter by linked organisation sector"),
   page: zod.coerce.number().default(getRecordsQueryPageDefault),
   limit: zod.coerce.number().default(getRecordsQueryLimitDefault),
 });
@@ -92,12 +121,120 @@ export const GetRecordsResponse = zod.object({
       entityName: zod.string().nullish(),
       entitySlug: zod.string().nullish(),
       entityType: zod.string().nullish(),
-      linksPerson: zod.boolean(),
-      linksOrganisation: zod.boolean(),
-      linksAppg: zod.boolean(),
       amount: zod.string().nullish(),
       sourceName: zod.string().nullish(),
       sourceId: zod.number().nullish(),
+      linksPerson: zod
+        .boolean()
+        .describe("Record is linked to a person (MP etc.)"),
+      linksOrganisation: zod
+        .boolean()
+        .describe("Record is linked to an organisation"),
+      linksAppg: zod.boolean().describe("Record is linked to an APPG"),
+    }),
+  ),
+  total: zod.number(),
+  page: zod.number(),
+  limit: zod.number(),
+});
+
+/**
+ * @summary Submit a public issue report
+ */
+export const createPublicIssueReportBodyPageUrlMax = 2000;
+
+export const createPublicIssueReportBodyMessageMax = 8000;
+
+export const CreatePublicIssueReportBody = zod.object({
+  subjectType: zod.enum([
+    "record",
+    "person",
+    "organisation",
+    "appg",
+    "council",
+    "other",
+  ]),
+  subjectId: zod.number().nullish(),
+  pageUrl: zod.string().max(createPublicIssueReportBodyPageUrlMax),
+  message: zod.string().max(createPublicIssueReportBodyMessageMax),
+  contactEmail: zod.string().nullish(),
+  website: zod.string().nullish().describe("Honeypot field; must be empty"),
+});
+
+/**
+ * @summary List issue reports (admin)
+ */
+export const listAdminIssueReportsQueryPageDefault = 1;
+export const listAdminIssueReportsQueryLimitDefault = 20;
+
+export const ListAdminIssueReportsQueryParams = zod.object({
+  page: zod.coerce.number().default(listAdminIssueReportsQueryPageDefault),
+  limit: zod.coerce.number().default(listAdminIssueReportsQueryLimitDefault),
+  status: zod.enum(["open", "triaged", "resolved"]).optional(),
+});
+
+export const ListAdminIssueReportsResponse = zod.object({
+  reports: zod.array(
+    zod.object({
+      id: zod.number(),
+      subjectType: zod.string(),
+      subjectId: zod.number().nullish(),
+      pageUrl: zod.string(),
+      message: zod.string(),
+      contactEmail: zod.string().nullish(),
+      status: zod.string(),
+      adminNotes: zod.string().nullish(),
+      source: zod.string(),
+      createdAt: zod.string(),
+      updatedAt: zod.string(),
+    }),
+  ),
+  total: zod.number(),
+  page: zod.number(),
+  limit: zod.number(),
+});
+
+/**
+ * @summary Update issue report status or notes (admin)
+ */
+export const PatchAdminIssueReportParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PatchAdminIssueReportBody = zod.object({
+  status: zod.enum(["open", "triaged", "resolved"]).optional(),
+  adminNotes: zod.string().nullish(),
+});
+
+export const PatchAdminIssueReportResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * Newest first. For debugging; pair dismissals only affect two-record duplicate groups.
+ * @summary List dismissed duplicate record pairs (admin)
+ */
+export const listDismissedDuplicatePairsQueryPageDefault = 1;
+export const listDismissedDuplicatePairsQueryLimitDefault = 50;
+
+export const ListDismissedDuplicatePairsQueryParams = zod.object({
+  page: zod.coerce
+    .number()
+    .default(listDismissedDuplicatePairsQueryPageDefault),
+  limit: zod.coerce
+    .number()
+    .default(listDismissedDuplicatePairsQueryLimitDefault),
+});
+
+export const ListDismissedDuplicatePairsResponse = zod.object({
+  rows: zod.array(
+    zod.object({
+      id: zod.number(),
+      recordIdLow: zod.number(),
+      recordIdHigh: zod.number(),
+      note: zod.string().nullish(),
+      createdBy: zod.string().nullish(),
+      createdAt: zod.string(),
     }),
   ),
   total: zod.number(),
@@ -119,11 +256,17 @@ export const GetRecordResponse = zod.object({
   recordType: zod.string(),
   date: zod.string().nullish(),
   amount: zod.string().nullish(),
-  disclosureNote: zod.string().nullish(),
   reviewStatus: zod.string(),
   directness: zod.string(),
   confidenceBand: zod.string(),
-  ecRef: zod.string().nullish(),
+  ecRef: zod
+    .string()
+    .nullable()
+    .describe("Electoral Commission \/ register reference when present"),
+  disclosureNote: zod
+    .string()
+    .nullish()
+    .describe("Note when amount or value is withheld or not applicable"),
   source: zod.object({
     id: zod.number(),
     name: zod.string(),
@@ -194,6 +337,11 @@ export const GetSourceResponse = zod.object({
   retrievedAt: zod.string().nullish(),
   excerpt: zod.string().nullish(),
   reviewStatus: zod.string(),
+  linkedRecordsTotal: zod
+    .number()
+    .describe(
+      "Total records linked to this source (may exceed linkedRecords length)",
+    ),
   linkedRecords: zod.array(
     zod.object({
       id: zod.number(),
@@ -205,12 +353,16 @@ export const GetSourceResponse = zod.object({
       entityName: zod.string().nullish(),
       entitySlug: zod.string().nullish(),
       entityType: zod.string().nullish(),
-      linksPerson: zod.boolean(),
-      linksOrganisation: zod.boolean(),
-      linksAppg: zod.boolean(),
       amount: zod.string().nullish(),
       sourceName: zod.string().nullish(),
       sourceId: zod.number().nullish(),
+      linksPerson: zod
+        .boolean()
+        .describe("Record is linked to a person (MP etc.)"),
+      linksOrganisation: zod
+        .boolean()
+        .describe("Record is linked to an organisation"),
+      linksAppg: zod.boolean().describe("Record is linked to an APPG"),
     }),
   ),
   linkedEntities: zod.array(
@@ -221,7 +373,6 @@ export const GetSourceResponse = zod.object({
       entityType: zod.string(),
     }),
   ),
-  linkedRecordsTotal: zod.number().optional(),
 });
 
 /**
@@ -238,6 +389,12 @@ export const GetPersonBySlugResponse = zod.object({
   party: zod.string().nullish(),
   chamber: zod.string().nullish(),
   constituency: zod.string().nullish(),
+  parliamentMemberId: zod
+    .number()
+    .nullish()
+    .describe(
+      "UK Parliament Members API biography id when linked for live Westminster data",
+    ),
   summaryStats: zod.object({
     totalRecords: zod.number(),
     totalDonations: zod.number(),
@@ -255,6 +412,73 @@ export const GetPersonBySlugResponse = zod.object({
       directness: zod.string(),
       sourceId: zod.number(),
       sourceName: zod.string(),
+      interestDescription: zod.string().nullish(),
+      interestType: zod.string().nullish(),
+      organisationId: zod.number().nullish(),
+      organisationName: zod.string().nullish(),
+      organisationSlug: zod.string().nullish(),
+      personId: zod
+        .number()
+        .nullish()
+        .describe(
+          "Present when this record is linked to a person (e.g. organisation profile records)",
+        ),
+    }),
+  ),
+});
+
+/**
+ * @summary Live UK Parliament biography and contact (Members API proxy)
+ */
+export const GetPersonParliamentParams = zod.object({
+  slug: zod.coerce.string(),
+});
+
+export const GetPersonParliamentResponse = zod.record(
+  zod.string(),
+  zod.unknown(),
+);
+
+/**
+ * @summary Get an organisation profile by slug
+ */
+export const GetOrganisationBySlugParams = zod.object({
+  slug: zod.coerce.string(),
+});
+
+export const GetOrganisationBySlugResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  slug: zod.string(),
+  orgType: zod.string().nullish(),
+  summaryStats: zod.object({
+    totalRecords: zod.number(),
+    totalDonations: zod.number(),
+    totalInterests: zod.number(),
+    totalTravel: zod.number(),
+  }),
+  records: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      recordType: zod.string(),
+      date: zod.string().nullish(),
+      amount: zod.string().nullish(),
+      reviewStatus: zod.string(),
+      directness: zod.string(),
+      sourceId: zod.number(),
+      sourceName: zod.string(),
+      interestDescription: zod.string().nullish(),
+      interestType: zod.string().nullish(),
+      organisationId: zod.number().nullish(),
+      organisationName: zod.string().nullish(),
+      organisationSlug: zod.string().nullish(),
+      personId: zod
+        .number()
+        .nullish()
+        .describe(
+          "Present when this record is linked to a person (e.g. organisation profile records)",
+        ),
     }),
   ),
 });
@@ -342,6 +566,13 @@ export const GetIngestionRunDetailResponse = zod
           id: zod.number(),
           rowIndex: zod.number().nullish(),
           recordId: zod.number().nullish(),
+          rawRowId: zod.number().nullish(),
+          rawData: zod
+            .string()
+            .nullish()
+            .describe(
+              "Original source row JSON\/text when available (failed rows, manual recovery).",
+            ),
           status: zod.string(),
           errorMessage: zod.string().nullish(),
           createdAt: zod.string(),

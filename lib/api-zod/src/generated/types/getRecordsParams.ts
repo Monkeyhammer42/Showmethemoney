@@ -10,6 +10,26 @@ export type GetRecordsParams = {
   recordType?: string;
   reviewStatus?: string;
   directness?: string;
+  /**
+   * Minimum canonical amount (numeric comparison)
+   */
+  amountMin?: number;
+  /**
+   * Maximum canonical amount (numeric comparison)
+   */
+  amountMax?: number;
+  /**
+   * Filter records on or after this date (YYYY-MM-DD)
+   */
+  dateFrom?: string;
+  /**
+   * Filter records on or before this date (YYYY-MM-DD)
+   */
+  dateTo?: string;
+  /**
+   * Filter by linked organisation sector
+   */
+  sector?: string;
   page?: number;
   limit?: number;
 };

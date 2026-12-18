@@ -85,7 +85,7 @@ export default function LocalHome() {
               <h2 className="text-xl font-bold font-serif text-foreground">One connected graph</h2>
               <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
                 Councillors and MPs can be the same person. When we’ve linked them, you’ll see national and local roles
-                on the same profile—so influence from Westminster to your council is visible in one place.
+                on the same profile—so national and local roles appear in one place.
               </p>
               <Link href="/" className="inline-flex items-center gap-1.5 mt-4 text-sm font-medium text-primary hover:underline">
                 <Globe className="h-4 w-4" /> Explore national data

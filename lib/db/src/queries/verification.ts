@@ -6,6 +6,7 @@ import { organisations } from "../schema/organisations";
 import { appgs } from "../schema/appgs";
 import { personLinkSuggestions } from "../schema/person-links";
 import { chPersonMatches } from "../schema/companies-house";
+import { entityDuplicateSuggestions } from "../schema/entity-duplicate-suggestions";
 import { eq, and, sql, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getDismissedDuplicatePairKeySet } from "./duplicate-dismissals";
 
@@ -283,15 +284,69 @@ async function findOrphanRecords(limit: number) {
   return result;
 }
 
-/** Merge duplicate person: keep keepId, move all references to it, delete mergeId. */
-export async function mergePeople(keepId: number, mergeId: number): Promise<{ ok: boolean; error?: string }> {
+/**
+ * Move every reference from mergeId to keepId, then delete mergeId. Only ever called
+ * from an explicit admin action — importers never merge.
+ */
+async function mergeEntity(
+  entityType: "person" | "organisation",
+  keepId: number,
+  mergeId: number,
+  reviewedBy?: string,
+): Promise<{ ok: boolean; error?: string }> {
   if (keepId === mergeId) return { ok: false, error: "Cannot merge self" };
   try {
     await db.transaction(async (tx) => {
-      await tx.update(records).set({ personId: keepId }).where(eq(records.personId, mergeId));
-      await tx.update(personLinkSuggestions).set({ personIdA: keepId }).where(eq(personLinkSuggestions.personIdA, mergeId));
-      await tx.update(personLinkSuggestions).set({ personIdB: keepId }).where(eq(personLinkSuggestions.personIdB, mergeId));
-      await tx.delete(people).where(eq(people.id, mergeId));
+      const ex = (q: ReturnType<typeof sql>) => tx.execute(q);
+      if (entityType === "person") {
+        const [k] = await tx.select().from(people).where(eq(people.id, keepId));
+        const [m] = await tx.select().from(people).where(eq(people.id, mergeId));
+        if (!k || !m) throw new Error("Person not found");
+        if (k.parliamentMemberId != null && m.parliamentMemberId != null && k.parliamentMemberId !== m.parliamentMemberId) {
+          throw new Error("Both people have different Parliament ids — they are different people and cannot be merged");
+        }
+        await ex(sql`update records set person_id = ${keepId} where person_id = ${mergeId}`);
+        await ex(sql`update council_memberships set person_id = ${keepId} where person_id = ${mergeId}`);
+        await ex(sql`update committee_memberships set person_id = ${keepId} where person_id = ${mergeId}`);
+        await ex(sql`update ch_person_matches set person_id = ${keepId} where person_id = ${mergeId}`);
+        await ex(sql`update person_roles set person_id = ${keepId} where person_id = ${mergeId}`);
+        await tx.update(personLinkSuggestions).set({ personIdA: keepId }).where(eq(personLinkSuggestions.personIdA, mergeId));
+        await tx.update(personLinkSuggestions).set({ personIdB: keepId }).where(eq(personLinkSuggestions.personIdB, mergeId));
+        if (k.parliamentMemberId == null && m.parliamentMemberId != null) {
+          await tx.update(people).set({ parliamentMemberId: null }).where(eq(people.id, mergeId));
+          await tx.update(people).set({ parliamentMemberId: m.parliamentMemberId, updatedAt: new Date() }).where(eq(people.id, keepId));
+        }
+      } else {
+        const [k] = await tx.select().from(organisations).where(eq(organisations.id, keepId));
+        const [m] = await tx.select().from(organisations).where(eq(organisations.id, mergeId));
+        if (!k || !m) throw new Error("Organisation not found");
+        if (k.companiesHouseId && m.companiesHouseId && k.companiesHouseId !== m.companiesHouseId) {
+          throw new Error("Both organisations have different Companies House numbers — they cannot be merged");
+        }
+        await ex(sql`update records set organisation_id = ${keepId} where organisation_id = ${mergeId}`);
+        await ex(sql`update ch_person_matches set organisation_id = ${keepId} where organisation_id = ${mergeId}`);
+        await ex(sql`update government_contracts set organisation_id = ${keepId} where organisation_id = ${mergeId}`);
+        await ex(sql`update planning_applications set organisation_id = ${keepId} where organisation_id = ${mergeId}`);
+        if (!k.companiesHouseId && m.companiesHouseId) {
+          await tx.update(organisations).set({ companiesHouseId: m.companiesHouseId, updatedAt: new Date() }).where(eq(organisations.id, keepId));
+        }
+      }
+      const t = entityType;
+      await ex(sql`update relationships set source_entity_id = ${keepId} where source_entity_type = ${t} and source_entity_id = ${mergeId}`);
+      await ex(sql`update relationships set target_entity_id = ${keepId} where target_entity_type = ${t} and target_entity_id = ${mergeId}`);
+      await ex(sql`update entity_links set from_entity_id = ${keepId} where from_entity_type = ${t} and from_entity_id = ${mergeId}`);
+      await ex(sql`update entity_links set to_entity_id = ${keepId} where to_entity_type = ${t} and to_entity_id = ${mergeId}`);
+      await ex(sql`update entity_identities set entity_id = ${keepId} where entity_type = ${t} and entity_id = ${mergeId}`);
+      const low = Math.min(keepId, mergeId);
+      const high = Math.max(keepId, mergeId);
+      await tx
+        .update(entityDuplicateSuggestions)
+        .set({ reviewStatus: "accepted", reviewedBy: reviewedBy ?? "admin", reviewedAt: new Date() })
+        .where(and(eq(entityDuplicateSuggestions.entityType, t), eq(entityDuplicateSuggestions.entityIdLow, low), eq(entityDuplicateSuggestions.entityIdHigh, high)));
+      // Other open suggestions that mention the removed id are dropped; future imports re-flag if needed.
+      await ex(sql`delete from entity_duplicate_suggestions where entity_type = ${t} and review_status = 'unreviewed' and (entity_id_low = ${mergeId} or entity_id_high = ${mergeId})`);
+      if (entityType === "person") await tx.delete(people).where(eq(people.id, mergeId));
+      else await tx.delete(organisations).where(eq(organisations.id, mergeId));
     });
     return { ok: true };
   } catch (e) {
@@ -299,19 +354,73 @@ export async function mergePeople(keepId: number, mergeId: number): Promise<{ ok
   }
 }
 
-/** Merge duplicate organisation: keep keepId, move all references to it, delete mergeId. */
-export async function mergeOrganisations(keepId: number, mergeId: number): Promise<{ ok: boolean; error?: string }> {
-  if (keepId === mergeId) return { ok: false, error: "Cannot merge self" };
-  try {
-    await db.transaction(async (tx) => {
-      await tx.update(records).set({ organisationId: keepId }).where(eq(records.organisationId, mergeId));
-      await tx.update(chPersonMatches).set({ organisationId: keepId }).where(eq(chPersonMatches.organisationId, mergeId));
-      await tx.delete(organisations).where(eq(organisations.id, mergeId));
-    });
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Unknown error" };
+/** Merge duplicate person (admin action): keep keepId, move all references to it, delete mergeId. */
+export async function mergePeople(keepId: number, mergeId: number, reviewedBy?: string): Promise<{ ok: boolean; error?: string }> {
+  return mergeEntity("person", keepId, mergeId, reviewedBy);
+}
+
+/** Merge duplicate organisation (admin action): keep keepId, move all references to it, delete mergeId. */
+export async function mergeOrganisations(keepId: number, mergeId: number, reviewedBy?: string): Promise<{ ok: boolean; error?: string }> {
+  return mergeEntity("organisation", keepId, mergeId, reviewedBy);
+}
+
+export type DuplicateSuggestionRow = {
+  id: number;
+  entityType: "person" | "organisation" | "appg";
+  reason: string;
+  confidenceBand: string;
+  createdAt: Date;
+  a: { id: number; name: string; slug: string; detail: string | null; identifiers: string[]; recordCount: number };
+  b: { id: number; name: string; slug: string; detail: string | null; identifiers: string[]; recordCount: number };
+};
+
+/** Open "possible duplicate" suggestions written by importers, for the admin review page. */
+export async function listDuplicateSuggestions(opts: { entityType?: "person" | "organisation"; limit?: number; offset?: number } = {}): Promise<{ total: number; items: DuplicateSuggestionRow[] }> {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const where = and(
+    eq(entityDuplicateSuggestions.reviewStatus, "unreviewed"),
+    opts.entityType ? eq(entityDuplicateSuggestions.entityType, opts.entityType) : undefined,
+  );
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(entityDuplicateSuggestions).where(where);
+  const rows = await db.select().from(entityDuplicateSuggestions).where(where).orderBy(entityDuplicateSuggestions.id).limit(limit).offset(offset);
+
+  async function describe(type: "person" | "organisation" | "appg", id: number) {
+    const ids = await db.execute(sql`select identity_type, identity_value from entity_identities where entity_type = ${type} and entity_id = ${id} and identity_type not like 'name_in:%' and identity_type not like '%_slug'`);
+    const identifiers = (ids.rows as Array<{ identity_type: string; identity_value: string }>).map((r) => `${r.identity_type}: ${r.identity_value}`);
+    if (type === "person") {
+      const [p] = await db.select().from(people).where(eq(people.id, id));
+      const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(records).where(eq(records.personId, id));
+      return { id, name: p?.name ?? "(deleted)", slug: p?.slug ?? "", detail: [p?.party, p?.chamber, p?.constituency].filter(Boolean).join(" · ") || null, identifiers, recordCount: n };
+    }
+    const [o] = await db.select().from(organisations).where(eq(organisations.id, id));
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(records).where(eq(records.organisationId, id));
+    return { id, name: o?.name ?? "(deleted)", slug: o?.slug ?? "", detail: [o?.orgType, o?.companiesHouseId ? `CH ${o.companiesHouseId}` : null].filter(Boolean).join(" · ") || null, identifiers, recordCount: n };
   }
+
+  const items: DuplicateSuggestionRow[] = [];
+  for (const r of rows) {
+    items.push({
+      id: r.id,
+      entityType: r.entityType,
+      reason: r.reason,
+      confidenceBand: r.confidenceBand,
+      createdAt: r.createdAt,
+      a: await describe(r.entityType, r.entityIdLow),
+      b: await describe(r.entityType, r.entityIdHigh),
+    });
+  }
+  return { total: count, items };
+}
+
+/** Admin confirms two entities are different — suggestion closed, nothing merged. */
+export async function rejectDuplicateSuggestion(id: number, reviewedBy?: string): Promise<{ ok: boolean }> {
+  const res = await db
+    .update(entityDuplicateSuggestions)
+    .set({ reviewStatus: "rejected", reviewedBy: reviewedBy ?? "admin", reviewedAt: new Date() })
+    .where(eq(entityDuplicateSuggestions.id, id))
+    .returning({ id: entityDuplicateSuggestions.id });
+  return { ok: res.length > 0 };
 }
 
 /** Delete duplicate records, keeping keepId. */

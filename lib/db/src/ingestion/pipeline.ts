@@ -12,6 +12,8 @@ import {
   organisations,
   appgs,
   relationships,
+  entityIdentities,
+  entityDuplicateSuggestions,
 } from "../schema/index.js";
 import { eq, and, sql, isNull, asc } from "drizzle-orm";
 import { extractEcRefFromEcCsvRow, normalizeEcRef } from "./ecRef.js";
@@ -526,82 +528,255 @@ export async function linkEntityWithRelationship(
   });
 }
 
+/**
+ * Strong, register-issued identifier for an entity, e.g.
+ *   { type: "parliament_member_id", value: "4108" }
+ *   { type: "ec_regulated_entity_id", value: "1234" }
+ *   { type: "ec_donor_id", value: "5678" }
+ *   { type: "companies_house_number", value: "01234567" }
+ */
+export type EntityStrongId = { type: string; value: string };
+
+export type ResolveEntityResult = {
+  id: number;
+  slug: string;
+  isNew: boolean;
+  /** How the entity was resolved — "identifier" (verified key) or "name_in_source" (same exact name within one register). */
+  matchedBy: "identifier" | "name_in_source" | "created";
+};
+
+/**
+ * Normalised name used ONLY to (a) reuse an entity within the same register when no
+ * identifier exists, and (b) flag possible duplicates across registers for review.
+ * Honorifics are kept so "Lord Smith" and "Dr Smith" are never treated as the same.
+ */
+export function normaliseEntityName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+async function lookupIdentity(
+  entityType: "person" | "organisation",
+  ids: EntityStrongId[],
+): Promise<number | null> {
+  for (const sid of ids) {
+    const v = sid.value.trim();
+    if (!v) continue;
+    const rows = await db
+      .select({ entityId: entityIdentities.entityId })
+      .from(entityIdentities)
+      .where(
+        and(
+          eq(entityIdentities.entityType, entityType),
+          eq(entityIdentities.identityType, sid.type),
+          eq(entityIdentities.identityValue, v),
+        ),
+      )
+      .limit(1);
+    if (rows[0]) return rows[0].entityId;
+  }
+  return null;
+}
+
+async function uniqueSlug(table: typeof people | typeof organisations, base: string): Promise<string> {
+  const root = base || "unnamed";
+  for (let n = 1; n < 10_000; n++) {
+    const candidate = n === 1 ? root : `${root}-${n}`;
+    const hit = await db.select({ id: table.id }).from(table).where(eq(table.slug, candidate)).limit(1);
+    if (!hit[0]) return candidate;
+  }
+  throw new Error(`Could not allocate unique slug for ${root}`);
+}
+
+const PERSON_TITLE_WORDS = new Set([
+  "mr", "mrs", "ms", "miss", "mx", "dr", "prof", "professor", "sir", "dame", "lord", "lady", "baroness", "baron",
+  "viscount", "earl", "the", "rt", "hon", "right", "honourable", "mp", "msp", "ms", "cbe", "obe", "mbe", "kc", "qc", "kbe", "dbe",
+]);
+const ORG_SUFFIX_WORDS = new Set(["ltd", "limited", "plc", "llp", "lp", "the", "co", "company", "uk", "group", "inc", "cic"]);
+
+/**
+ * Deliberately loose key used ONLY to flag possible duplicates for human review
+ * (titles / company suffixes ignored). Never used to merge or to reuse an entity.
+ */
+export function looseDuplicateKey(entityType: "person" | "organisation", name: string): string {
+  const stop = entityType === "person" ? PERSON_TITLE_WORDS : ORG_SUFFIX_WORDS;
+  return normaliseEntityName(name)
+    .split(" ")
+    .filter((w) => w && !stop.has(w))
+    .join(" ");
+}
+
+/**
+ * Record that two entities have the same or very similar names. Never merges — an admin decides.
+ */
+export async function flagPossibleDuplicates(
+  entityType: "person" | "organisation",
+  newId: number,
+  name: string,
+  sourceId?: number | null,
+): Promise<number> {
+  const key = looseDuplicateKey(entityType, name);
+  if (!key) return 0;
+  const words = key.split(" ");
+  const longest = words.reduce((a, b) => (b.length > a.length ? b : a), "");
+  const table = entityType === "person" ? people : organisations;
+  // Coarse database filter on the most distinctive word, then exact loose-key comparison here.
+  const candidates = await db
+    .select({ id: table.id, name: table.name })
+    .from(table)
+    .where(sql`${table.name} ilike ${"%" + longest + "%"}`)
+    .limit(500);
+  let flagged = 0;
+  for (const other of candidates) {
+    if (other.id === newId) continue;
+    if (looseDuplicateKey(entityType, other.name) !== key) continue;
+    const low = Math.min(other.id, newId);
+    const high = Math.max(other.id, newId);
+    await db
+      .insert(entityDuplicateSuggestions)
+      .values({
+        entityType,
+        entityIdLow: low,
+        entityIdHigh: high,
+        reason: `Same or very similar name ("${other.name}" / "${name}") — not merged automatically. Needs human review.`,
+        confidenceBand: "low",
+        sourceId: sourceId ?? null,
+      })
+      .onConflictDoNothing();
+    flagged++;
+  }
+  return flagged;
+}
+
+type ResolveInput = {
+  name: string;
+  /** Register-issued identifiers. Matching on these is treated as verified. */
+  ids?: EntityStrongId[];
+  /**
+   * Register the name came from (e.g. "electoral_commission:donor"). Without an identifier,
+   * an entity is only reused when the EXACT same name already appeared in this same register.
+   * Names are never matched across registers — cross-register matches are flagged instead.
+   */
+  nameScope: string;
+  sourceId?: number | null;
+};
+
+async function resolveEntity(
+  entityType: "person" | "organisation",
+  input: ResolveInput,
+  create: (slug: string) => Promise<{ id: number; slug: string }>,
+): Promise<ResolveEntityResult> {
+  const table = entityType === "person" ? people : organisations;
+  const ids = (input.ids ?? []).filter((i) => i.value && String(i.value).trim());
+  const nameKey = { type: `name_in:${input.nameScope}`, value: normaliseEntityName(input.name) };
+
+  // 1. Verified identifier match.
+  let foundId = await lookupIdentity(entityType, ids);
+  // Parliament id is also stored directly on people.
+  if (foundId == null && entityType === "person") {
+    const pid = ids.find((i) => i.type === "parliament_member_id");
+    if (pid && /^\d+$/.test(pid.value)) {
+      const hit = await db.select({ id: people.id }).from(people).where(eq(people.parliamentMemberId, Number(pid.value))).limit(1);
+      if (hit[0]) foundId = hit[0].id;
+    }
+  }
+  if (foundId != null) {
+    for (const sid of ids) await ensureEntityIdentity({ type: entityType, id: foundId }, sid.type, sid.value);
+    const [row] = await db.select({ id: table.id, slug: table.slug }).from(table).where(eq(table.id, foundId)).limit(1);
+    if (row) return { ...row, isNew: false, matchedBy: "identifier" };
+  }
+
+  // 2. No identifier: reuse only if this exact name already appeared in the SAME register
+  //    AND that entity has no conflicting identifier of the types we hold.
+  if (ids.length === 0 && nameKey.value) {
+    const sameScope = await lookupIdentity(entityType, [nameKey]);
+    if (sameScope != null) {
+      const [row] = await db.select({ id: table.id, slug: table.slug }).from(table).where(eq(table.id, sameScope)).limit(1);
+      if (row) return { ...row, isNew: false, matchedBy: "name_in_source" };
+    }
+  }
+
+  // 3. Create a new entity and flag any same-name entities for human review.
+  const slug = await uniqueSlug(table, slugify(input.name));
+  const created = await create(slug);
+  for (const sid of ids) await ensureEntityIdentity({ type: entityType, id: created.id }, sid.type, sid.value);
+  // Only claim the name-in-register key when no identifier exists; with identifiers, two
+  // different people in the same register can legitimately share a name.
+  if (ids.length === 0 && nameKey.value) {
+    await ensureEntityIdentity({ type: entityType, id: created.id }, nameKey.type, nameKey.value, "low");
+  }
+  await flagPossibleDuplicates(entityType, created.id, input.name, input.sourceId);
+  return { ...created, isNew: true, matchedBy: "created" };
+}
+
 export async function findOrCreatePerson(data: {
   name: string;
   party?: string;
   chamber?: string;
   constituency?: string;
-}): Promise<{ id: number; slug: string; isNew: boolean }> {
-  const slug = slugify(data.name);
-
-  const existing = await db
-    .select({ id: people.id, slug: people.slug })
-    .from(people)
-    .where(eq(people.slug, slug))
-    .limit(1);
-
-  if (existing.length > 0) {
-    await ensureEntityIdentity(
-      { type: "person", id: existing[0].id },
-      "people_slug",
-      existing[0].slug,
-    );
-    return { id: existing[0].id, slug: existing[0].slug, isNew: false };
-  }
-
-  const [created] = await db
-    .insert(people)
-    .values({
-      name: data.name,
-      slug,
-      party: data.party ?? null,
-      chamber: data.chamber ?? null,
-      constituency: data.constituency ?? null,
-    })
-    .returning({ id: people.id, slug: people.slug });
-
-  await ensureEntityIdentity({ type: "person", id: created.id }, "people_slug", created.slug);
-  return { id: created.id, slug: created.slug, isNew: true };
+  ids?: EntityStrongId[];
+  nameScope?: string;
+  sourceId?: number | null;
+}): Promise<ResolveEntityResult> {
+  const pid = data.ids?.find((i) => i.type === "parliament_member_id");
+  return resolveEntity(
+    "person",
+    { name: data.name, ids: data.ids, nameScope: data.nameScope ?? "unscoped", sourceId: data.sourceId },
+    async (slug) => {
+      const [created] = await db
+        .insert(people)
+        .values({
+          name: data.name,
+          slug,
+          party: data.party ?? null,
+          chamber: data.chamber ?? null,
+          constituency: data.constituency ?? null,
+          parliamentMemberId: pid && /^\d+$/.test(pid.value) ? Number(pid.value) : null,
+        })
+        .returning({ id: people.id, slug: people.slug });
+      return created;
+    },
+  );
 }
 
 export async function findOrCreateOrganisation(data: {
   name: string;
   orgType?: string;
   companiesHouseId?: string;
-}): Promise<{ id: number; slug: string; isNew: boolean }> {
-  const slug = slugify(data.name);
-
-  const existing = await db
-    .select({ id: organisations.id, slug: organisations.slug })
-    .from(organisations)
-    .where(eq(organisations.slug, slug))
-    .limit(1);
-
-  if (existing.length > 0) {
-    await ensureEntityIdentity(
-      { type: "organisation", id: existing[0].id },
-      "organisation_slug",
-      existing[0].slug,
-    );
-    return { id: existing[0].id, slug: existing[0].slug, isNew: false };
-  }
-
-  const [created] = await db
-    .insert(organisations)
-    .values({
-      name: data.name,
-      slug,
-      orgType: data.orgType ?? null,
-      companiesHouseId: data.companiesHouseId ?? null,
-    })
-    .returning({ id: organisations.id, slug: organisations.slug });
-
-  await ensureEntityIdentity(
-    { type: "organisation", id: created.id },
-    "organisation_slug",
-    created.slug,
+  ids?: EntityStrongId[];
+  nameScope?: string;
+  sourceId?: number | null;
+}): Promise<ResolveEntityResult> {
+  const ids = [...(data.ids ?? [])];
+  const ch = normaliseCompanyNumber(data.companiesHouseId);
+  if (ch && !ids.some((i) => i.type === "companies_house_number")) ids.push({ type: "companies_house_number", value: ch });
+  return resolveEntity(
+    "organisation",
+    { name: data.name, ids, nameScope: data.nameScope ?? "unscoped", sourceId: data.sourceId },
+    async (slug) => {
+      const [created] = await db
+        .insert(organisations)
+        .values({
+          name: data.name,
+          slug,
+          orgType: data.orgType ?? null,
+          companiesHouseId: ch,
+        })
+        .returning({ id: organisations.id, slug: organisations.slug });
+      return created;
+    },
   );
-  return { id: created.id, slug: created.slug, isNew: true };
+}
+
+/** Companies House numbers are 8 chars; registers often drop leading zeros. */
+export function normaliseCompanyNumber(raw: string | null | undefined): string | null {
+  const v = (raw ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!v || !/^[A-Z0-9]{1,8}$/.test(v)) return null;
+  return /^\d+$/.test(v) ? v.padStart(8, "0") : v.length < 8 ? v.slice(0, 2) + v.slice(2).padStart(6, "0") : v;
 }
 
 export async function findOrCreateAppg(data: {

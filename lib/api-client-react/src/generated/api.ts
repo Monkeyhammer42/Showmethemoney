@@ -17,15 +17,25 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AdminIssueReportPatchRequest,
+  AdminIssueReportsListResponse,
   AutocompleteResponse,
+  DismissedDuplicatePairsListResponse,
   GetAutocompleteParams,
   GetIngestionRunsParams,
+  GetPersonParliament200,
   GetRecordsParams,
   GlobalSearchParams,
   HealthStatus,
   IngestionRunDetailResponse,
   IngestionRunsResponse,
+  ListAdminIssueReportsParams,
+  ListDismissedDuplicatePairsParams,
+  OkResponse,
+  OrganisationProfileResponse,
   PersonProfileResponse,
+  PublicIssueReportCreateRequest,
+  PublicIssueReportCreateResponse,
   RecordDetailResponse,
   RecordsIndexResponse,
   SearchResponse,
@@ -403,6 +413,397 @@ export function useGetRecords<
 }
 
 /**
+ * @summary Submit a public issue report
+ */
+export const getCreatePublicIssueReportUrl = () => {
+  return `/api/public/issue-reports`;
+};
+
+export const createPublicIssueReport = async (
+  publicIssueReportCreateRequest: PublicIssueReportCreateRequest,
+  options?: RequestInit,
+): Promise<PublicIssueReportCreateResponse> => {
+  return customFetch<PublicIssueReportCreateResponse>(
+    getCreatePublicIssueReportUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(publicIssueReportCreateRequest),
+    },
+  );
+};
+
+export const getCreatePublicIssueReportMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createPublicIssueReport>>,
+    TError,
+    { data: BodyType<PublicIssueReportCreateRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createPublicIssueReport>>,
+  TError,
+  { data: BodyType<PublicIssueReportCreateRequest> },
+  TContext
+> => {
+  const mutationKey = ["createPublicIssueReport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createPublicIssueReport>>,
+    { data: BodyType<PublicIssueReportCreateRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createPublicIssueReport(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreatePublicIssueReportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createPublicIssueReport>>
+>;
+export type CreatePublicIssueReportMutationBody =
+  BodyType<PublicIssueReportCreateRequest>;
+export type CreatePublicIssueReportMutationError = ErrorType<void>;
+
+/**
+ * @summary Submit a public issue report
+ */
+export const useCreatePublicIssueReport = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createPublicIssueReport>>,
+    TError,
+    { data: BodyType<PublicIssueReportCreateRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createPublicIssueReport>>,
+  TError,
+  { data: BodyType<PublicIssueReportCreateRequest> },
+  TContext
+> => {
+  return useMutation(getCreatePublicIssueReportMutationOptions(options));
+};
+
+/**
+ * @summary List issue reports (admin)
+ */
+export const getListAdminIssueReportsUrl = (
+  params?: ListAdminIssueReportsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/issue-reports?${stringifiedParams}`
+    : `/api/admin/issue-reports`;
+};
+
+export const listAdminIssueReports = async (
+  params?: ListAdminIssueReportsParams,
+  options?: RequestInit,
+): Promise<AdminIssueReportsListResponse> => {
+  return customFetch<AdminIssueReportsListResponse>(
+    getListAdminIssueReportsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListAdminIssueReportsQueryKey = (
+  params?: ListAdminIssueReportsParams,
+) => {
+  return [`/api/admin/issue-reports`, ...(params ? [params] : [])] as const;
+};
+
+export const getListAdminIssueReportsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAdminIssueReports>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListAdminIssueReportsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAdminIssueReports>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAdminIssueReportsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAdminIssueReports>>
+  > = ({ signal }) =>
+    listAdminIssueReports(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminIssueReports>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAdminIssueReportsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAdminIssueReports>>
+>;
+export type ListAdminIssueReportsQueryError = ErrorType<void>;
+
+/**
+ * @summary List issue reports (admin)
+ */
+
+export function useListAdminIssueReports<
+  TData = Awaited<ReturnType<typeof listAdminIssueReports>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListAdminIssueReportsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAdminIssueReports>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAdminIssueReportsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update issue report status or notes (admin)
+ */
+export const getPatchAdminIssueReportUrl = (id: number) => {
+  return `/api/admin/issue-reports/${id}`;
+};
+
+export const patchAdminIssueReport = async (
+  id: number,
+  adminIssueReportPatchRequest: AdminIssueReportPatchRequest,
+  options?: RequestInit,
+): Promise<OkResponse> => {
+  return customFetch<OkResponse>(getPatchAdminIssueReportUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminIssueReportPatchRequest),
+  });
+};
+
+export const getPatchAdminIssueReportMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchAdminIssueReport>>,
+    TError,
+    { id: number; data: BodyType<AdminIssueReportPatchRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof patchAdminIssueReport>>,
+  TError,
+  { id: number; data: BodyType<AdminIssueReportPatchRequest> },
+  TContext
+> => {
+  const mutationKey = ["patchAdminIssueReport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof patchAdminIssueReport>>,
+    { id: number; data: BodyType<AdminIssueReportPatchRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return patchAdminIssueReport(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PatchAdminIssueReportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof patchAdminIssueReport>>
+>;
+export type PatchAdminIssueReportMutationBody =
+  BodyType<AdminIssueReportPatchRequest>;
+export type PatchAdminIssueReportMutationError = ErrorType<void>;
+
+/**
+ * @summary Update issue report status or notes (admin)
+ */
+export const usePatchAdminIssueReport = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchAdminIssueReport>>,
+    TError,
+    { id: number; data: BodyType<AdminIssueReportPatchRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof patchAdminIssueReport>>,
+  TError,
+  { id: number; data: BodyType<AdminIssueReportPatchRequest> },
+  TContext
+> => {
+  return useMutation(getPatchAdminIssueReportMutationOptions(options));
+};
+
+/**
+ * Newest first. For debugging; pair dismissals only affect two-record duplicate groups.
+ * @summary List dismissed duplicate record pairs (admin)
+ */
+export const getListDismissedDuplicatePairsUrl = (
+  params?: ListDismissedDuplicatePairsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/verification/dismissed-duplicate-pairs?${stringifiedParams}`
+    : `/api/admin/verification/dismissed-duplicate-pairs`;
+};
+
+export const listDismissedDuplicatePairs = async (
+  params?: ListDismissedDuplicatePairsParams,
+  options?: RequestInit,
+): Promise<DismissedDuplicatePairsListResponse> => {
+  return customFetch<DismissedDuplicatePairsListResponse>(
+    getListDismissedDuplicatePairsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListDismissedDuplicatePairsQueryKey = (
+  params?: ListDismissedDuplicatePairsParams,
+) => {
+  return [
+    `/api/admin/verification/dismissed-duplicate-pairs`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListDismissedDuplicatePairsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDismissedDuplicatePairs>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListDismissedDuplicatePairsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDismissedDuplicatePairs>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListDismissedDuplicatePairsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDismissedDuplicatePairs>>
+  > = ({ signal }) =>
+    listDismissedDuplicatePairs(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDismissedDuplicatePairs>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDismissedDuplicatePairsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDismissedDuplicatePairs>>
+>;
+export type ListDismissedDuplicatePairsQueryError = ErrorType<void>;
+
+/**
+ * @summary List dismissed duplicate record pairs (admin)
+ */
+
+export function useListDismissedDuplicatePairs<
+  TData = Awaited<ReturnType<typeof listDismissedDuplicatePairs>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListDismissedDuplicatePairsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDismissedDuplicatePairs>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDismissedDuplicatePairsQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Get a single canonical record by ID
  */
 export const getGetRecordUrl = (id: number) => {
@@ -651,6 +1052,186 @@ export function useGetPersonBySlug<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetPersonBySlugQueryOptions(slug, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Live UK Parliament biography and contact (Members API proxy)
+ */
+export const getGetPersonParliamentUrl = (slug: string) => {
+  return `/api/people/${slug}/parliament`;
+};
+
+export const getPersonParliament = async (
+  slug: string,
+  options?: RequestInit,
+): Promise<GetPersonParliament200> => {
+  return customFetch<GetPersonParliament200>(getGetPersonParliamentUrl(slug), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPersonParliamentQueryKey = (slug: string) => {
+  return [`/api/people/${slug}/parliament`] as const;
+};
+
+export const getGetPersonParliamentQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPersonParliament>>,
+  TError = ErrorType<void>,
+>(
+  slug: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPersonParliament>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetPersonParliamentQueryKey(slug);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPersonParliament>>
+  > = ({ signal }) => getPersonParliament(slug, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!slug,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPersonParliament>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPersonParliamentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPersonParliament>>
+>;
+export type GetPersonParliamentQueryError = ErrorType<void>;
+
+/**
+ * @summary Live UK Parliament biography and contact (Members API proxy)
+ */
+
+export function useGetPersonParliament<
+  TData = Awaited<ReturnType<typeof getPersonParliament>>,
+  TError = ErrorType<void>,
+>(
+  slug: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPersonParliament>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPersonParliamentQueryOptions(slug, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get an organisation profile by slug
+ */
+export const getGetOrganisationBySlugUrl = (slug: string) => {
+  return `/api/organisations/${slug}`;
+};
+
+export const getOrganisationBySlug = async (
+  slug: string,
+  options?: RequestInit,
+): Promise<OrganisationProfileResponse> => {
+  return customFetch<OrganisationProfileResponse>(
+    getGetOrganisationBySlugUrl(slug),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetOrganisationBySlugQueryKey = (slug: string) => {
+  return [`/api/organisations/${slug}`] as const;
+};
+
+export const getGetOrganisationBySlugQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrganisationBySlug>>,
+  TError = ErrorType<void>,
+>(
+  slug: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOrganisationBySlug>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetOrganisationBySlugQueryKey(slug);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getOrganisationBySlug>>
+  > = ({ signal }) =>
+    getOrganisationBySlug(slug, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!slug,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOrganisationBySlug>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetOrganisationBySlugQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrganisationBySlug>>
+>;
+export type GetOrganisationBySlugQueryError = ErrorType<void>;
+
+/**
+ * @summary Get an organisation profile by slug
+ */
+
+export function useGetOrganisationBySlug<
+  TData = Awaited<ReturnType<typeof getOrganisationBySlug>>,
+  TError = ErrorType<void>,
+>(
+  slug: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOrganisationBySlug>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetOrganisationBySlugQueryOptions(slug, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

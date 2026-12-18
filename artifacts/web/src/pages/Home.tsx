@@ -4,6 +4,7 @@ import { Search, Shield, Database, Link as LinkIcon, ArrowRight, Newspaper, Netw
 import { Container, Card, Badge } from "@/components/shared";
 import { formatMoney } from "@/lib/format";
 import { getRecordRoute } from "@/lib/routes";
+import { SITE_NAME } from "@/lib/site";
 
 export default function Home() {
   const [, setLocation] = useLocation();
@@ -20,7 +21,7 @@ export default function Home() {
   }> | null>(null);
 
   React.useEffect(() => {
-    fetch("/api/trending/donations?days=365&minAmount=10000&limit=5")
+    fetch("/api/trending/donations?days=365&limit=6")
       .then((r) => r.ok ? r.json() : null)
       .then((d) => d?.donations ? setTrending(d.donations) : setTrending([]))
       .catch(() => setTrending([]));
@@ -49,13 +50,13 @@ export default function Home() {
         
         <Container className="relative z-10 flex flex-col items-center text-center">
           <Badge className="mb-6 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-colors">
-            money=influence
+            {SITE_NAME}
           </Badge>
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-serif font-bold tracking-tight max-w-4xl leading-tight">
-            Mapping <span className="text-emerald-400">influence</span> in UK politics.
+          <h1 className="text-4xl md:text-6xl lg:text-7xl font-serif font-bold tracking-tight max-w-4xl leading-tight text-white">
+            Public records on <span className="text-emerald-400">UK politics</span>, in one place.
           </h1>
           <p className="mt-6 text-lg md:text-xl text-slate-300 max-w-2xl leading-relaxed">
-            Trace donations, interests, and sponsored travel to their source. Every link leads to verifiable public records.
+            See donations, declared interests, roles and sponsored travel as published in official registers. Every item links to its original source.
           </p>
           
           <div className="w-full max-w-2xl mt-10">
@@ -98,14 +99,14 @@ export default function Home() {
             </Link>
             <Link href="/journalist?recordType=donation">
               <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Dig into donor networks</h4>
+                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Browse donations</h4>
                 <p className="text-sm text-slate-500 mt-1">Filter by amount, sector, party, and date. Share your filter with a copyable link.</p>
               </Card>
             </Link>
             <Link href="/graph-explorer">
               <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group h-full">
-                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Trace influence paths</h4>
-                <p className="text-sm text-slate-500 mt-1">See how people and organisations connect through donations and interests. Filter by date for historical views.</p>
+                <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Explore links</h4>
+                <p className="text-sm text-slate-500 mt-1">See which people and organisations are linked through published donations and interests. Filter by date for historical views.</p>
               </Card>
             </Link>
           </div>
@@ -118,10 +119,10 @@ export default function Home() {
             <div className="mb-8">
               <h2 className="text-2xl font-serif font-bold text-slate-900 flex items-center gap-2">
                 <TrendingUp className="w-6 h-6 text-emerald-600" />
-                Notable recent donations
+                Recently recorded donations
               </h2>
               <p className="mt-2 text-slate-600 text-sm">
-                Large donations from the public record. We present the data; you draw the conclusions.
+                The most recently dated donations in our data, newest first. Shown as published; no ranking.
               </p>
             </div>
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -253,7 +254,7 @@ export default function Home() {
                     </h4>
                   </div>
                   <p className="text-sm text-slate-500">
-                    Power filters for amount, sector, party, and date. Share your view with a copyable link. Built for research.
+                    Filters for amount, sector, party, and date. Share your view with a copyable link. Built for research.
                   </p>
                 </Card>
               </Link>

@@ -16,10 +16,13 @@ export interface RecordSummary {
   entityName?: string | null;
   entitySlug?: string | null;
   entityType?: string | null;
-  linksPerson: boolean;
-  linksOrganisation: boolean;
-  linksAppg: boolean;
   amount?: string | null;
   sourceName?: string | null;
   sourceId?: number | null;
+  /** Record is linked to a person (MP etc.) */
+  linksPerson: boolean;
+  /** Record is linked to an organisation */
+  linksOrganisation: boolean;
+  /** Record is linked to an APPG */
+  linksAppg: boolean;
 }

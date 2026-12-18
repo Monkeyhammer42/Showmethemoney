@@ -258,8 +258,9 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
     .having(
       sql`coalesce(sum(${records.amount}), 0) > 0 OR sum(case when ${records.recordType} IN ('interest', 'travel') then 1 else 0 end) > 0`,
     )
-    .orderBy(desc(sql`sum(${records.amount})`))
-    .limit(10);
+    // Alphabetical — organisations are never ranked by amount.
+    .orderBy(organisations.name)
+    .limit(50);
 
   const totalDonationAmount = topDonorsRows.reduce((acc, r) => acc + Number(r.totalAmount || 0), 0);
 
@@ -299,7 +300,8 @@ export async function getPersonInsights(slug: string): Promise<PersonInsights | 
         sql`${records.amount} IS NOT NULL AND ${records.amount}::numeric > 0`,
       ),
     )
-    .orderBy(desc(sql`${records.amount}::numeric`))
+    // Most recent first — never ordered by amount.
+    .orderBy(sql`${records.date} DESC NULLS LAST`, desc(records.id))
     .limit(5);
 
   return {
