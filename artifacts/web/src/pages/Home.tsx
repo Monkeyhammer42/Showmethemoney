@@ -295,7 +295,7 @@ export default function Home() {
                     </h3>
                   </div>
                   <p className="text-sm text-slate-500">
-                    Councils, councillors, committees, and planning applications—all linked to the same people and organisations.
+                    The 337 planning authorities in England. Councillors and planning applications are not shown yet: there is no national official list of either.
                   </p>
                 </Card>
               </Link>

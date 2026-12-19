@@ -94,7 +94,7 @@ export default function LocalCouncilPlanning() {
         <EmptyState
           icon={FileText}
           title="No planning applications"
-          description="No applications have been loaded for this council yet."
+          description="No applications to show. The government’s national planning applications dataset (planning.data.gov.uk) is still being built and holds no applications yet."
         />
       ) : (
         <ul className="space-y-3">
