@@ -7,6 +7,7 @@ import { eq, sql, and, desc, inArray, count, ilike, or, isNotNull } from "drizzl
 import { APPROVED_STATUSES } from "./records";
 import { people } from "../schema/people";
 import { extractAmountFromText } from "../extract-amount";
+import { notFoldedId, keptOrganisationSlug } from "./combines";
 import { getCompaniesHouseSnapshot, type CompaniesHouseProfileSnapshot } from "./companies-house-profile";
 
 export type OrganisationRecord = {
@@ -69,7 +70,7 @@ export async function listOrganisations(opts: { q?: string; limit?: number }) {
   const rows = await db
     .select({ id: organisations.id, name: organisations.name, slug: organisations.slug, orgType: organisations.orgType, sector: organisations.sector })
     .from(organisations)
-    .where(where ?? sql`1=1`)
+    .where(and(where ?? sql`1=1`, notFoldedId(organisations.id)))
     .orderBy(organisations.name)
     .limit(limit);
   return rows;
@@ -78,10 +79,12 @@ export async function listOrganisations(opts: { q?: string; limit?: number }) {
 export async function getOrganisationProfilePageData(
   slug: string
 ): Promise<OrganisationProfile | null> {
+  // A page folded into another page shows the page it was folded into (the website then moves to its address).
+  const keptSlug = (await keptOrganisationSlug(slug)) ?? slug;
   const orgRows = await db
     .select()
     .from(organisations)
-    .where(eq(organisations.slug, slug))
+    .where(eq(organisations.slug, keptSlug))
     .limit(1);
 
   if (orgRows.length === 0) return null;

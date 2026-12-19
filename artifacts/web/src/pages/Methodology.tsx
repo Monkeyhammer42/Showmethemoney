@@ -127,7 +127,8 @@ export default function Methodology() {
         <ul>
           <li><strong>Verified:</strong> matched using an identifier issued by the register itself, such as a UK Parliament member ID, an Electoral Commission donor ID or a Companies House company number.</li>
           <li><strong>Inferred — name match only:</strong> for example, a company director whose name is the same as an MP’s. Companies House does not say whether an officer is an MP, so this may be a different person. These links are shown with a label until a reviewer confirms or rejects them.</li>
-          <li><strong>Never merged on name alone:</strong> when two records share a name, we keep them as separate entries and flag them for a person to review. Records are only combined after that review.</li>
+          <li><strong>Pages for the same body:</strong> the Electoral Commission often gives one body a new donor number, and other registers only give a name, so one body can appear many times. After each update, organisation pages are combined when they carry the same Companies House number (verified), or when their names match exactly (ignoring case, “The”, Ltd/Limited/PLC/LLP and punctuation) and the Electoral Commission lists the body as an organisation, not an individual. A name-only combine is inferred: the page says so, links that come only from it are marked inferred, and a reviewer can separate the pages again for good. Nothing is deleted.</li>
+          <li><strong>People are never combined on name alone:</strong> people and individual donors who share a name stay separate entries and are flagged for a person to review.</li>
         </ul>
         <p>A link between two entries means a public record connects them. It does not suggest cause, motive or wrongdoing.</p>
 

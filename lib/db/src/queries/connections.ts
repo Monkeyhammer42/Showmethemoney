@@ -14,6 +14,7 @@
  */
 import { db } from "../index";
 import { sql } from "drizzle-orm";
+import { notFolded, recordIdsCombinedByName } from "./combines";
 
 export type NodeType = "person" | "organisation" | "appg" | "officer";
 
@@ -82,6 +83,8 @@ type Graph = {
   dups: Map<string, Set<string>>;
   /** Organisations the Electoral Commission labels as a political party (its own label, not ours). */
   parties: Set<string>;
+  /** Folded-in organisation pages (by id and by slug) → the page they were folded into. */
+  folded: Map<string, number>;
   builtAt: number;
 };
 
@@ -207,14 +210,22 @@ const PARTY_PAGES: Record<string, string> = {
 };
 
 async function buildGraph(): Promise<Graph> {
-  const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), parties: new Set(), builtAt: Date.now() };
+  const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), parties: new Set(), folded: new Map(), builtAt: Date.now() };
 
   const people = await db.execute(sql`select id, name, slug, party, chamber from people`);
   for (const r of people.rows as any[]) {
     const sub = [r.party, r.chamber].filter(Boolean).join(" · ") || null;
     g.nodes.set(`person:${r.id}`, { key: `person:${r.id}`, type: "person", id: String(r.id), name: r.name, slug: r.slug, subtitle: sub });
   }
-  const orgs = await db.execute(sql`select id, name, slug, org_type, companies_house_id from organisations`);
+  const orgs = await db.execute(sql`select id, name, slug, org_type, companies_house_id from organisations o where ${notFolded("o")}`);
+  // Folded-in pages: their old addresses lead to the page they were folded into.
+  try {
+    const f = await db.execute(sql`select o.id, o.slug, c.kept_id from organisation_combines c join organisations o on o.id = c.merged_id where c.undone_at is null`);
+    for (const r of f.rows as any[]) g.folded.set(String(r.id), Number(r.kept_id)), g.folded.set(String(r.slug), Number(r.kept_id));
+  } catch {
+    // Table missing on an old database.
+  }
+  const nameCombined = await recordIdsCombinedByName();
   for (const r of orgs.rows as any[]) {
     const sub = [r.org_type, r.companies_house_id ? `Company ${r.companies_house_id}` : null].filter(Boolean).join(" · ") || null;
     g.nodes.set(`organisation:${r.id}`, { key: `organisation:${r.id}`, type: "organisation", id: String(r.id), name: r.name, slug: r.slug, subtitle: sub });
@@ -274,7 +285,8 @@ async function buildGraph(): Promise<Graph> {
       }
       if (e.ids.length < 5) e.ids.push(Number(r.id));
       if (r.source_name) e.sources.add(r.source_name);
-      if (r.directness !== "inferred") e.inferred = false;
+      // A record that reached this page only because two pages share a name is an inferred link.
+      if (r.directness !== "inferred" && !nameCombined.has(Number(r.id))) e.inferred = false;
     });
   }
 
@@ -532,6 +544,11 @@ export async function resolveConnectionKey(type: string, idOrSlug: string): Prom
   if (!["person", "organisation", "appg", "officer"].includes(t)) return null;
   const direct = `${t}:${idOrSlug}`;
   if (g.nodes.has(direct)) return direct;
+  if (t === "organisation") {
+    let k = g.folded.get(idOrSlug);
+    for (let i = 0; k != null && i < 10 && !g.nodes.has(`organisation:${k}`); i++) k = g.folded.get(String(k));
+    if (k != null && g.nodes.has(`organisation:${k}`)) return `organisation:${k}`;
+  }
   for (const n of g.nodes.values()) if (n.type === t && n.slug === idOrSlug) return n.key;
   return null;
 }

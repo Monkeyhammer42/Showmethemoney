@@ -4,6 +4,9 @@ import {
   getOrganisationSlugByCompaniesHouseId,
   getPlanningApplicationsByOrganisationId,
   getContractsByOrganisation,
+  keptOrganisationSlug,
+  getOrganisationIdBySlug,
+  getCombinedPages,
 } from "@workspace/db/queries";
 import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
@@ -148,6 +151,21 @@ router.get("/organisations/:slug/parliament", async (req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });
+  }
+});
+
+/** Pages folded into this one, with why (same Companies House number, or same name). */
+router.get("/organisations/:slug/combined", async (req, res) => {
+  try {
+    const slug = await keptOrganisationSlug(String(req.params.slug));
+    if (!slug) {
+      res.status(404).json({ error: "Organisation not found" });
+      return;
+    }
+    const o = (await getOrganisationIdBySlug(slug))!;
+    res.json({ slug, pages: await getCombinedPages(o) });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
   }
 });
 

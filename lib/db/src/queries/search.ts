@@ -1,6 +1,7 @@
 import { db } from "../index";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
+import { notFoldedId } from "./combines";
 import { appgs } from "../schema/appgs";
 import { councils } from "../schema/local-government";
 import { records } from "../schema/records";
@@ -94,7 +95,7 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
     .limit(25);
 
   const baseOrgWhere = or(nameMatches(organisations.name, query), ilike(organisations.orgType, pattern));
-  const orgConditions = baseOrgWhere ? [baseOrgWhere] : [];
+  const orgConditions = baseOrgWhere ? [baseOrgWhere, notFoldedId(organisations.id)] : [];
   if (opts?.sector) orgConditions.push(ilike(organisations.sector, `%${opts.sector}%`));
   const orgWhere = orgConditions.length > 0 ? and(...orgConditions) : undefined;
 
@@ -258,7 +259,7 @@ export async function getAutocompleteSuggestions(query: string): Promise<Autocom
       subtitle: sql<string | null>`${organisations.orgType}`.as("subtitle"),
     })
     .from(organisations)
-    .where(nameMatches(organisations.name, query))
+    .where(and(nameMatches(organisations.name, query), notFoldedId(organisations.id)))
     .orderBy(matchOrder(organisations.name, query))
     .limit(5);
 

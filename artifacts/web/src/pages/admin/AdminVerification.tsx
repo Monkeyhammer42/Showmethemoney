@@ -19,6 +19,7 @@ import { formatRecordTypeLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getPersonRoute, getOrganisationRoute } from "@/lib/routes";
 import { adminFetch } from "@/lib/adminFetch";
 import { DuplicateSuggestionsPanel } from "@/components/DuplicateSuggestionsPanel";
+import { OrganisationCombinesPanel } from "@/components/OrganisationCombinesPanel";
 import { ChMatchReviewPanel } from "@/components/ChMatchReviewPanel";
 
 const baseUrl = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
@@ -202,6 +203,7 @@ export default function AdminVerification() {
         entities). Use the cleanup actions to merge or delete as needed.
       </p>
 
+      <OrganisationCombinesPanel />
       <DuplicateSuggestionsPanel />
       <ChMatchReviewPanel />
 

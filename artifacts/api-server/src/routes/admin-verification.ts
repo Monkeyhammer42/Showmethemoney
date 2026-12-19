@@ -11,7 +11,9 @@ import {
   rejectDuplicateSuggestion,
   listChMatchesForReview,
   reviewChMatch,
+  listOrganisationCombines,
 } from "@workspace/db/queries";
+import { undoOrganisationCombine, runOrganisationCombines } from "@workspace/db/ingestion/combineOrganisations";
 
 const router: IRouter = Router();
 
@@ -83,6 +85,49 @@ router.post("/admin/verification/ch-matches/:id/:decision", async (req, res) => 
 });
 
 /** Admin confirms the pair are different entities. */
+/** Combined organisation pages, A to Z by the kept page. */
+router.get("/admin/verification/organisation-combines", async (req, res) => {
+  try {
+    const basis = typeof req.query.basis === "string" && ["companies_house", "same_name"].includes(req.query.basis) ? req.query.basis : undefined;
+    res.json(
+      await listOrganisationCombines({
+        basis,
+        q: typeof req.query.q === "string" ? req.query.q : undefined,
+        limit: parseNumber(req.query.limit, 50),
+        offset: parseNumber(req.query.offset, 0),
+      }),
+    );
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
+  }
+});
+
+/** "These are different": undo one combine exactly and never combine the pair again. */
+router.post("/admin/verification/organisation-combines/:id/undo", async (req, res) => {
+  try {
+    const id = parseNumber(req.params.id, NaN);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : undefined;
+    res.json({ ok: true, ...(await undoOrganisationCombine(id, "admin", note)) });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Unknown error" });
+  }
+});
+
+/** Run the combine now (same as the weekly step). dryRun=1 only reports. */
+router.post("/admin/verification/organisation-combines/run", async (req, res) => {
+  try {
+    const dryRun = String(req.query.dryRun ?? "") === "1";
+    const { plans, summary } = await runOrganisationCombines({ dryRun });
+    res.json({ dryRun, summary, count: plans.length });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
+  }
+});
+
 router.post("/admin/verification/duplicate-suggestions/:id/reject", async (req, res) => {
   try {
     const id = parseNumber(req.params.id, NaN);

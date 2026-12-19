@@ -1,0 +1,253 @@
+/**
+ * Combine duplicate organisation pages.
+ *
+ * Why: each source keys organisations its own way. The Electoral Commission gives a body a new
+ * donor number for many donations (13 "Doha Forum" donor numbers), and the MPs' register and the
+ * business-appointment letters key on the name within that source only. So one body ends up
+ * with many pages, and its links are split between them.
+ *
+ * Rules (agreed with the site owner):
+ * 1. Same Companies House number → one page. Verified.
+ * 2. Same name, once case, a leading "The", Ltd/Limited/PLC/LLP and punctuation are ignored →
+ *    one page, but only when at least one page is a body the Electoral Commission lists as an
+ *    organisation (company, union, party, public fund, "other" and so on) and no page is
+ *    listed as an individual. Inferred, and shown as such.
+ * 3. Individuals and people are never combined by name.
+ * Pages carrying two different Companies House numbers are never combined. Pairs an admin has
+ * marked as different are never combined again.
+ *
+ * Nothing is deleted. The folded-in page's row stays; every row moved to the kept page is listed
+ * in organisation_combines.moved so the combine can be undone exactly. The kept page is the one
+ * with a Companies House number, else the oldest (lowest id): never chosen by size.
+ */
+import { db } from "../index";
+import { sql } from "drizzle-orm";
+
+type Ex = { execute: (q: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }> };
+
+/** Electoral Commission donor types that are bodies, not individuals. */
+const BODY_TYPES = [
+  "company",
+  "trade union",
+  "political party",
+  "registered political party",
+  "public fund",
+  "public body",
+  "unincorporated association",
+  "members association",
+  "friendly society",
+  "limited liability partnership",
+  "building society",
+  "trust",
+  "third party",
+  "other",
+];
+const INDIVIDUAL_TYPES = ["individual donor", "individual", "impermissible donor"];
+
+/** The name used to decide "same name". Kept strict on purpose. */
+export function orgNameKey(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’'`]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/^the /, "")
+    .replace(/ (limited|ltd|plc|llp|lp)$/g, "")
+    .replace(/ (limited|ltd|plc|llp|lp)$/g, "")
+    .trim();
+}
+
+/**
+ * Each column that points at an organisation, and how to move it. (speech_searches is left out:
+ * it only notes which name pairs Hansard was searched for, and is filled in again by the next search.)
+ */
+const MOVES: { key: string; table: string; col: string; where?: string; unique?: string[] }[] = [
+  { key: "records.organisation_id", table: "records", col: "organisation_id" },
+  { key: "records.recipient_organisation_id", table: "records", col: "recipient_organisation_id" },
+  { key: "archived_interests.organisation_id", table: "archived_interests", col: "organisation_id" },
+  { key: "ch_person_matches.organisation_id", table: "ch_person_matches", col: "organisation_id" },
+  { key: "government_contracts.organisation_id", table: "government_contracts", col: "organisation_id" },
+  { key: "planning_applications.organisation_id", table: "planning_applications", col: "organisation_id" },
+  { key: "speech_mentions.organisation_id", table: "speech_mentions", col: "organisation_id", unique: ["person_id", "contribution_ext_id"] },
+  { key: "entity_identities.entity_id", table: "entity_identities", col: "entity_id", where: "entity_type = 'organisation'" },
+  { key: "entity_links.from_entity_id", table: "entity_links", col: "from_entity_id", where: "from_entity_type = 'organisation'" },
+  { key: "entity_links.to_entity_id", table: "entity_links", col: "to_entity_id", where: "to_entity_type = 'organisation'" },
+  { key: "relationships.source_entity_id", table: "relationships", col: "source_entity_id", where: "source_entity_type = 'organisation'" },
+  { key: "relationships.target_entity_id", table: "relationships", col: "target_entity_id", where: "target_entity_type = 'organisation'" },
+];
+
+async function moveRows(tx: Ex, fromId: number, toId: number) {
+  const moved: Record<string, number[]> = {};
+  for (const m of MOVES) {
+    const extra = m.where ? sql.raw(` and ${m.where}`) : sql.raw("");
+    // Rows that would clash with a row the kept page already has stay where they are.
+    const clash = m.unique?.length
+      ? sql.raw(
+          ` and not exists (select 1 from ${m.table} x where x.${m.col} = ${toId} and ${m.unique.map((u) => `x.${u} is not distinct from t.${u}`).join(" and ")})`,
+        )
+      : sql.raw("");
+    const r = await tx.execute(
+      sql`update ${sql.raw(m.table)} t set ${sql.raw(m.col)} = ${toId} where t.${sql.raw(m.col)} = ${fromId}${extra}${clash} returning t.id`,
+    );
+    const ids = (r.rows as { id: number }[]).map((x) => Number(x.id));
+    if (ids.length) moved[m.key] = ids;
+  }
+  return moved;
+}
+
+/** Fold one page into another, inside a transaction, and log it. */
+export async function combineOrganisationInto(keptId: number, mergedId: number, basis: "companies_house" | "same_name", nameKey: string | null) {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Ex;
+    const orgs = (await t.execute(sql`select id, org_type, companies_house_id from organisations where id in (${keptId}, ${mergedId})`)).rows as {
+      id: number;
+      org_type: string | null;
+      companies_house_id: string | null;
+    }[];
+    const k = orgs.find((o) => Number(o.id) === keptId);
+    const m = orgs.find((o) => Number(o.id) === mergedId);
+    if (!k || !m) throw new Error("Organisation not found");
+    if (k.companies_house_id && m.companies_house_id && k.companies_house_id !== m.companies_house_id) {
+      throw new Error("Different Companies House numbers: not combined");
+    }
+    const moved: Record<string, unknown> = await moveRows(t, mergedId, keptId);
+    // The kept page takes the folded-in page's type or company number only where it has none.
+    const fill: Record<string, string | null> = {};
+    if (!k.org_type && m.org_type) fill.org_type = null;
+    if (!k.companies_house_id && m.companies_house_id) fill.companies_house_id = null;
+    if (Object.keys(fill).length) {
+      moved.keptFilled = fill; // the kept page's values before, for undo
+      await t.execute(
+        sql`update organisations set org_type = coalesce(org_type, ${m.org_type}), companies_house_id = coalesce(companies_house_id, ${m.companies_house_id}), updated_at = now() where id = ${keptId}`,
+      );
+    }
+    await t.execute(
+      sql`insert into organisation_combines (merged_id, kept_id, basis, name_key, moved) values (${mergedId}, ${keptId}, ${basis}, ${nameKey}, ${JSON.stringify(moved)}::jsonb)`,
+    );
+    // Open "possible duplicate" suggestions for this pair are settled by the combine.
+    await t.execute(
+      sql`update entity_duplicate_suggestions set review_status = 'accepted', reviewed_by = 'combine', reviewed_at = now()
+          where entity_type = 'organisation' and review_status = 'unreviewed'
+            and entity_id_low = ${Math.min(keptId, mergedId)} and entity_id_high = ${Math.max(keptId, mergedId)}`,
+    );
+  });
+}
+
+/** Undo a combine exactly: rows moved by it and still on the kept page go back; the pair is blocked from now on. */
+export async function undoOrganisationCombine(combineId: number, by: string, note?: string) {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Ex;
+    const c = (await t.execute(sql`select * from organisation_combines where id = ${combineId} and undone_at is null`)).rows[0] as
+      | { merged_id: number; kept_id: number; moved: Record<string, unknown> }
+      | undefined;
+    if (!c) throw new Error("Combine not found or already undone");
+    const keptId = Number(c.kept_id);
+    const mergedId = Number(c.merged_id);
+    // Anything folded into the merged page later has to come out first.
+    const later = (await t.execute(sql`select id from organisation_combines where kept_id = ${mergedId} and undone_at is null`)).rows as { id: number }[];
+    if (later.length) throw new Error("Undo the combines into this page first");
+    for (const m of MOVES) {
+      const ids = (c.moved[m.key] as number[] | undefined) ?? [];
+      if (!ids.length) continue;
+      await t.execute(
+        sql`update ${sql.raw(m.table)} set ${sql.raw(m.col)} = ${mergedId} where ${sql.raw(m.col)} = ${keptId} and id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`,
+      );
+    }
+    const fill = c.moved.keptFilled as Record<string, string | null> | undefined;
+    if (fill) {
+      if ("org_type" in fill) await t.execute(sql`update organisations set org_type = ${fill.org_type} where id = ${keptId}`);
+      if ("companies_house_id" in fill) await t.execute(sql`update organisations set companies_house_id = ${fill.companies_house_id} where id = ${keptId}`);
+    }
+    await t.execute(sql`update organisation_combines set undone_at = now(), undone_by = ${by} where id = ${combineId}`);
+    await t.execute(
+      sql`insert into organisation_combine_blocks (org_id_low, org_id_high, note, created_by) values (${Math.min(keptId, mergedId)}, ${Math.max(keptId, mergedId)}, ${note ?? null}, ${by})
+          on conflict do nothing`,
+    );
+    return { keptId, mergedId };
+  });
+}
+
+type Org = { id: number; name: string; org_type: string | null; ch: string | null };
+export type CombinePlan = { keptId: number; mergedId: number; basis: "companies_house" | "same_name"; nameKey: string | null; keptName: string; mergedName: string };
+
+/** Work out which pages to combine. Pure planning: changes nothing. */
+export async function planOrganisationCombines(): Promise<CombinePlan[]> {
+  const rows = (await db.execute(sql`
+    select o.id, o.name, o.org_type, nullif(upper(trim(o.companies_house_id)), '') as ch
+    from organisations o
+    where not exists (select 1 from organisation_combines c where c.merged_id = o.id and c.undone_at is null)
+    order by o.id`)).rows as Org[];
+  const blocks = new Set(
+    ((await db.execute(sql`select org_id_low, org_id_high from organisation_combine_blocks`)).rows as { org_id_low: number; org_id_high: number }[]).map(
+      (b) => `${b.org_id_low}-${b.org_id_high}`,
+    ),
+  );
+  const blocked = (a: number, b: number) => blocks.has(`${Math.min(a, b)}-${Math.max(a, b)}`);
+  const plans: CombinePlan[] = [];
+  const gone = new Set<number>();
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+
+  // Keep the first page; fold in every other page that is not blocked against the kept page.
+  const fold = (group: Org[], basis: CombinePlan["basis"], nameKey: string | null) => {
+    const live = group.filter((o) => !gone.has(Number(o.id)));
+    if (live.length < 2) return;
+    const kept = [...live].sort((a, b) => (a.ch ? 0 : 1) - (b.ch ? 0 : 1) || Number(a.id) - Number(b.id))[0];
+    for (const o of live) {
+      if (o === kept || blocked(Number(kept.id), Number(o.id))) continue;
+      plans.push({ keptId: Number(kept.id), mergedId: Number(o.id), basis, nameKey, keptName: kept.name, mergedName: o.name });
+      gone.add(Number(o.id));
+    }
+  };
+
+  // 1. Same Companies House number.
+  const byCh = new Map<string, Org[]>();
+  for (const r of rows) if (r.ch) (byCh.get(r.ch) ?? byCh.set(r.ch, []).get(r.ch)!).push(r);
+  for (const [, g] of byCh) fold(g, "companies_house", null);
+
+  // 2. Same name, bodies only.
+  const byName = new Map<string, Org[]>();
+  for (const r of rows) {
+    if (gone.has(Number(r.id))) continue;
+    const k = orgNameKey(r.name);
+    if (k.length < 3) continue;
+    (byName.get(k) ?? byName.set(k, []).get(k)!).push(r);
+  }
+  for (const [k, g] of byName) {
+    if (g.length < 2) continue;
+    const types = g.map((o) => (o.org_type ?? "").trim().toLowerCase());
+    if (types.some((t) => INDIVIDUAL_TYPES.includes(t))) continue;
+    if (!types.some((t) => BODY_TYPES.includes(t))) continue;
+    const chs = new Set(g.map((o) => o.ch).filter(Boolean));
+    if (chs.size > 1) continue;
+    // Pages folded in by number may be the kept page of another number group: use what is left.
+    fold(
+      g.filter((o) => byId.has(Number(o.id))),
+      "same_name",
+      k,
+    );
+  }
+  return plans;
+}
+
+/** Plan and carry out every combine. With dryRun, only reports. */
+export async function runOrganisationCombines(opts: { dryRun?: boolean; log?: (s: string) => void } = {}) {
+  const log = opts.log ?? (() => {});
+  const plans = await planOrganisationCombines();
+  const summary = { companies_house: 0, same_name: 0, failed: 0 };
+  for (const p of plans) {
+    if (opts.dryRun) {
+      summary[p.basis]++;
+      continue;
+    }
+    try {
+      await combineOrganisationInto(p.keptId, p.mergedId, p.basis, p.nameKey);
+      summary[p.basis]++;
+    } catch (e) {
+      summary.failed++;
+      log(`  not combined: ${p.mergedName} (${p.mergedId}) into ${p.keptName} (${p.keptId}): ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return { plans, summary };
+}

@@ -128,3 +128,5 @@ export { getGlance, getConnectionExamples, type Glance, type GlanceGroup } from 
 export { getSuggestedLinks, getNameMatchesInRecords, type SuggestedLinks } from "./suggestions";
 export { getOrgVotes, type VoteLinkedMp, type VoteDivisionRow, type VoteDetail } from "./votes";
 export { getArchivedInterests, hasArchivedInterests, type ArchivedEntry } from "./archived";
+
+export { notFolded, notFoldedId, getOrganisationIdBySlug, keptOrganisationId, keptOrganisationSlug, getCombinedPages, recordIdsCombinedByName, listOrganisationCombines, type CombinedPage } from "./combines";

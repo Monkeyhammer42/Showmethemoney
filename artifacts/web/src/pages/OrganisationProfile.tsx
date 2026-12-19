@@ -2,7 +2,8 @@ import * as React from "react";
 import { OlderRegisterEntries } from "@/components/OlderRegisterEntries";
 import { ProfileSummary, CrossCheckLine } from "@/components/ProfileSummary";
 import { MoneyGlance } from "@/components/MoneyGlance";
-import { useParams } from "wouter";
+import { CombinedPages } from "@/components/CombinedPages";
+import { useParams, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { EntityEventsTimeline, DownloadRecordsCsv } from "@/components/EntityEventsTimeline";
 import { DataFreshness } from "@/components/DataFreshness";
@@ -172,6 +173,11 @@ export default function OrganisationProfile() {
     queryFn: () => fetchOrganisationBySlug(slug),
     enabled: slug.length > 0,
   });
+  // A page folded into another page: move to the combined page's address.
+  const [, navigate] = useLocation();
+  React.useEffect(() => {
+    if (organisation?.slug && organisation.slug !== slug) navigate(`/organisation/${organisation.slug}`, { replace: true });
+  }, [organisation?.slug, slug, navigate]);
 
   const absenceRecordType =
     recordTypeFilter === "interest"
@@ -422,6 +428,7 @@ export default function OrganisationProfile() {
         tags={profileTags.length > 0 ? profileTags : undefined}
       />
       <CrossCheckLine type="organisation" slug={organisation.slug} />
+      <CombinedPages slug={organisation.slug} name={organisation.name} />
       <MoneyGlance type="organisation" slug={organisation.slug} />
       <ProfileSummary type="organisation" slug={organisation.slug} />
       <Container className="pb-24">
