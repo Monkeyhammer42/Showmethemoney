@@ -44,6 +44,22 @@ export function OrganisationCombinesPanel() {
     setMsg(r.ok ? `Separated ${it.merged_name} (${it.merged_id}).` : `Not separated: ${j.error ?? r.statusText}`);
     qc.invalidateQueries();
   };
+  const job = useQuery({
+    queryKey: ["admin-org-combines-job"],
+    queryFn: async () => {
+      const r = await adminFetch(`/api/admin/verification/organisation-combines/run`);
+      return (await r.json()) as { running: boolean; startedAt: string | null; finishedAt: string | null; result: any; error: string | null; lines: string[] };
+    },
+    refetchInterval: (q) => (q.state.data?.running ? 5000 : false),
+  });
+  const runNow = async () => {
+    const r = await adminFetch(`/api/admin/verification/organisation-combines/run`, { method: "POST" });
+    if (!r.ok && r.status !== 409) setMsg(`Could not start: ${r.statusText}`);
+    await job.refetch();
+  };
+  React.useEffect(() => {
+    if (job.data && !job.data.running && job.data.finishedAt) qc.invalidateQueries({ queryKey: ["admin-org-combines"] });
+  }, [job.data?.running, job.data?.finishedAt]);
   const total = data.data?.total ?? 0;
   return (
     <Card className="p-4">
@@ -53,6 +69,20 @@ export function OrganisationCombinesPanel() {
         Electoral Commission lists the body as an organisation, never an individual (inferred). Check the name matches; “These are
         different” separates a pair for good.
       </p>
+      <div className="mt-3 border border-[#b1b4b6] bg-white p-3 text-sm">
+        <button type="button" className="btn-bevel !py-1 text-sm" disabled={!!job.data?.running} onClick={runNow}>
+          {job.data?.running ? "Combining…" : "Run combining now"}
+        </button>{" "}
+        <span aria-live="polite">
+          {job.data?.running && `Started ${new Date(job.data.startedAt!).toLocaleTimeString("en-GB")}. This can take a few minutes.`}
+          {!job.data?.running && job.data?.result && (() => {
+            const sm = job.data.result.summary;
+            return `Last run finished ${new Date(job.data.finishedAt!).toLocaleTimeString("en-GB")}: ${sm.companies_house} by Companies House number, ${sm.same_name} by same name, ${sm.regrouped} groups regrouped, ${sm.failed} failed.`;
+          })()}
+          {!job.data?.running && job.data?.error && `Last run stopped: ${job.data.error}`}
+        </span>
+        <p className="mt-1 text-xs text-[#505a5f]">The same step runs after every weekly update. Use this when the weekly run cannot run.</p>
+      </div>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="text-sm">
           Basis{" "}

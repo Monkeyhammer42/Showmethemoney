@@ -117,15 +117,33 @@ router.post("/admin/verification/organisation-combines/:id/undo", async (req, re
   }
 });
 
-/** Run the combine now (same as the weekly step). dryRun=1 only reports. */
-router.post("/admin/verification/organisation-combines/run", async (req, res) => {
-  try {
-    const dryRun = String(req.query.dryRun ?? "") === "1";
-    const { plans, summary } = await runOrganisationCombines({ dryRun });
-    res.json({ dryRun, summary, count: plans.length });
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
+/** Run the combine now (same as the weekly step), in the background: it can take minutes. */
+let combineJob: { running: boolean; startedAt: string | null; finishedAt: string | null; result: unknown; error: string | null; lines: string[] } = {
+  running: false,
+  startedAt: null,
+  finishedAt: null,
+  result: null,
+  error: null,
+  lines: [],
+};
+router.post("/admin/verification/organisation-combines/run", (req, res) => {
+  if (combineJob.running) {
+    res.status(409).json({ error: "Already running", ...combineJob });
+    return;
   }
+  const dryRun = String(req.query.dryRun ?? "") === "1";
+  combineJob = { running: true, startedAt: new Date().toISOString(), finishedAt: null, result: null, error: null, lines: [] };
+  runOrganisationCombines({ dryRun, log: (l) => combineJob.lines.length < 200 && combineJob.lines.push(l) })
+    .then(({ plans, summary }) => (combineJob.result = { dryRun, summary, count: plans.length }))
+    .catch((e) => (combineJob.error = e instanceof Error ? e.message : String(e)))
+    .finally(() => {
+      combineJob.running = false;
+      combineJob.finishedAt = new Date().toISOString();
+    });
+  res.status(202).json(combineJob);
+});
+router.get("/admin/verification/organisation-combines/run", (_req, res) => {
+  res.json(combineJob);
 });
 
 router.post("/admin/verification/duplicate-suggestions/:id/reject", async (req, res) => {
