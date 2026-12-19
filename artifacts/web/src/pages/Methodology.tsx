@@ -147,7 +147,7 @@ export default function Methodology() {
         <SectionHeading>Data Sources</SectionHeading>
         <p>We ingest from the following public registers and authorities:</p>
         <ul>
-          <li><strong>Electoral Commission:</strong> Donations to regulated entities. <a href="https://www.electoralcommission.org.uk" className="text-primary underline" target="_blank" rel="noreferrer">electoralcommission.org.uk</a> — updated as parties and candidates file.</li>
+          <li><strong>Electoral Commission:</strong> Donations to regulated entities. <a href="https://www.electoralcommission.org.uk" className="text-primary underline" target="_blank" rel="noreferrer">electoralcommission.org.uk</a> — updated as parties and candidates file. This site holds donations accepted from 2019 onwards; earlier ones are on the Electoral Commission&rsquo;s site.</li>
           <li><strong>Register of Members&apos; Financial Interests:</strong> MPs&apos; donations, interests, travel. Parliamentary record — typically updated monthly.</li>
           <li><strong>Register of All-Party Parliamentary Groups (APPGs):</strong> APPG officers, support, and funding. Parliamentary record.</li>
           <li><strong>Companies House:</strong> Company directors, officers, persons with significant control. <a href="https://www.gov.uk/government/organisations/companies-house" className="text-primary underline" target="_blank" rel="noreferrer">gov.uk/companies-house</a> — updated continuously.</li>

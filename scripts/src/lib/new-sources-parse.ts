@@ -23,7 +23,7 @@ const NOT_AN_EMPLOYER = /^(self[- ]employed|various|freelance|n\/a|none|own (com
 
 /** "Advice letter: Poppy Gustafsson, Non-Executive Board Member, CFC Group Limited" */
 export function parseLetterTitle(t: string): { role: string; employer: string | null } | null {
-  const m = t.match(/^advice letter:\s*(.+)$/i);
+  const m = t.match(/^advice(?: letter)?:\s*(.+)$/i);
   if (!m) return null;
   const segs = m[1].split(",").map((s) => s.trim()).filter(Boolean);
   if (segs.length < 2) return null;

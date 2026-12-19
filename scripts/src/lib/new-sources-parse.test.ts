@@ -28,6 +28,11 @@ test("advice letters: role and employer", () => {
   });
   assert.deepEqual(parseLetterTitle("Advice letter: Jo Bloggs, Self-employed consultant"), { role: "Self-employed consultant", employer: null });
   assert.equal(parseLetterTitle("Advice letter: Jo Bloggs, Adviser, self-employed")?.employer, null);
+  // Newer letters (from 2026) are titled "Advice:" rather than "Advice letter:".
+  assert.deepEqual(parseLetterTitle("Advice: Rishi Sunak, Member of the Bloomberg New Economy Forum Advisory Board, Bloomberg"), {
+    role: "Member of the Bloomberg New Economy Forum Advisory Board",
+    employer: "Bloomberg",
+  });
   assert.equal(parseLetterTitle("Something else"), null);
 });
 

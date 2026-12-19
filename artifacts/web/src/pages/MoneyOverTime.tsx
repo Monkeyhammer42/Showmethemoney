@@ -147,7 +147,8 @@ export default function MoneyOverTimePage() {
         <div className="border-l-4 border-[#b58800] bg-[#fff7d6] p-4 text-sm leading-relaxed">
           <dt className="font-bold">What this cannot tell you</dt>
           <dd className="mt-1">
-            Only reportable donations are included; smaller ones are not. Dates are when the party accepted the donation, and reports come in quarterly batches, so peaks
+            Only reportable donations are included; smaller ones are not.
+            {d?.firstQuarter ? ` This site holds donations from ${d.firstQuarter.slice(0, 4)} onwards; earlier ones are on the Electoral Commission's own site.` : ""} Dates are when the party accepted the donation, and reports come in quarterly batches, so peaks
             often follow elections or reporting deadlines. Public funds are state money (such as support for opposition parties), not gifts. Bigger bars are not a
             judgement of any party.
           </dd>

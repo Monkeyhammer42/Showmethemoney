@@ -182,6 +182,28 @@ function addEdge(g: Graph, a: string, b: string, add: (e: Edge, isA: boolean) =>
   }
 }
 
+/** Parliament's party names → the party's name in the Electoral Commission register. A fixed list, checked by hand. */
+const PARTY_PAGES: Record<string, string> = {
+  Conservative: "Conservative and Unionist Party",
+  Labour: "Labour Party",
+  "Labour (Co-op)": "Labour Party",
+  "Liberal Democrat": "Liberal Democrats",
+  "Reform UK": "Reform UK",
+  "Green Party": "Green Party",
+  "Scottish National Party": "Scottish National Party (SNP)",
+  "Plaid Cymru": "Plaid Cymru - The Party of Wales",
+  "Democratic Unionist Party": "Democratic Unionist Party - D.U.P.",
+  "Sinn Féin": "Sinn Féin",
+  "Ulster Unionist Party": "Ulster Unionist Party",
+  "Social Democratic & Labour Party": "SDLP (Social Democratic & Labour Party)",
+  "Social Democratic and Labour Party": "SDLP (Social Democratic & Labour Party)",
+  "Alliance Party": "Alliance - Alliance Party of Northern Ireland",
+  Alliance: "Alliance - Alliance Party of Northern Ireland",
+  "Traditional Unionist Voice": "Traditional Unionist Voice - TUV",
+  "Your Party": "Your Party",
+  "Workers Party of Britain": "Workers Party of Britain",
+};
+
 async function buildGraph(): Promise<Graph> {
   const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), builtAt: Date.now() };
 
@@ -305,6 +327,65 @@ async function buildGraph(): Promise<Graph> {
     }
   } catch {
     // Companies House tables may be empty or missing on a fresh database.
+  }
+
+  // 2b. Declared payments for MPs' second jobs (Register of Members' Financial Interests). Each
+  //     payment belongs to a job entry by the register's own ID, and that entry is already a
+  //     record linking the MP to the payer, so the payment amounts go on that same link.
+  //     One-off payments are added up; regular payments are counted only (each is a rate per period).
+  try {
+    const pay = await db.execute(sql`
+      select r.person_id, r.organisation_id, j.payment_kind, j.value, coalesce(j.received_date, j.start_date) as d
+      from second_job_payments j
+      join records r on r.external_id = j.parent_interest_id::text and r.external_id_type = 'rmfi_interest_id'
+      where r.person_id is not null and r.organisation_id is not null`);
+    for (const r of pay.rows as any[]) {
+      const a = `person:${r.person_id}`;
+      const b = `organisation:${r.organisation_id}`;
+      if (!g.nodes.has(a) || !g.nodes.has(b)) continue;
+      const oneOff = String(r.payment_kind) !== "Ongoing";
+      const amt = oneOff && r.value != null ? Number(r.value) : null;
+      const lbl = oneOff ? "Payments for work (declared)" : "Regular payments for work (declared, not added up)";
+      const d = iso(r.d);
+      addEdge(g, a, b, (e, isPerson) => {
+        e.how.add(lbl);
+        addFlow(e, isPerson ? "in" : "out", lbl, "paid for work", amt);
+        if (amt != null && Number.isFinite(amt)) {
+          e.amount += amt;
+          e.hasAmount = true;
+        }
+        if (d) {
+          if (!e.first || d < e.first) e.first = d;
+          if (!e.last || d > e.last) e.last = d;
+        }
+        e.sources.add("Register of Members' Financial Interests");
+        e.inferred = false;
+      });
+    }
+  } catch {
+    // Second-jobs table may be missing on a fresh database.
+  }
+
+  // 2c. Party: Parliament lists each MP's and peer's party. Linked to the party's page from the
+  //     Electoral Commission register through a fixed list of party names (see PARTY_PAGES).
+  const partyOrg = new Map<string, string>();
+  const partyRows = await db.execute(sql`
+    select o.id, o.name, (select count(*) from records r where r.recipient_organisation_id = o.id) as n
+    from organisations o where o.org_type ilike '%political party%' order by n desc`);
+  for (const r of partyRows.rows as any[]) if (!partyOrg.has(r.name)) partyOrg.set(r.name, `organisation:${r.id}`);
+  for (const r of people.rows as any[]) {
+    const pageName = PARTY_PAGES[String(r.party ?? "")];
+    const b = pageName ? partyOrg.get(pageName) : undefined;
+    const a = `person:${r.id}`;
+    if (!b || !g.nodes.has(b)) continue;
+    const lbl = `Party (Parliament lists them as ${r.party})`;
+    addEdge(g, a, b, (e, isPerson) => {
+      e.how.add(lbl);
+      addFlow(e, isPerson ? "out" : "in", lbl, "is listed by Parliament as a member of", null);
+      e.count++;
+      e.sources.add("UK Parliament Members API");
+      e.inferred = false;
+    });
   }
 
   // 3. Names in ministers' gifts, hospitality and meetings records that equal an organisation

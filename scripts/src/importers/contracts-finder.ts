@@ -53,7 +53,7 @@ async function main() {
   });
   const last = await pool.query(`select last_success_at from sources where id = $1`, [source.id]);
   const lastOk: Date | null = last.rows[0]?.last_success_at ?? null;
-  const oldVersion = await pool.query(`select count(*)::int as n from records where record_type = 'contract' and parse_version = 'cf_v1'`);
+  const oldVersion = await pool.query(`select count(*)::int as n from records where record_type = 'contract' and parse_version in ('cf_v1', 'cf_v2')`);
   const reread = oldVersion.rows[0].n > 0;
   const from = process.env.CONTRACTS_FROM
     ? new Date(process.env.CONTRACTS_FROM)
@@ -114,6 +114,8 @@ async function main() {
         const releases = page.releases ?? [];
         scanned += releases.length;
         for (const rel of releases) {
+          // Several suppliers can share one notice as separate awards; count them all.
+          const allSuppliers = new Set((rel.awards ?? []).flatMap((a) => (a.suppliers ?? []).map((x) => x.id || x.name))).size;
           for (const aw of rel.awards ?? []) {
             for (const s of aw.suppliers ?? []) {
               const party = rel.parties?.find((p) => p.id === s.id);
@@ -130,7 +132,7 @@ async function main() {
                 amount: stated,
                 method: rel.tender?.procurementMethodDetails,
                 text: `${rel.tender?.title ?? ""} ${rel.tender?.description ?? ""}`,
-                suppliers: aw.suppliers?.length ?? 1,
+                suppliers: Math.max(aw.suppliers?.length ?? 1, allSuppliers),
               });
               const amount = valueNote ? undefined : stated;
               const notice = aw.documents?.find((d) => d.documentType === "awardNotice")?.url ?? null;
@@ -143,7 +145,7 @@ async function main() {
                 companyNumber: ch,
                 value: aw.value,
                 method: rel.tender?.procurementMethodDetails ?? null,
-                suppliers: aw.suppliers?.length ?? 1,
+                suppliers: Math.max(aw.suppliers?.length ?? 1, allSuppliers),
                 awardDate: aw.date,
                 published: aw.datePublished,
                 notice,
@@ -162,7 +164,7 @@ async function main() {
                 rawSourceRowId: rawRowIds[0],
                 externalIdType: "contracts_finder_award",
                 externalId: `${aw.id}:${ch}`,
-                parseVersion: "cf_v2",
+                parseVersion: "cf_v3",
                 organisationId: supplierId,
                 recipientOrganisationId: buyer?.id ?? null,
               });

@@ -34,7 +34,7 @@ async function main() {
   const items: Declaration[] = [];
   for (const { h, p } of ministerial) {
     const c = JSON.parse(await fetchText(`https://www.gov.uk/api/content${h.link}`, "application/json"));
-    const all = (c.details?.attachments ?? []).filter((a: { title?: string }) => /^advice letter:/i.test(a.title ?? ""));
+    const all = (c.details?.attachments ?? []).filter((a: { title?: string }) => /^advice(?: letter)?:/i.test(a.title ?? ""));
     // The same letter is often attached twice (as a web page and as a PDF). Keep one, the web page if there is one.
     const byTitle = new Map<string, { title: string; url?: string }>();
     for (const a of all) {
