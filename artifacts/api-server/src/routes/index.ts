@@ -26,6 +26,7 @@ import extrasRouter from "./extras";
 import connectionsRouter from "./connections";
 import feedsRouter from "./feeds";
 import departmentsRouter from "./departments";
+import crossChecksRouter from "./crosschecks";
 
 const router: IRouter = Router();
 
@@ -48,6 +49,7 @@ router.use(extrasRouter);
 router.use(connectionsRouter);
 router.use(feedsRouter);
 router.use(departmentsRouter);
+router.use(crossChecksRouter);
 router.use(autocompleteRouter);
 router.use(searchRouter);
 router.use(recordsRouter);

@@ -167,3 +167,9 @@ export async function getDepartment(slug: string) {
   const c = await getCache();
   return { slug: d.slug, name: d.name, items: c.items.get(slug) ?? [] };
 }
+
+/** Every department's records, for the cross-checks. */
+export async function getAllDepartmentItems() {
+  const c = await getCache();
+  return DEPARTMENTS.filter((d) => c.items.has(d.slug)).map((d) => ({ slug: d.slug, name: d.name, items: c.items.get(d.slug)! }));
+}

@@ -44,6 +44,15 @@ export default function Methodology() {
           are listed under a department only when the buyer's name is exactly that department's name.
         </p>
         <p>
+          <strong>Cross-checks:</strong> each check lines up records from two or more registers and shows the dates. Late
+          registrations compare the date an MP gave for receiving or accepting a gift (over £300) or donation (over
+          £1,500) with the date it was registered, against the Commons 28-day rule; corrections or explanations may not
+          show in those dates. Aggregated donations use the Electoral Commission's own "reported by aggregation" flag.
+          Department checks match organisations by their page here or, where the release gives only a name, by the
+          written name, and those rows are marked. A zero in the quarters table means none in our data. No check
+          suggests wrongdoing.
+        </p>
+        <p>
           <strong>Map:</strong> seats use 2024 boundaries, laid out as hexagons by Open Innovations (MIT licence). A seat
           is matched to MPs by the constituency name in Parliament's records, and lists former MPs for the seat too. A
           highlight means yes or no only. Nothing on the site is scored or ranked; where you can sort a table, the

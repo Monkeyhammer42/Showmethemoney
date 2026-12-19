@@ -304,6 +304,20 @@ export default function Home() {
         </Container>
       </section>
       
+      <section className="py-12 bg-white border-t border-[#b1b4b6]" aria-labelledby="cross-checks-heading">
+        <Container>
+          <h2 id="cross-checks-heading" className="text-3xl font-serif font-bold text-slate-900">Cross-checks</h2>
+          <p className="mt-3 max-w-3xl text-lg text-[#3f474b] leading-relaxed">
+            Official registers put side by side: interests registered after the 28-day deadline, donors that also hold
+            government contracts, organisations that met a department and hold its contracts, former ministers' new roles,
+            and more. Facts and dates only, each linked to the original record.
+          </p>
+          <Link href="/cross-checks" className="mt-5 inline-flex items-center px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-medium">
+            See the cross-checks <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
+          </Link>
+        </Container>
+      </section>
+
       <div className="bg-yellow-50 border-y border-yellow-100 py-4 text-center">
         <Container>
           <p className="text-sm text-yellow-800 flex items-center justify-center gap-2">

@@ -1,0 +1,591 @@
+import * as React from "react";
+import { Link, useParams } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { Download, Loader2 } from "lucide-react";
+import { Container, PageIntro } from "@/components/shared";
+import { downloadCsv, formatAmount } from "@/lib/connections";
+import { getOrganisationRoute, getPersonRoute, getRecordRoute } from "@/lib/routes";
+
+/* ---------- what each check is, and why it is worth knowing ---------- */
+
+type Check = { id: string; title: string; what: string; why: string; limits: string; sources: string };
+
+export const CHECKS: Check[] = [
+  {
+    id: "late-registrations",
+    title: "MPs' interests registered after the 28-day deadline",
+    what: "Gifts over £300 and donations over £1,500 that an MP put on the Commons register more than 28 days after the date they gave for receiving or accepting them.",
+    why: "The House of Commons Code of Conduct says MPs must register these within 28 days. The register is how the public sees who gives what to MPs, so the time it takes to appear is part of what the public can see.",
+    limits: "We work out the gap from the dates in the register entry. An entry may have been corrected, updated or explained in a way the dates do not show. The Parliamentary Commissioner for Standards decides whether a rule was broken, not this site.",
+    sources: "Register of Members' Financial Interests (interests-api.parliament.uk)",
+  },
+  {
+    id: "aggregated-donations",
+    title: "Donations reported because smaller ones added up",
+    what: "Donations the Electoral Commission marks as reported by aggregation: each one was under the reporting limit, but together they passed it in the same year.",
+    why: "Donations under the limit are not published. These records show giving that would otherwise not be visible, so it helps to see them grouped by giver, receiver and year.",
+    limits: "This is how the law expects small donations to be reported. It says nothing about why they were given in that way.",
+    sources: "Electoral Commission donations register (IsAggregation field)",
+  },
+  {
+    id: "donors-suppliers",
+    title: "Donors that also hold government contracts",
+    what: "Organisations that appear both as a donor (to a party, an MP or another group) and as a supplier on a public contract.",
+    why: "Who funds politics and who is paid with public money are both matters of public record. Putting them side by side saves anyone checking them one by one.",
+    limits: "Organisations are matched by the page they are linked to on this site. Some matches come from names only and are marked as inferred. A contract and a donation appearing together does not mean one is linked to the other.",
+    sources: "Electoral Commission, Register of Members' Financial Interests, Contracts Finder",
+  },
+  {
+    id: "meetings-contracts",
+    title: "Organisations that met a department and also hold its contracts",
+    what: "For each department: organisations listed in its ministers' meeting releases that also appear as a supplier on a contract the same department awarded, with the dates of each.",
+    why: "Departments publish who their ministers meet so the public can see who has access. Seeing those meetings next to the department's contracts gives a fuller picture of one organisation's dealings with one department.",
+    limits: "Meeting releases often give only a written name; where we link it to an organisation by name, the row is marked as a name match. Dates are shown so readers can see the order of events for themselves.",
+    sources: "GOV.UK ministers' transparency releases, Contracts Finder",
+  },
+  {
+    id: "gifts-meetings",
+    title: "Ministers' gifts and hospitality from organisations that also met the department",
+    what: "For each department: organisations that gave its ministers gifts or hospitality and were also listed in the same department's meeting releases.",
+    why: "Both lists are published so the public can see who has contact with ministers. This puts the two side by side for each organisation.",
+    limits: "Matching is by organisation page or by written name (marked). Journalists and media bodies appear often because they host and meet ministers as part of their work.",
+    sources: "GOV.UK ministers' transparency releases",
+  },
+  {
+    id: "revolving-door",
+    title: "Former ministers' new roles and earlier records with the same organisation",
+    what: "Business appointment advice published by ACOBA, shown next to any earlier meetings, gifts or hospitality the same person recorded with the same organisation while a minister, and any contracts that organisation holds.",
+    why: "ACOBA advice exists because the public has an interest in what former ministers and officials go on to do. Earlier dealings with the same organisation are part of that public record.",
+    limits: "Only appointments with at least one matching record are listed. Employers are often matched by name (marked). ACOBA's own letter sets out its advice and any conditions; read it from the record.",
+    sources: "ACOBA advice letters (GOV.UK), GOV.UK ministers' transparency releases, Contracts Finder",
+  },
+  {
+    id: "release-gaps",
+    title: "Quarters with no ministers' meetings in our data",
+    what: "For each department, how many ministers' meetings we hold for each of the last eight quarters. A zero means none in our data for that quarter.",
+    why: "Departments are expected to publish these releases every quarter. A gap here may show a release that is late, missing, or one we have not been able to read.",
+    limits: "A zero is about our data, not a finding that the department failed to publish. Releases come out some months after the quarter ends, so recent quarters are often empty.",
+    sources: "GOV.UK ministers' transparency releases",
+  },
+];
+
+/* ---------- shared bits ---------- */
+
+type Ref = { id: number; name: string; slug: string };
+type DItem = {
+  recordId: number;
+  kind: string;
+  date: string | null;
+  minister: { name: string; slug: string } | null;
+  organisation: Ref | null;
+  otherText: string | null;
+  detail: string | null;
+  amount: number | null;
+  department?: string;
+};
+
+function day(d: string | null) {
+  if (!d) return "No date given";
+  const dt = new Date(d);
+  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+const money = (n: number | null | undefined) => (n ? formatAmount(n) : "");
+
+function Inferred({ label = "Matched by name only" }: { label?: string }) {
+  return <span className="ml-2 inline-block border border-[#b58800] bg-[#fff7d6] px-1.5 py-0.5 text-xs font-bold text-[#594300]">{label}</span>;
+}
+
+function OrgName({ org, text }: { org: Ref | null; text?: string | null }) {
+  return org ? (
+    <Link href={getOrganisationRoute(org.slug)} className="link font-bold break-words">
+      {org.name}
+    </Link>
+  ) : (
+    <span className="font-bold break-words">{text ?? "Not named"}</span>
+  );
+}
+
+function RecordLine({ i, showMinister = true }: { i: DItem; showMinister?: boolean }) {
+  return (
+    <li className="text-sm leading-relaxed">
+      <Link href={getRecordRoute(i.recordId)} className="link">
+        {day(i.date)}
+      </Link>
+      {" – "}
+      {i.kind === "meeting" ? "meeting" : i.kind}
+      {i.department ? ` (${i.department})` : ""}
+      {showMinister && i.minister ? (
+        <>
+          {" with "}
+          <Link href={getPersonRoute(i.minister.slug)} className="link">
+            {i.minister.name}
+          </Link>
+        </>
+      ) : null}
+      {i.detail ? `: ${i.detail}` : ""}
+      {i.amount ? ` (${formatAmount(i.amount)})` : ""}
+    </li>
+  );
+}
+
+function Box({ children }: { children: React.ReactNode }) {
+  return <li className="border border-[#b1b4b6] bg-white p-4 min-w-0">{children}</li>;
+}
+
+function Empty() {
+  return <p className="border border-[#b1b4b6] bg-white p-4 text-sm">No matches in our data yet. This can change as more records are imported.</p>;
+}
+
+function CsvButton({ name, rows }: { name: string; rows: Record<string, unknown>[] }) {
+  if (!rows.length) return null;
+  return (
+    <button type="button" onClick={() => {
+        const header = Object.keys(rows[0]);
+        downloadCsv(`${name}.csv`, header, rows.map((r) => header.map((h) => (r[h] == null ? null : (r[h] as string | number)))));
+      }} className="inline-flex items-center gap-2 border border-[#0b0c0c] bg-white px-3 py-2 text-sm font-bold hover:bg-[#f3f2f1]">
+      <Download className="h-4 w-4" aria-hidden="true" /> Download as a spreadsheet (CSV)
+    </button>
+  );
+}
+
+function Filter({ value, onChange }: { value: string; onChange: (s: string) => void }) {
+  return (
+    <label className="block max-w-md text-sm font-bold">
+      Filter by name
+      <input value={value} onChange={(e) => onChange(e.target.value)} className="mt-1 block w-full border-2 border-[#0b0c0c] px-2 py-1.5 font-normal" />
+    </label>
+  );
+}
+const has = (q: string, ...xs: (string | null | undefined)[]) => !q || xs.some((x) => x?.toLowerCase().includes(q.toLowerCase()));
+
+/* ---------- index page ---------- */
+
+export function CrossChecksIndex() {
+  return (
+    <Container className="py-10">
+      <PageIntro
+        title="Cross-checks"
+        description="Published records from different official registers, put side by side so you can see where they meet. Each check says what it shows, why it is worth knowing, and what it cannot tell you."
+      />
+      <div className="mb-6 border-l-4 border-[#1d70b8] bg-[#f3f2f1] p-4 text-sm leading-relaxed max-w-3xl">
+        These checks only line up facts and dates from the records. They do not suggest wrongdoing, cause or motive, and they do not score or rank anyone. Every row links to the
+        original record. Rows matched by name only are marked.
+      </div>
+      <ul className="grid gap-4 md:grid-cols-2">
+        {CHECKS.map((c) => (
+          <Box key={c.id}>
+            <h2 className="text-lg font-bold">
+              <Link href={`/cross-checks/${c.id}`} className="link">
+                {c.title}
+              </Link>
+            </h2>
+            <p className="mt-2 text-sm">{c.what}</p>
+            <p className="mt-2 text-sm">
+              <span className="font-bold">Why this is worth knowing: </span>
+              {c.why}
+            </p>
+          </Box>
+        ))}
+      </ul>
+      <p className="mt-6 text-sm text-[#3f474b] max-w-3xl">
+        Still to come: lobbying register clients set against who they met, and MPs' declared interests set against how they voted and what they said in debates. These need
+        sources this site cannot read yet.
+      </p>
+    </Container>
+  );
+}
+
+/* ---------- one check ---------- */
+
+export function CrossCheckPage() {
+  const { id } = useParams<{ id: string }>();
+  const check = CHECKS.find((c) => c.id === id);
+  const q = useQuery({
+    queryKey: ["cross-check", id],
+    queryFn: async () => {
+      const r = await fetch(`/api/cross-checks/${id}`);
+      if (!r.ok) throw new Error("Could not load this check");
+      return (await r.json()).data as any;
+    },
+    enabled: !!check,
+    staleTime: 5 * 60_000,
+  });
+  if (!check)
+    return (
+      <Container className="py-10">
+        <PageIntro title="Check not found" />
+        <Link href="/cross-checks" className="link">
+          See all cross-checks
+        </Link>
+      </Container>
+    );
+  return (
+    <Container className="py-10">
+      <p className="mb-4 text-sm">
+        <Link href="/cross-checks" className="link">
+          Cross-checks
+        </Link>
+      </p>
+      <PageIntro title={check.title} description={check.what} />
+      <dl className="mb-8 grid gap-3 md:grid-cols-2 max-w-5xl">
+        <div className="border-l-4 border-[#1d70b8] bg-[#f3f2f1] p-4 text-sm leading-relaxed">
+          <dt className="font-bold">Why this is worth knowing</dt>
+          <dd className="mt-1">{check.why}</dd>
+        </div>
+        <div className="border-l-4 border-[#b58800] bg-[#fff7d6] p-4 text-sm leading-relaxed">
+          <dt className="font-bold">What this cannot tell you</dt>
+          <dd className="mt-1">{check.limits} This check does not suggest wrongdoing.</dd>
+        </div>
+      </dl>
+      {q.isLoading && (
+        <p className="flex items-center gap-2 text-sm text-[#505a5f]" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading…
+        </p>
+      )}
+      {q.isError && (
+        <p className="text-sm text-[#942514]" role="alert">
+          Could not load this check.
+        </p>
+      )}
+      {q.data && <CheckBody id={check.id} data={q.data} />}
+      <p className="mt-8 text-xs text-[#505a5f]">Source: {check.sources}. Lists are A to Z by name.</p>
+    </Container>
+  );
+}
+
+function CheckBody({ id, data }: { id: string; data: any }) {
+  const [f, setF] = React.useState("");
+  switch (id) {
+    case "late-registrations":
+      return <Late data={data} f={f} setF={setF} />;
+    case "aggregated-donations":
+      return <Aggregated data={data} f={f} setF={setF} />;
+    case "donors-suppliers":
+      return <DonorsSuppliers data={data} f={f} setF={setF} />;
+    case "meetings-contracts":
+    case "gifts-meetings":
+      return <DeptOverlap id={id} data={data} f={f} setF={setF} />;
+    case "revolving-door":
+      return <Revolving data={data} f={f} setF={setF} />;
+    case "release-gaps":
+      return <Gaps data={data} />;
+    default:
+      return null;
+  }
+}
+
+type P = { data: any; f: string; setF: (s: string) => void };
+
+function Toolbar({ f, setF, csvName, rows, count }: { f: string; setF: (s: string) => void; csvName: string; rows: Record<string, unknown>[]; count: string }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-end gap-4">
+      <Filter value={f} onChange={setF} />
+      <CsvButton name={csvName} rows={rows} />
+      <p className="text-sm text-[#3f474b]" role="status">
+        {count}
+      </p>
+    </div>
+  );
+}
+
+function Late({ data, f, setF }: P) {
+  type E = { recordId: number; kind: string; title: string; amount: number | null; happened: string | null; registered: string | null; days: number };
+  const people = (data as { person: Ref; entries: E[] }[]).filter((p) => has(f, p.person.name));
+  const rows = people.flatMap((p) =>
+    p.entries.map((e) => ({ MP: p.person.name, Category: e.kind, Amount: e.amount ?? "", "Date received or accepted": e.happened ?? "", "Date registered": e.registered ?? "", "Days between": e.days, Record: `${location.origin}${getRecordRoute(e.recordId)}` })),
+  );
+  if (!data.length) return <Empty />;
+  return (
+    <>
+      <Toolbar f={f} setF={setF} csvName="late-registrations" rows={rows} count={`${people.length} MPs, ${rows.length} entries`} />
+      <ul className="grid gap-3">
+        {people.map((p) => (
+          <Box key={p.person.id}>
+            <h2 className="font-bold">
+              <Link href={getPersonRoute(p.person.slug)} className="link">
+                {p.person.name}
+              </Link>
+            </h2>
+            <ul className="mt-2 space-y-1">
+              {p.entries.map((e) => (
+                <li key={e.recordId} className="text-sm leading-relaxed">
+                  <Link href={getRecordRoute(e.recordId)} className="link">
+                    {e.kind}
+                    {e.amount ? ` (${formatAmount(e.amount)})` : ""}
+                  </Link>
+                  : received or accepted {day(e.happened)}, registered {day(e.registered)}, <strong>{e.days} days</strong> between the two dates.
+                </li>
+              ))}
+            </ul>
+          </Box>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Aggregated({ data, f, setF }: P) {
+  type G = { donor: string; org: Ref | null; recipient: string; unit: string | null; year: string; items: { recordId: number; date: string | null; amount: number | null }[]; total: number };
+  const groups = (data as G[]).filter((g) => has(f, g.donor, g.recipient));
+  const rows = groups.flatMap((g) => g.items.map((i) => ({ Donor: g.donor, Recipient: g.recipient, "Part of": g.unit ?? "", Year: g.year, Date: i.date ?? "", Amount: i.amount ?? "", Record: `${location.origin}${getRecordRoute(i.recordId)}` })));
+  if (!data.length) return <Empty />;
+  return (
+    <>
+      <Toolbar f={f} setF={setF} csvName="aggregated-donations" rows={rows} count={`${groups.length} giver, receiver and year groups`} />
+      <ul className="grid gap-3 md:grid-cols-2">
+        {groups.slice(0, 300).map((g, n) => (
+          <Box key={n}>
+            <h2 className="font-bold break-words">
+              <OrgName org={g.org} text={g.donor} /> <span className="font-normal">to</span> {g.recipient}
+              {g.unit && g.unit !== "Central Party" ? ` (${g.unit})` : ""}, {g.year}
+            </h2>
+            <p className="mt-1 text-sm">
+              {g.items.length} reported {g.items.length === 1 ? "donation" : "donations"}, adding up to {formatAmount(g.total)}.
+            </p>
+            <ul className="mt-1 text-sm">
+              {g.items.map((i) => (
+                <li key={i.recordId}>
+                  <Link href={getRecordRoute(i.recordId)} className="link">
+                    {day(i.date)}
+                  </Link>
+                  {i.amount ? ` – ${formatAmount(i.amount)}` : ""}
+                </li>
+              ))}
+            </ul>
+          </Box>
+        ))}
+      </ul>
+      {groups.length > 300 && <p className="mt-3 text-sm">Showing the first 300. Use the filter or download the spreadsheet for all of them.</p>}
+    </>
+  );
+}
+
+function DonorsSuppliers({ data, f, setF }: P) {
+  type S = { name: string; slug: string | null; type: string | null; count: number; amount: number; first: string | null; last: string | null; recordIds: number[]; inferred: boolean };
+  type O = { org: Ref; donations: S[]; contracts: S[] };
+  const orgs = (data as O[]).filter((o) => has(f, o.org.name, ...o.donations.map((d) => d.name), ...o.contracts.map((c) => c.name)));
+  const rows = orgs.flatMap((o) => [
+    ...o.donations.map((d) => ({ Organisation: o.org.name, Type: "Donation", "Other side": d.name, Records: d.count, "Amounts stated": d.amount, First: d.first ?? "", Last: d.last ?? "", "Matched by name only": d.inferred ? "Yes" : "No" })),
+    ...o.contracts.map((c) => ({ Organisation: o.org.name, Type: "Contract", "Other side": c.name, Records: c.count, "Amounts stated": c.amount, First: c.first ?? "", Last: c.last ?? "", "Matched by name only": c.inferred ? "Yes" : "No" })),
+  ]);
+  if (!data.length) return <Empty />;
+  const Side = ({ title, list, verb }: { title: string; list: S[]; verb: string }) => (
+    <div className="min-w-0">
+      <h3 className="text-sm font-bold">{title}</h3>
+      <ul className="mt-1 space-y-1">
+        {list.map((s) => (
+          <li key={s.name} className="text-sm leading-relaxed">
+            {verb}{" "}
+            {s.slug ? (
+              <Link href={s.type === "person" ? getPersonRoute(s.slug) : getOrganisationRoute(s.slug)} className="link">
+                {s.name}
+              </Link>
+            ) : (
+              s.name
+            )}
+            : {s.count} {s.count === 1 ? "record" : "records"}
+            {s.amount ? `, ${money(s.amount)} stated` : ""}, {s.first === s.last ? day(s.first) : `${day(s.first)} to ${day(s.last)}`}
+            {s.inferred && <Inferred />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  return (
+    <>
+      <Toolbar f={f} setF={setF} csvName="donors-also-suppliers" rows={rows} count={`${orgs.length} organisations`} />
+      <ul className="grid gap-3">
+        {orgs.map((o) => (
+          <Box key={o.org.id}>
+            <h2 className="text-lg">
+              <OrgName org={o.org} />
+            </h2>
+            <div className="mt-2 grid gap-4 md:grid-cols-2">
+              <Side title="Donations it is linked to" list={o.donations} verb="To" />
+              <Side title="Contracts it holds as supplier" list={o.contracts} verb="From" />
+            </div>
+          </Box>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function DeptOverlap({ id, data, f, setF }: P & { id: string }) {
+  type O = { name: string; org: Ref | null; byName: boolean; meetings: DItem[]; contracts?: DItem[]; received?: DItem[] };
+  const second = id === "meetings-contracts" ? "contracts" : "received";
+  const secondTitle = id === "meetings-contracts" ? "Contracts from this department" : "Gifts and hospitality to its ministers";
+  const depts = (data as { slug: string; name: string; orgs: O[] }[])
+    .map((d) => ({ ...d, orgs: d.orgs.filter((o) => has(f, o.name, d.name)) }))
+    .filter((d) => d.orgs.length);
+  const rows = depts.flatMap((d) =>
+    d.orgs.flatMap((o) =>
+      [...o.meetings, ...(o[second] ?? [])].map((i) => ({
+        Department: d.name,
+        Organisation: o.name,
+        "Matched by name only": o.byName ? "Yes" : "No",
+        Type: i.kind,
+        Date: i.date ?? "",
+        Minister: i.minister?.name ?? "",
+        Detail: i.detail ?? "",
+        Amount: i.amount ?? "",
+        Record: `${location.origin}${getRecordRoute(i.recordId)}`,
+      })),
+    ),
+  );
+  if (!data.length) return <Empty />;
+  return (
+    <>
+      <Toolbar f={f} setF={setF} csvName={id} rows={rows} count={`${depts.reduce((n, d) => n + d.orgs.length, 0)} organisations in ${depts.length} departments`} />
+      {depts.map((d) => (
+        <section key={d.slug} className="mb-8">
+          <h2 className="mb-3 text-2xl font-serif font-bold">
+            <Link href={`/departments/${d.slug}`} className="link">
+              {d.name}
+            </Link>
+          </h2>
+          <ul className="grid gap-3">
+            {d.orgs.map((o) => (
+              <Box key={o.name}>
+                <h3 className="text-lg">
+                  <OrgName org={o.org} text={o.name} />
+                  {o.byName && <Inferred label="Some rows matched by name only" />}
+                </h3>
+                <div className="mt-2 grid gap-4 md:grid-cols-2">
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-bold">Meetings with its ministers</h4>
+                    <ul className="mt-1 space-y-1">
+                      {o.meetings.map((i) => (
+                        <RecordLine key={i.recordId} i={i} />
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-bold">{secondTitle}</h4>
+                    <ul className="mt-1 space-y-1">
+                      {(o[second] ?? []).map((i) => (
+                        <RecordLine key={i.recordId} i={i} />
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </Box>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function Revolving({ data, f, setF }: P) {
+  type A = { recordId: number; date: string | null; person: Ref; role: string; employer: string; org: Ref | null; inferred: boolean; earlier: DItem[]; contracts: DItem[] };
+  const items = (data.items as A[]).filter((a) => has(f, a.person.name, a.employer));
+  const rows = items.flatMap((a) =>
+    [...a.earlier, ...a.contracts].map((i) => ({
+      Person: a.person.name,
+      "New role": a.role,
+      Employer: a.employer,
+      "Advice date": a.date ?? "",
+      "Earlier record type": i.kind,
+      "Earlier record date": i.date ?? "",
+      Department: i.department ?? "",
+      Detail: i.detail ?? "",
+      Record: `${location.origin}${getRecordRoute(i.recordId)}`,
+    })),
+  );
+  if (!data.items.length) return <Empty />;
+  return (
+    <>
+      <Toolbar f={f} setF={setF} csvName="former-ministers-new-roles" rows={rows} count={`${items.length} appointments with matching records (${data.withoutMatches} others had none)`} />
+      <ul className="grid gap-3">
+        {items.map((a) => (
+          <Box key={a.recordId}>
+            <h2 className="text-lg font-bold break-words">
+              <Link href={getPersonRoute(a.person.slug)} className="link">
+                {a.person.name}
+              </Link>
+              <span className="font-normal">
+                {" "}
+                – {a.role}, <OrgName org={a.org} text={a.employer} />
+              </span>
+              {(a.inferred || !a.org) && <Inferred />}
+            </h2>
+            <p className="mt-1 text-sm">
+              ACOBA advice{" "}
+              <Link href={getRecordRoute(a.recordId)} className="link">
+                dated {day(a.date)}
+              </Link>
+              .
+            </p>
+            {a.earlier.length > 0 && (
+              <>
+                <h3 className="mt-3 text-sm font-bold">Their earlier records as a minister with this organisation</h3>
+                <ul className="mt-1 space-y-1">
+                  {a.earlier.map((i) => (
+                    <RecordLine key={i.recordId} i={i} showMinister={false} />
+                  ))}
+                </ul>
+              </>
+            )}
+            {a.contracts.length > 0 && (
+              <>
+                <h3 className="mt-3 text-sm font-bold">Government contracts this organisation holds</h3>
+                <ul className="mt-1 space-y-1">
+                  {a.contracts.map((i) => (
+                    <RecordLine key={i.recordId} i={i} showMinister={false} />
+                  ))}
+                </ul>
+              </>
+            )}
+          </Box>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Gaps({ data }: { data: { quarters: string[]; departments: { slug: string; name: string; counts: Record<string, number>; anyMeetings: boolean }[] } }) {
+  const rows = data.departments.map((d) => ({ Department: d.name, ...d.counts }));
+  return (
+    <>
+      <div className="mb-4">
+        <CsvButton name="meetings-by-quarter" rows={rows} />
+      </div>
+      <div className="overflow-x-auto border border-[#b1b4b6] bg-white" tabIndex={0} role="region" aria-label="Meetings by department and quarter">
+        <table className="w-full min-w-[720px] text-sm">
+          <caption className="sr-only">Number of ministers' meetings we hold, by department and quarter. A dash means none in our data.</caption>
+          <thead>
+            <tr className="border-b-2 border-[#0b0c0c] text-left">
+              <th scope="col" className="p-2">
+                Department
+              </th>
+              {data.quarters.map((q) => (
+                <th key={q} scope="col" className="p-2 text-right whitespace-nowrap">
+                  {q}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.departments.map((d) => (
+              <tr key={d.slug} className="border-b border-[#b1b4b6]">
+                <th scope="row" className="p-2 text-left font-normal">
+                  <Link href={`/departments/${d.slug}`} className="link">
+                    {d.name}
+                  </Link>
+                </th>
+                {data.quarters.map((q) => (
+                  <td key={q} className={`p-2 text-right ${d.counts[q] ? "" : "bg-[#fff7d6]"}`}>
+                    {d.counts[q] || <span aria-label="none in our data">–</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-[#505a5f]">A dash (shaded) means no meetings in our data for that quarter.</p>
+    </>
+  );
+}
