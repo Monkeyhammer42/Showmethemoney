@@ -128,6 +128,8 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
         'Electoral Commission records show a donation of £\\2 (type: \\1) from \\3.')
       where record_type = 'donation' and summary ~ '^A [a-z ]+ of £[0-9.,]+ was recorded from '`);
     if (reworded.rowCount) console.log(`[EC ingest] ${reworded.rowCount} donation summaries reworded`);
+    const size = await pool.query(`select pg_size_pretty(pg_database_size(current_database())) as s`);
+    console.log(`[EC ingest] Database size before this run: ${size.rows[0]?.s}`);
     await linkIndividualDonors(source.id);
     console.log("[EC ingest] Source ready, fetching from EC API...");
     const pageSize = parseInt(process.env.EC_PAGE_SIZE || "5000", 10);
