@@ -151,7 +151,8 @@ async function main() {
   };
 
   const steps = buildSteps();
-  const selectedSteps = steps.filter((s) => (only.length ? only.includes(s.id) : true)).filter((s) => !skip.has(s.id));
+  // Steps named on purpose ("only") run even if the regular weekly run skips them.
+  const selectedSteps = only.length ? steps.filter((s) => only.includes(s.id)) : steps.filter((s) => !skip.has(s.id));
 
   console.log("Full import orchestrator");
   console.log("=======================");
