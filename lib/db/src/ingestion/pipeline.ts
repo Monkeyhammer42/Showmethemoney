@@ -772,8 +772,19 @@ async function resolveEntityUnlocked(
   }
 
   // 3. Create a new entity and flag any same-name entities for human review.
-  const slug = await uniqueSlug(table, slugify(input.name));
-  const created = await create(slug);
+  // Two rows with the same name can be created at the same moment (different IDs, so different
+  // locks) and pick the same free slug; on that clash, pick again.
+  let created: { id: number; slug: string } | null = null;
+  for (let attempt = 0; !created; attempt++) {
+    const slug = await uniqueSlug(table, slugify(input.name));
+    try {
+      created = await create(slug);
+    } catch (e) {
+      const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+      if (code !== "23505" || attempt >= 5) throw e;
+      await new Promise((r) => setTimeout(r, 50 + Math.random() * 200));
+    }
+  }
   for (const sid of ids) await ensureEntityIdentity({ type: entityType, id: created.id }, sid.type, sid.value);
   // Only claim the name-in-register key when no identifier exists; with identifiers, two
   // different people in the same register can legitimately share a name.
