@@ -1,5 +1,6 @@
 import { shortDate } from "@/lib/format";
 import * as React from "react";
+import { YearBars } from "@/components/YearBars";
 import { Link } from "wouter";
 import { getRecordRoute } from "@/lib/routes";
 import { formatAmount } from "@/lib/connections";
@@ -110,7 +111,7 @@ function pack<T extends { a: number; b: number }>(items: T[]) {
     });
 }
 
-export function SwimlaneTimeline({ lanes, events, spans = [], caption }: { lanes: SwimLane[]; events: SwimEvent[]; spans?: SwimSpan[]; caption: string }) {
+export function SwimlaneTimeline({ lanes, events, spans = [], caption, yearBars = false }: { lanes: SwimLane[]; events: SwimEvent[]; spans?: SwimSpan[]; caption: string; yearBars?: boolean }) {
   const wrap = React.useRef<HTMLDivElement>(null);
   const [width, setWidth] = React.useState(800);
   React.useEffect(() => {
@@ -280,6 +281,20 @@ export function SwimlaneTimeline({ lanes, events, spans = [], caption }: { lanes
           )}
         </fieldset>
       </div>
+      {yearBars && visible.some((e) => e.amount && !e.context) && (
+        <div className="mb-4 border border-[#b1b4b6] bg-white p-3">
+          <h3 className="mb-1 text-base font-bold">Amounts stated, per year</h3>
+          <p className="mb-2 text-sm text-[#3f474b]">The same records as the timeline below, added up per year. Hollow marks (other names' records) are not counted.</p>
+          <YearBars
+            series={SWIM_KINDS.filter((k) => ["money", "contract", "gift", "work"].includes(k.kind)).map((k) => ({ id: k.kind, label: k.label, color: k.color }))}
+            points={visible.filter((e) => e.amount && !e.context).map((e) => ({ year: Number(e.date!.slice(0, 4)), series: e.kind, amount: e.amount ?? 0, records: 1 }))}
+            from={y0}
+            to={y1}
+            caption={`Amounts stated per year on the timeline of ${caption.replace(/^Records on the trail of /, "").replace(/, one row per name$/, "")}`}
+            height={180}
+          />
+        </div>
+      )}
       <div ref={wrap} className="relative w-full border border-[#b1b4b6] bg-white" onMouseLeave={() => setHover(null)}>
         <svg width={width} height={height} role="img" aria-label={`${caption}. ${visible.length} records and ${visSpans.length} periods from ${y0} to ${y1}. The same records are listed below.`}>
           {laneBoxes.map((b, i) => (

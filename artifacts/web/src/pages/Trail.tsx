@@ -159,6 +159,7 @@ export function TrailPage() {
           lanes={t.lanes.map((l) => ({ key: l.key, label: l.ref.name, sublabel: l.relation, href: route(l.ref) }))}
           events={t.events.map((e) => ({ ...e, otherName: e.other?.name }))}
           spans={t.spans}
+          yearBars
         />
         {t.laneNote && <p className="mt-2 text-sm">{t.laneNote}</p>}
       </section>

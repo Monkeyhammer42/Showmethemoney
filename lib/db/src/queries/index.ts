@@ -124,6 +124,7 @@ export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingD
 export { getSummary } from "./summary";
 export { getOwnershipGroups, getOwnershipFor } from "./ownership";
 export { getTrail, getIndustries, getSecondJobs, industryOf, getMoneyOverTime, DONOR_GROUPS, type MoneyOverTime } from "./insights";
+export { getGlance, getConnectionExamples, type Glance, type GlanceGroup } from "./glance";
 export { getSuggestedLinks, getNameMatchesInRecords, type SuggestedLinks } from "./suggestions";
 export { getOrgVotes, type VoteLinkedMp, type VoteDivisionRow, type VoteDetail } from "./votes";
 export { getArchivedInterests, hasArchivedInterests, type ArchivedEntry } from "./archived";

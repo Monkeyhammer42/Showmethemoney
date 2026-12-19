@@ -72,6 +72,8 @@ export async function donorsAlsoSuppliers() {
       added: string | null;
       /** Electoral Commission donation records among them (the donor is then matched by the Commission's own IDs). */
       fromRegister: boolean;
+      /** The date of each record (up to 300), for the small date chart. */
+      dates: string[];
     };
     const orgs = new Map<number, { org: Named; donations: Map<string, Side>; contracts: Map<string, Side> }>();
     for (const r of rows.rows as any[]) {
@@ -79,7 +81,7 @@ export async function donorsAlsoSuppliers() {
       const o = orgs.get(r.org_id)!;
       const side = r.t === "contract" ? o.contracts : o.donations;
       const k = String(r.other_name ?? "Not named");
-      if (!side.has(k)) side.set(k, { name: k, slug: r.other_slug ?? null, type: r.other_type ?? null, count: 0, amount: 0, first: null, last: null, recordIds: [], inferred: true, added: null, fromRegister: false });
+      if (!side.has(k)) side.set(k, { name: k, slug: r.other_slug ?? null, type: r.other_type ?? null, count: 0, amount: 0, first: null, last: null, recordIds: [], inferred: true, added: null, fromRegister: false, dates: [] });
       const s = side.get(k)!;
       const d = iso(r.date);
       s.count++;
@@ -87,6 +89,7 @@ export async function donorsAlsoSuppliers() {
       if (d && (!s.first || d < s.first)) s.first = d;
       if (d && (!s.last || d > s.last)) s.last = d;
       if (s.recordIds.length < 5) s.recordIds.push(Number(r.id));
+      if (d && s.dates.length < 300) s.dates.push(d);
       if (r.directness !== "inferred") s.inferred = false;
       if (r.t === "donation") s.fromRegister = true;
       const at = r.created_at ? new Date(r.created_at).toISOString() : null;

@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { Network, Route as RouteIcon } from "lucide-react";
 import { Window } from "@/components/shared";
 import { ConnectionTree } from "@/components/connections/ConnectionTree";
+import { LinkMap } from "@/components/connections/LinkMap";
 
 type Props = {
   entityType: "person" | "organisation" | "appg";
@@ -29,6 +30,7 @@ export function ProfileEgoGraph({ entityType, entityId, name, title = "Connectio
           <RouteIcon className="h-4 w-4" aria-hidden="true" /> How is {name} connected to…?
         </Link>
       </p>
+      <LinkMap rootKey={key} name={name} />
       <ConnectionTree rootKey={key} rootName={name} />
     </Window>
   );

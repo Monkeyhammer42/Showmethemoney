@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getTrail, getIndustries, getSecondJobs, getSuggestedLinks, getMoneyOverTime, getOrgVotes, getArchivedInterests } from "@workspace/db/queries";
+import { getTrail, getIndustries, getSecondJobs, getSuggestedLinks, getMoneyOverTime, getOrgVotes, getArchivedInterests, getGlance, getConnectionExamples } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -26,6 +26,15 @@ router.get("/trail/:type/:slug", async (req, res) => {
   }
   await send(res, "trail")(getTrail(t, req.params.slug));
 });
+router.get("/glance/:type/:slug", async (req, res) => {
+  const t = req.params.type;
+  if (t !== "person" && t !== "organisation") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  await send(res, "glance")(getGlance(t, req.params.slug));
+});
+router.get("/connection-examples", async (_req, res) => send(res, "connection-examples")(getConnectionExamples()));
 router.get("/industries", async (_req, res) => send(res, "industries")(getIndustries()));
 router.get("/second-jobs", async (req, res) => send(res, "second-jobs")(getSecondJobs(typeof req.query.person === "string" ? req.query.person : undefined)));
 router.get("/suggested-links", async (_req, res) => send(res, "suggested-links")(getSuggestedLinks()));

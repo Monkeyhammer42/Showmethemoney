@@ -194,6 +194,78 @@ function NewBar({ n }: { n: number }) {
   );
 }
 
+/* ---------- small date chart: when each kind of record falls, on one shared line of years ---------- */
+
+type DateRow = { label: string; kind: "money" | "contract" | "contact" | "gift" | "advice"; dates: (string | null)[] };
+const DOT: Record<DateRow["kind"], string> = { money: "#257de0", contract: "#f47230", contact: "#00b894", gift: "#ee7fac", advice: "#0b0c0c" };
+
+/** One row per kind of record, a mark per dated record, all on the same years. Facts only: it shows order in time, not cause. */
+function MiniDates({ rows, caption }: { rows: DateRow[]; caption: string }) {
+  const wrap = React.useRef<HTMLDivElement>(null);
+  const [W, setW] = React.useState(640);
+  React.useEffect(() => {
+    if (!wrap.current) return;
+    const ro = new ResizeObserver((e) => setW(Math.max(240, Math.floor(e[0].contentRect.width))));
+    ro.observe(wrap.current);
+    return () => ro.disconnect();
+  }, []);
+  const clean = rows.map((r) => ({ ...r, ds: r.dates.filter((d): d is string => !!d && !Number.isNaN(Date.parse(d))) })).filter((r) => r.ds.length);
+  if (clean.length < 2) return <div ref={wrap} className="min-w-0" />;
+  const all = clean.flatMap((r) => r.ds.map((d) => Date.parse(d)));
+  const y0 = new Date(Math.min(...all)).getUTCFullYear();
+  const y1 = new Date(Math.max(...all)).getUTCFullYear() + 1;
+  const a = Date.UTC(y0, 0, 1);
+  const b = Date.UTC(y1, 0, 1);
+  const labelW = W < 480 ? 92 : 130;
+  const rowH = 22;
+  const H = clean.length * rowH + 22;
+  const x = (d: string) => labelW + ((Date.parse(d) - a) / (b - a)) * (W - labelW - 10);
+  const step = Math.max(1, Math.ceil((y1 - y0) / Math.max(2, Math.floor((W - labelW) / 56))));
+  const ticks: number[] = [];
+  for (let y = y0; y <= y1; y += step) ticks.push(y);
+  const desc = clean.map((r) => `${r.label}: ${r.ds.length} dated, ${r.ds.slice().sort()[0]?.slice(0, 4)} to ${r.ds.slice().sort().slice(-1)[0]?.slice(0, 4)}`).join("; ");
+  return (
+    <figure className="mt-3 min-w-0" ref={wrap}>
+      <svg width={W} height={H} className="block" role="img" aria-label={`${caption}. ${desc}.`}>
+        {ticks.map((y) => {
+          const tx = labelW + ((Date.UTC(y, 0, 1) - a) / (b - a)) * (W - labelW - 10);
+          return (
+            <g key={y}>
+              <line x1={tx} x2={tx} y1={0} y2={H - 18} stroke="#e3e3e0" />
+              <text x={tx} y={H - 4} fontSize="11" textAnchor="middle" fill="#505a5f">
+                {y}
+              </text>
+            </g>
+          );
+        })}
+        {clean.map((r, i) => {
+          const cy = i * rowH + rowH / 2 + 2;
+          return (
+            <g key={r.label}>
+              <text x={0} y={cy + 4} fontSize="12" fill="#0b0c0c">
+                {r.label.length > (W < 480 ? 13 : 19) ? r.label.slice(0, W < 480 ? 12 : 18) + "…" : r.label}
+              </text>
+              <line x1={labelW} x2={W - 10} y1={cy} y2={cy} stroke="#b1b4b6" />
+              {r.ds.map((d, k) =>
+                r.kind === "contract" ? (
+                  <rect key={k} x={x(d) - 5} y={cy - 5} width={10} height={10} fill={DOT[r.kind]} stroke="#fff" strokeWidth={1.5} />
+                ) : r.kind === "advice" ? (
+                  <path key={k} d={`M${x(d)},${cy - 7} L${x(d) + 7},${cy} L${x(d)},${cy + 7} L${x(d) - 7},${cy} z`} fill={DOT[r.kind]} stroke="#fff" strokeWidth={1.5} />
+                ) : r.kind === "contact" ? (
+                  <path key={k} d={`M${x(d)},${cy - 7} L${x(d) + 6},${cy + 5} L${x(d) - 6},${cy + 5} z`} fill={DOT[r.kind]} stroke="#fff" strokeWidth={1.5} />
+                ) : (
+                  <circle key={k} cx={x(d)} cy={cy} r={5.5} fill={DOT[r.kind]} stroke="#fff" strokeWidth={1.5} />
+                ),
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="text-xs text-[#505a5f]">{caption}. Each mark is one dated record; the order in time does not show that one led to another.</figcaption>
+    </figure>
+  );
+}
+
 function OrgName({ org, text }: { org: Ref | null; text?: string | null }) {
   return org ? (
     <Link href={getOrganisationRoute(org.slug)} className="link font-bold break-words">
@@ -485,7 +557,7 @@ function Aggregated({ data, f, setF }: P) {
 }
 
 function DonorsSuppliers({ data, f, setF }: P) {
-  type S = { name: string; slug: string | null; type: string | null; count: number; amount: number; first: string | null; last: string | null; recordIds: number[]; inferred: boolean; added: string | null; fromRegister: boolean };
+  type S = { name: string; slug: string | null; type: string | null; count: number; amount: number; first: string | null; last: string | null; recordIds: number[]; inferred: boolean; added: string | null; fromRegister: boolean; dates?: string[] };
   type O = { org: Ref; donations: S[]; contracts: S[] };
   const { since, onlyNew } = useUpdate();
   const basis = useBasis();
@@ -542,6 +614,13 @@ function DonorsSuppliers({ data, f, setF }: P) {
               <Side title="Donations it is linked to" list={o.donations} verb="To" orgId={o.org.id} />
               <Side title="Contracts it holds as supplier" list={o.contracts} verb="From" orgId={o.org.id} contracts />
             </div>
+            <MiniDates
+              caption={`When the donations and contracts of ${o.org.name} are dated`}
+              rows={[
+                { label: "Donations", kind: "money", dates: o.donations.flatMap((d) => d.dates ?? []) },
+                { label: "Contracts", kind: "contract", dates: o.contracts.flatMap((d) => d.dates ?? []) },
+              ]}
+            />
           </Box>
         ))}
       </ul>
@@ -620,6 +699,15 @@ function DeptOverlap({ id, data, f, setF }: P & { id: string }) {
                     </ul>
                   </div>
                 </div>
+                <MiniDates
+                  caption={`When the records of ${o.name} with ${d.name} are dated`}
+                  rows={[
+                    { label: "Meetings", kind: "contact", dates: o.meetings.map((i) => i.date) },
+                    second === "contracts"
+                      ? { label: "Contracts", kind: "contract", dates: (o.contracts ?? []).map((i) => i.date) }
+                      : { label: "Gifts, hospitality", kind: "gift", dates: (o.received ?? []).map((i) => i.date) },
+                  ]}
+                />
               </Box>
             ))}
           </ul>
@@ -681,6 +769,14 @@ function Revolving({ data, f, setF }: P) {
               </Link>
               .
             </p>
+            <MiniDates
+              caption={`When the records of ${a.person.name} and ${a.employer} are dated`}
+              rows={[
+                { label: "Earlier records", kind: "contact", dates: a.earlier.map((i) => i.date) },
+                { label: "Contracts", kind: "contract", dates: a.contracts.map((i) => i.date) },
+                { label: "ACOBA advice", kind: "advice", dates: [a.date] },
+              ]}
+            />
             {a.earlier.length > 0 && (
               <>
                 <h3 className="mt-3 text-sm font-bold">Their earlier records as a minister with this organisation</h3>

@@ -127,6 +127,7 @@ function ExploreMode({
           </p>
         )}
       </div>
+      {!startKey && <Examples onStart={onStart} />}
       {start.data && (
         <Window title={`Linked to ${start.data.name}`} bodyClassName="p-4">
           <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="How to show the links">
@@ -297,5 +298,50 @@ function PathMode({
         </section>
       )}
     </div>
+  );
+}
+
+type Ex = { key: string; name: string; type: "person" | "organisation"; why: string };
+
+/** Starting points: the first name A to Z from some of the cross-checks, so there is something to see before typing. */
+function Examples({ onStart }: { onStart: (k: string) => void }) {
+  const q = useQuery({
+    queryKey: ["connection-examples"],
+    queryFn: async () => {
+      const r = await fetch("/api/connection-examples");
+      if (!r.ok) throw new Error("Could not load");
+      return (await r.json()).data as { examples: Ex[]; pair: { from: Ex; to: Ex } | null };
+    },
+    staleTime: 30 * 60_000,
+  });
+  if (!q.data || (!q.data.examples.length && !q.data.pair)) return null;
+  const { examples, pair } = q.data;
+  return (
+    <section aria-labelledby="examples" className="border border-[#b1b4b6] bg-white p-4">
+      <h2 id="examples" className="text-lg font-bold">
+        Not sure where to start? Try one of these
+      </h2>
+      <p className="mt-1 text-sm text-[#3f474b]">Names that appear in a cross-check, the first A to Z from each. They are examples, not a selection by size or importance.</p>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        {examples.map((e) => (
+          <li key={e.key} className="border border-[#b1b4b6] p-3">
+            <button type="button" className="link text-left font-bold" onClick={() => onStart(e.key)}>
+              See the links of {e.name}
+            </button>
+            <p className="text-sm text-[#3f474b]">
+              {e.type === "person" ? "Person" : "Organisation"}. {e.why}.
+            </p>
+          </li>
+        ))}
+      </ul>
+      {pair && (
+        <p className="mt-3 text-sm">
+          Or ask how two names are connected:{" "}
+          <Link href={`/connections?mode=path&from=${encodeURIComponent(pair.from.key)}&to=${encodeURIComponent(pair.to.key)}`} className="link font-bold">
+            How is {pair.from.name} connected to {pair.to.name}?
+          </Link>
+        </p>
+      )}
+    </section>
   );
 }

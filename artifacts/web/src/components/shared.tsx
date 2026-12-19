@@ -82,7 +82,7 @@ export function Window({
 }) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
   return (
-    <section className={cn("win", className)} aria-labelledby={id ? `${id}-title` : undefined}>
+    <section id={id} className={cn("win scroll-mt-28", className)} aria-labelledby={id ? `${id}-title` : undefined}>
       <div className="win-titlebar">
         {icon && <span aria-hidden="true" className="inline-flex">{icon}</span>}
         <Heading id={id ? `${id}-title` : undefined} className="flex-1 min-w-0">{title}</Heading>
