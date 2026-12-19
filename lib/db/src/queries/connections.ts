@@ -512,3 +512,111 @@ export async function searchConnectionNodes(q: string, limit = 10) {
     })
     .slice(0, limit);
 }
+
+export type TimelineEvent = {
+  recordId: number;
+  date: string | null;
+  label: string;
+  title: string;
+  /** Which way, relative to the name the timeline is for. */
+  direction: "out" | "in" | "none";
+  verb: string | null;
+  other: ConnectionNode;
+  amount: number | null;
+  inferred: boolean;
+  source: string | null;
+};
+
+/**
+ * Every record that links one name to another, newest first, each with its direction.
+ * withKey narrows it to the records shared with one other name.
+ */
+export async function getTimeline(key: string, opts: { withKey?: string | null; limit?: number } = {}) {
+  const g = await getConnectionsGraph();
+  const node = g.nodes.get(key);
+  if (!node || node.type === "officer") return node ? { node, events: [] as TimelineEvent[], truncated: false } : null;
+  const id = Number(node.id);
+  const limit = Math.min(3000, Math.max(1, opts.limit ?? 1500));
+  const where =
+    node.type === "person"
+      ? sql`r.person_id = ${id}`
+      : node.type === "organisation"
+        ? sql`(r.organisation_id = ${id} or r.recipient_organisation_id = ${id})`
+        : sql`r.appg_id = ${id}`;
+  const rows = await db.execute(sql`
+    select r.id, r.title, r.date, r.amount, r.directness::text as directness, r.person_id, r.organisation_id,
+           r.recipient_organisation_id, r.appg_id, coalesce(i.interest_type, r.record_type::text) as kind, s.name as source_name
+    from records r
+    left join interest_details i on i.record_id = r.id
+    left join sources s on s.id = r.source_id
+    where ${where} and r.review_status in ('auto_ingested', 'human_checked', 'corrected')
+    order by r.date desc nulls last, r.id desc
+    limit ${limit + 1}`);
+  const events: TimelineEvent[] = [];
+  for (const r of rows.rows.slice(0, limit) as any[]) {
+    const kind = String(r.kind);
+    // The pairs this record links, written the same way as in the graph (a, b).
+    const pairs: [string, string, string, string, boolean][] = [];
+    if (r.person_id && r.organisation_id) pairs.push(["person", r.person_id, "organisation", r.organisation_id, false]);
+    if (r.person_id && r.appg_id) pairs.push(["person", r.person_id, "appg", r.appg_id, true]);
+    if (!r.person_id && r.organisation_id && r.appg_id) pairs.push(["organisation", r.organisation_id, "appg", r.appg_id, true]);
+    if (r.organisation_id && r.recipient_organisation_id) pairs.push(["organisation", r.organisation_id, "organisation", r.recipient_organisation_id, false]);
+    for (const [at, aid, bt, bid, appgLink] of pairs) {
+      const a = `${at}:${aid}`;
+      const b = `${bt}:${bid}`;
+      if (a !== key && b !== key) continue;
+      const otherKey = a === key ? b : a;
+      if (opts.withKey && otherKey !== opts.withKey) continue;
+      const other = g.nodes.get(otherKey);
+      if (!other) continue;
+      const flow = flowOf(kind, at, bt);
+      const isA = a === key;
+      events.push({
+        recordId: Number(r.id),
+        date: iso(r.date),
+        label: label(kind, appgLink, at),
+        title: String(r.title ?? ""),
+        direction: flow ? ((flow[1] === "a") === isA ? "out" : "in") : "none",
+        verb: flow?.[0] ?? null,
+        other,
+        amount: r.amount == null ? null : Number(r.amount),
+        inferred: r.directness === "inferred",
+        source: r.source_name ?? null,
+      });
+    }
+  }
+  return { node, events, truncated: rows.rows.length > limit };
+}
+
+/** Names linked to every one of the given names, A–Z, with each name's own link to it. */
+export async function getCommonLinks(keys: string[]) {
+  const g = await getConnectionsGraph();
+  const nodes = keys.map((k) => g.nodes.get(k));
+  if (nodes.some((n) => !n) || keys.length < 2) return null;
+  const sets = keys.map((k) => g.adj.get(k) ?? new Map<string, Edge>());
+  const [first, ...rest] = sets;
+  const common: { node: ConnectionNode; links: Omit<ConnectionLink, "node" | "otherLinks" | "possibleDuplicates">[] }[] = [];
+  for (const other of first.keys()) {
+    if (keys.includes(other) || !rest.every((s) => s.has(other))) continue;
+    common.push({
+      node: g.nodes.get(other)!,
+      links: keys.map((k, i) => {
+        const { node: _n, otherLinks: _o, possibleDuplicates: _p, ...l } = toLink(g, k, other, sets[i].get(other)!);
+        return l;
+      }),
+    });
+  }
+  common.sort((x, y) => TYPE_ORDER[x.node.type] - TYPE_ORDER[y.node.type] || x.node.name.localeCompare(y.node.name));
+  // Direct links between the chosen names themselves.
+  const between: { from: ConnectionNode; to: ConnectionNode; link: Omit<ConnectionLink, "node" | "otherLinks" | "possibleDuplicates"> }[] = [];
+  keys.forEach((k, i) =>
+    keys.slice(i + 1).forEach((k2) => {
+      const e = g.adj.get(k)?.get(k2);
+      if (e) {
+        const { node: _n, otherLinks: _o, possibleDuplicates: _p, ...l } = toLink(g, k, k2, e);
+        between.push({ from: g.nodes.get(k)!, to: g.nodes.get(k2)!, link: l });
+      }
+    }),
+  );
+  return { nodes: nodes as ConnectionNode[], common, between };
+}

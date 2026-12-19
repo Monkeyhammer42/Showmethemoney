@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { getRecordRoute } from "@/lib/routes";
 import { ArrowRight, Minus } from "lucide-react";
-import { formatAmount, formatDates, recordWord, type ConnectionStep, type ConnectionNode, type ConnectionFlow, nodeHref, TYPE_LABEL } from "@/lib/connections";
+import { formatAmount, formatDates, recordWord, type ConnectionStep, type ConnectionNode, type ConnectionFlow, nodeHref, TYPE_LABEL, basisText } from "@/lib/connections";
 
 /** "Inferred" tag: the link rests on a name match or similar, not on an official identifier. */
 export function InferredTag() {
@@ -122,9 +122,11 @@ export function LinkFacts({
           .filter(Boolean)
           .join(" · ")}
       </p>
-      {!compact && step.sources.length > 0 && (
-        <p className="break-words text-xs text-[#505a5f]">Source: {step.sources.join(", ")}</p>
-      )}
+      <p className="break-words text-xs text-[#505a5f]">
+        <span className="font-bold">How we know: </span>
+        {basisText(step)}
+        {!compact && step.sources.length > 0 ? ` Source: ${step.sources.join(", ")}.` : ""}
+      </p>
       {step.recordIds.length > 0 && (
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
           {step.recordIds.map((id) => (

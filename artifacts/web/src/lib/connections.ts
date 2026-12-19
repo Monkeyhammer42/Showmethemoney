@@ -146,3 +146,59 @@ export function groupHeading(g: LinkGroup, name: string): { title: string; help:
       return { title: "Other links (no direction)", help: "Named together on a record, a meeting, or possibly the same person." };
   }
 }
+
+export type TimelineEvent = {
+  recordId: number;
+  date: string | null;
+  label: string;
+  title: string;
+  direction: "out" | "in" | "none";
+  verb: string | null;
+  other: ConnectionNode;
+  amount: number | null;
+  inferred: boolean;
+  source: string | null;
+};
+
+export function fetchTimeline(key: string, withKey?: string | null) {
+  const q = new URLSearchParams({ key });
+  if (withKey) q.set("with", withKey);
+  return getJson<{ node: ConnectionNode; events: TimelineEvent[]; truncated: boolean }>(`/api/connections/timeline?${q}`);
+}
+
+export type CommonResponse = {
+  nodes: ConnectionNode[];
+  common: { node: ConnectionNode; links: ConnectionStep[] }[];
+  between: { from: ConnectionNode; to: ConnectionNode; link: ConnectionStep }[];
+};
+
+export function fetchCommon(keys: string[]) {
+  return getJson<CommonResponse>(`/api/connections/common?keys=${encodeURIComponent(keys.join(","))}`);
+}
+
+/** How a link is known, in plain words. */
+export function basisText(step: Pick<ConnectionStep, "inferred" | "sources">): string {
+  if (step.inferred) return "Matched by name only. Not confirmed by an official identifier such as a company number.";
+  if (step.sources.length === 1 && step.sources[0] === "Companies House") return "Listed by Companies House.";
+  return "Both names appear in the official record.";
+}
+
+/** Which way, as a short phrase relative to the name being viewed. */
+export function directionWord(d: "out" | "in" | "none", name: string): string {
+  return d === "in" ? `To ${name}` : d === "out" ? `From ${name}` : "No direction";
+}
+
+/** Build a CSV file and start a download. */
+export function downloadCsv(filename: string, header: string[], rows: (string | number | null)[][]) {
+  const cell = (v: string | number | null) => {
+    const s = v == null ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const text = [header, ...rows].map((r) => r.map(cell).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

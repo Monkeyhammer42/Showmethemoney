@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getConnections, findChains, resolveConnectionKey, searchConnectionNodes } from "@workspace/db/queries";
+import { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 const one = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
@@ -37,6 +37,57 @@ router.get("/connections/chains", async (req, res) => {
   } catch (err) {
     console.error("[connections/chains]", err);
     res.status(500).json({ error: "Could not work out the chains" });
+  }
+});
+
+router.get("/connections/timeline", async (req, res) => {
+  try {
+    const key = await keyFrom(one(req.query.key));
+    if (!key) {
+      res.status(400).json({ error: "key must name a person, organisation or APPG, e.g. person:alex-sobel" });
+      return;
+    }
+    const withRef = one(req.query.with);
+    const withKey = withRef ? await keyFrom(withRef) : null;
+    if (withRef && !withKey) {
+      res.status(404).json({ error: "The second name could not be found" });
+      return;
+    }
+    const result = await getTimeline(key, { withKey });
+    if (!result) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(result);
+  } catch (err) {
+    console.error("[connections/timeline]", err);
+    res.status(500).json({ error: "Could not load the timeline" });
+  }
+});
+
+router.get("/connections/common", async (req, res) => {
+  try {
+    const refs = String(one(req.query.keys) ?? "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    const keys = (await Promise.all(refs.map(keyFrom))).filter((k): k is string => !!k);
+    if (keys.length < 2 || keys.length !== refs.length) {
+      res.status(400).json({ error: "Give two to four names, e.g. keys=person:alex-sobel,person:tom-tugendhat" });
+      return;
+    }
+    const result = await getCommonLinks(keys);
+    if (!result) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(result);
+  } catch (err) {
+    console.error("[connections/common]", err);
+    res.status(500).json({ error: "Could not work out what these names have in common" });
   }
 });
 

@@ -6,6 +6,10 @@ import { Container, PageIntro, Window } from "@/components/shared";
 import { NodePicker } from "@/components/connections/NodePicker";
 import { ConnectionTree } from "@/components/connections/ConnectionTree";
 import { FlowPicture } from "@/components/connections/FlowPicture";
+import { MoneyFlow } from "@/components/connections/MoneyFlow";
+import { ConnectionTable } from "@/components/connections/ConnectionTable";
+import { ConnectionTimeline } from "@/components/connections/ConnectionTimeline";
+import { CommonMode } from "@/components/connections/CommonLinks";
 import { LinkFacts, NodeMeta, NodeName } from "@/components/connections/LinkFacts";
 import { fetchChains, fetchConnections, type ConnectionNode } from "@/lib/connections";
 
@@ -26,7 +30,8 @@ export default function Connections() {
   const search = useSearch();
   const [, navigate] = useLocation();
   const params = React.useMemo(() => new URLSearchParams(search), [search]);
-  const mode: "explore" | "path" = params.get("mode") === "path" || params.get("to") ? "path" : "explore";
+  const mode: "explore" | "path" | "common" =
+    params.get("mode") === "common" ? "common" : params.get("mode") === "path" || params.get("to") ? "path" : "explore";
 
   const setParams = (next: Record<string, string | null>) => {
     const p = new URLSearchParams(search);
@@ -42,7 +47,7 @@ export default function Connections() {
     <Container className="py-10">
       <PageIntro
         title="Connections"
-        description="Follow published records from one name to the next, as many steps as you like, or ask how two names are connected. Every step links to the records behind it."
+        description="Follow published records from one name to the next, ask how two names are connected, or see what several names have in common. Every step links to the records behind it."
       />
       <nav aria-label="Ways to explore" className="mb-6 flex flex-wrap gap-2">
         <Link href={`/connections${params.get("start") ? `?start=${encodeURIComponent(params.get("start")!)}` : ""}`} className={tabCls} aria-current={mode === "explore" ? "page" : undefined}>
@@ -55,9 +60,19 @@ export default function Connections() {
         >
           How are two names connected?
         </Link>
+        <Link href="/connections?mode=common" className={tabCls} aria-current={mode === "common" ? "page" : undefined}>
+          What do names have in common?
+        </Link>
       </nav>
       {mode === "explore" ? (
-        <ExploreMode startKey={params.get("start") ?? params.get("explore") ?? params.get("entity")} onStart={(k) => setParams({ start: k, explore: null, entity: null, label: null, slug: null })} />
+        <ExploreMode
+          startKey={params.get("start") ?? params.get("explore") ?? params.get("entity")}
+          onStart={(k) => setParams({ start: k, explore: null, entity: null, label: null, slug: null })}
+          view={(params.get("view") as ViewId) ?? "picture"}
+          onView={(v) => setParams({ view: v === "picture" ? null : v })}
+        />
+      ) : mode === "common" ? (
+        <CommonMode keys={(params.get("names") ?? "").split(",").filter(Boolean)} onKeys={(k) => setParams({ names: k.join(",") || null })} />
       ) : (
         <PathMode
           fromKey={params.get("from")}
@@ -71,10 +86,28 @@ export default function Connections() {
   );
 }
 
-function ExploreMode({ startKey, onStart }: { startKey: string | null; onStart: (k: string | null) => void }) {
+const VIEWS = [
+  { id: "picture", label: "Picture", help: "Arrows show which way money, gifts, support, shares or roles went. Choose a name to see the records, then put it in the middle to keep going." },
+  { id: "money", label: "Money flow", help: "Stated amounts going to and from this name, drawn as bands. Choose a name to move to it." },
+  { id: "table", label: "Table", help: "Every link in rows. Sort by any column and download as a CSV file." },
+  { id: "timeline", label: "Timeline", help: "Every record in date order. Narrow it to the records shared with one other name." },
+  { id: "list", label: "List", help: "Open any name to see what it is linked to. Keep going as far as you like." },
+] as const;
+type ViewId = (typeof VIEWS)[number]["id"];
+
+function ExploreMode({
+  startKey,
+  onStart,
+  view,
+  onView,
+}: {
+  startKey: string | null;
+  onStart: (k: string | null) => void;
+  view: ViewId;
+  onView: (v: ViewId) => void;
+}) {
   const start = useNodeFromKey(startKey);
-  const [view, setView] = React.useState<"picture" | "list">("picture");
-  const showPicture = view === "picture";
+  const current = VIEWS.find((v) => v.id === view) ?? VIEWS[0];
 
   return (
     <div className="space-y-6">
@@ -86,34 +119,32 @@ function ExploreMode({ startKey, onStart }: { startKey: string | null; onStart: 
             That name could not be found.
           </p>
         )}
+        {!startKey && (
+          <p className="mt-2 text-sm text-[#3f474b]">
+            Type a person, organisation or APPG, then choose how to see its links: a picture, a money flow chart, a table, a timeline or a list.
+          </p>
+        )}
       </div>
       {start.data && (
-        <Window
-          title={`Linked to ${start.data.name}`}
-          bodyClassName="p-4"
-          actions={
-            (
-              <div className="flex gap-1" role="group" aria-label="View">
-                <button type="button" className="btn-bevel !py-0.5 text-xs" aria-pressed={view === "picture"} onClick={() => setView("picture")}>
-                  Picture
-                </button>
-                <button type="button" className="btn-bevel !py-0.5 text-xs" aria-pressed={view === "list"} onClick={() => setView("list")}>
-                  List
-                </button>
-              </div>
-            )
-          }
-        >
+        <Window title={`Linked to ${start.data.name}`} bodyClassName="p-4">
+          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="How to show the links">
+            {VIEWS.map((v) => (
+              <button key={v.id} type="button" className="btn-bevel !py-1 text-sm" aria-pressed={current.id === v.id} onClick={() => onView(v.id)}>
+                {v.label}
+              </button>
+            ))}
+          </div>
           <p className="mb-4 text-sm text-[#3f474b]">
-            {showPicture
-              ? "Arrows show which way money, gifts, support, shares or roles went. Choose a name to see the records, then put it in the middle to keep going."
-              : "Open any name to see what it is linked to. Keep going as far as you like."}{" "}
-            {showPicture ? "" : "Dashed borders mark inferred links (matched by name only). "}
+            {current.help}{" "}
             <Link href={`/connections?mode=path&from=${encodeURIComponent(start.data.key)}`} className="link">
               How is {start.data.name} connected to someone else?
             </Link>
           </p>
-          {showPicture ? <FlowPicture start={start.data} /> : <ConnectionTree rootKey={start.data.key} rootName={start.data.name} />}
+          {current.id === "picture" && <FlowPicture start={start.data} />}
+          {current.id === "money" && <MoneyFlow start={start.data} onFollow={(n) => onStart(n.key)} />}
+          {current.id === "table" && <ConnectionTable start={start.data} />}
+          {current.id === "timeline" && <ConnectionTimeline start={start.data} />}
+          {current.id === "list" && <ConnectionTree rootKey={start.data.key} rootName={start.data.name} />}
         </Window>
       )}
     </div>
