@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +28,7 @@ export type SecondJobsPerson = { name: string; slug: string | null; party: strin
 function day(d: string | null) {
   if (!d) return "";
   const x = new Date(d);
-  return Number.isNaN(x.getTime()) ? d : x.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(x.getTime()) ? d : shortDate(x);
 }
 const hrs = (h: number | null) => (h == null ? "hours not given" : `${h.toLocaleString("en-GB")} ${h === 1 ? "hour" : "hours"}`);
 

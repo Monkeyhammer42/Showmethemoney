@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { Link, useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +29,7 @@ const span = (a: string | null, b: string | null) => (!a && !b ? "no dates given
 function day(d: string | null) {
   if (!d) return "No date given";
   const x = new Date(d);
-  return Number.isNaN(x.getTime()) ? d : x.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(x.getTime()) ? d : shortDate(x);
 }
 const KIND_LABEL = Object.fromEntries(SWIM_KINDS.map((k) => [k.kind, k.label])) as Record<SwimKind, string>;
 

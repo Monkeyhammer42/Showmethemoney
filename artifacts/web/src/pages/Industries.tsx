@@ -113,7 +113,7 @@ function Section({ title, part, whoLabel, allLabel, color, intro, fileName }: { 
         </button>
         <ShareCardButton
           title={`${title}${who ? `: ${who}` : ""}`}
-          facts={bars.filter((b) => b.total).slice(0, 6).map((b) => `${b.industry}: ${formatAmount(b.total)} stated (${b.count} records)`)}
+          facts={bars.filter((b) => b.total).slice(0, 6).map((b) => `${b.industry}: ${formatAmount(b.total)} stated (${b.count} ${b.count === 1 ? "record" : "records"})`)}
           fileName={fileName}
         />
       </div>

@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { Link } from "wouter";
 import { getRecordRoute } from "@/lib/routes";
@@ -50,7 +51,7 @@ const t = (d: string) => new Date(d + "T00:00:00Z").getTime();
 function day(d: string | null) {
   if (!d) return "No date given";
   const x = new Date(d);
-  return Number.isNaN(x.getTime()) ? d : x.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(x.getTime()) ? d : shortDate(x);
 }
 
 export type SwimSpan = { lane: string; label: string; start: string; end: string | null; kind: "role" | "job" | "company" };

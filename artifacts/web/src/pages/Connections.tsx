@@ -1,4 +1,5 @@
 import * as React from "react";
+import { UnlinkedNames } from "@/components/connections/UnlinkedNames";
 import { Link, useSearch, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownUp, Loader2 } from "lucide-react";
@@ -145,6 +146,7 @@ function ExploreMode({
           {current.id === "table" && <ConnectionTable start={start.data} />}
           {current.id === "timeline" && <ConnectionTimeline start={start.data} />}
           {current.id === "list" && <ConnectionTree rootKey={start.data.key} rootName={start.data.name} />}
+          <UnlinkedNames nodeKey={start.data.key} name={start.data.name} />
         </Window>
       )}
     </div>

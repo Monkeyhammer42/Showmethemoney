@@ -77,15 +77,18 @@ export default function ExplainDataPanel({ sources, note, confidenceDecay, prove
 
           {extractionVsSource && (
             <div>
-              <div className="text-sm font-semibold text-foreground">Extraction vs source (v1)</div>
+              <div className="text-sm font-semibold text-foreground">What we read from the source</div>
               <div className="mt-1 text-xs text-muted-foreground">
-                Extracted fields: <span className="font-medium">{extractionVsSource.extractedSummary}</span>
+                Read as: <span className="font-medium">{extractionVsSource.extractedSummary}</span>
               </div>
               <div className="mt-3">
                 {extractionVsSource.rawSnippet ? (
+                  <details>
+                  <summary className="cursor-pointer text-sm link">Show the row exactly as the source gave it (technical)</summary>
                   <pre tabIndex={0} aria-label="Original source data" className="bg-slate-900 text-white text-xs leading-relaxed p-4 rounded-lg overflow-auto max-h-64 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                     {extractionVsSource.rawSnippet}
                   </pre>
+                  </details>
                 ) : (
                   <div className="text-sm text-muted-foreground italic">No raw snippet stored for this record.</div>
                 )}

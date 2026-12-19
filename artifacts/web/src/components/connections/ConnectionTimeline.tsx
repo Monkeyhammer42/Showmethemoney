@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -16,7 +17,7 @@ function monthKey(d: string | null) {
 function dayText(d: string | null) {
   if (!d) return "";
   const dt = new Date(d);
-  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(dt.getTime()) ? d : shortDate(dt);
 }
 
 /** The sentence for one record, with names in the right order. */

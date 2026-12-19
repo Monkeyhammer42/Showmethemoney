@@ -124,7 +124,7 @@ export function PatternsPanel(props: {
         howToRead="High / medium / low counts describe our internal evidence bands (how tightly each row maps to source material)—not whether someone did something wrong. Follow the Sample links to read the actual records."
       >
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Tip: cross-check with the timeline above. A big cluster on one day is normal around publication cycles.
+          Tip: compare with the timeline on this page. A big cluster on one day is normal around publication cycles.
         </p>
       </SupportiveSection>
 
@@ -133,7 +133,7 @@ export function PatternsPanel(props: {
           variant="warm"
           kicker="Same calendar day"
           title="Same-day clusters"
-          whyWeShowThis="If multiple qualifying records share the exact **publication or filing date**, we group them. Seeing five donations on the same day might mean a batch update, a deadline, or coincidence—we show the fact so you can explore."
+          whyWeShowThis="If multiple qualifying records share the exact publication or filing date, we group them. Seeing five donations on the same day might mean a batch update, a deadline, or coincidence—we show the fact so you can explore."
           howToRead="Each card is one date. The count is how many records matched. Open Sample to jump to real record pages."
         >
           {!sameDayClusters.length ? (

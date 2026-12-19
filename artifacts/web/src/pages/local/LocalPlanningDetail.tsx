@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { useParams, Link } from "wouter";
 import { Container, Card, EmptyState } from "@/components/shared";
@@ -123,7 +124,7 @@ export default function LocalPlanningDetail() {
           {application.decidedAt && (
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Decided</dt>
-              <dd className="mt-1 text-foreground">{new Date(application.decidedAt).toLocaleDateString()}</dd>
+              <dd className="mt-1 text-foreground">{shortDate(application.decidedAt)}</dd>
             </div>
           )}
           {council && (

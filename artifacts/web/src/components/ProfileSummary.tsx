@@ -15,6 +15,7 @@ type Summary = {
   latest: { recordId: number; title: string; date: string | null } | null;
   crossChecks: { id: string; count: number }[];
   secondJobs: number;
+  sameName?: { name: string; slug: string }[];
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
@@ -122,6 +123,23 @@ export function ProfileSummary({ type, slug, bare = false }: { type: "person" | 
             </div>
           ) : (
             total > 0 && <p className="text-sm">{type === "person" ? "They do" : "It does"} not appear in any cross-check in our data.</p>
+          )}
+          {(s.sameName?.length ?? 0) > 0 && (
+            <div className="border-l-4 border-[#505a5f] pl-3 text-sm">
+              <p className="font-bold">Possibly the same organisation (not merged)</p>
+              <p>
+                {s.sameName!.length === 1 ? "Another page has" : `${s.sameName!.length} other pages have`} the same name, or the same name written differently:{" "}
+                {s.sameName!.map((o, i) => (
+                  <React.Fragment key={o.slug}>
+                    {i > 0 && ", "}
+                    <Link href={`/organisation/${o.slug}`} className="link">
+                      {o.name}
+                    </Link>
+                  </React.Fragment>
+                ))}
+                . The registers do not say whether they are the same body, so the records are kept apart. Check each page.
+              </p>
+            </div>
           )}
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <Link href={`/trail/${type}/${slug}`} className="link font-bold">

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Container, ProfileHeader, Card, Badge, EmptyState } from "@/components/shared";
 import { Loader2, AlertCircle, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, shortDate } from "@/lib/format";
 import { getOrganisationRoute, getPersonRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
@@ -207,7 +207,7 @@ export default function AppgProfile() {
                           {m.activity.votes.length === 0 && <li className="text-xs text-muted-foreground">No recent votes in sample.</li>}
                           {m.activity.votes.map((v) => (
                             <li key={v.id} className="text-xs text-foreground">
-                              {v.date ? new Date(v.date).toLocaleDateString("en-GB") : "Unknown"} · {v.voted}
+                              {v.date ? shortDate(v.date) : "Unknown"} · {v.voted}
                               {v.title ? ` · ${v.title}` : ""}
                             </li>
                           ))}

@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, getMapData } from "@workspace/db/queries";
+import { getConnections, findChains, resolveConnectionKey,
+  getUnlinkedNames, searchConnectionNodes, getTimeline, getCommonLinks, getMapData } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 const one = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
@@ -104,6 +105,21 @@ router.get("/connections/map", async (req, res) => {
   } catch (err) {
     console.error("[connections/map]", err);
     res.status(500).json({ error: "Could not load the map" });
+  }
+});
+
+router.get("/connections-unlinked/:type/:id", async (req, res) => {
+  try {
+    const key = await resolveConnectionKey(req.params.type, req.params.id);
+    if (!key) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.set("Cache-Control", "public, max-age=300");
+    res.json({ data: await getUnlinkedNames(key) });
+  } catch (err) {
+    console.error("[connections-unlinked]", err);
+    res.status(500).json({ error: "Could not load names" });
   }
 });
 

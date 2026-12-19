@@ -3,13 +3,13 @@ import { format, parseISO, isValid } from "date-fns";
 export function formatDate(dateStr?: string | null): string {
   if (!dateStr) return "Unknown date";
   const date = parseISO(dateStr);
-  return isValid(date) ? format(date, "dd MMM yyyy") : dateStr;
+  return isValid(date) ? format(date, "d MMM yyyy") : dateStr;
 }
 
 export function formatDateTime(dateStr?: string | null): string {
   if (!dateStr) return "Unknown date/time";
   const date = parseISO(dateStr);
-  return isValid(date) ? format(date, "dd MMM yyyy 'at' HH:mm") : dateStr;
+  return isValid(date) ? format(date, "d MMM yyyy 'at' HH:mm") : dateStr;
 }
 
 export function formatMoney(amount?: string | null): string {
@@ -150,4 +150,11 @@ export function formatSourceTypeLabel(type: string): string {
     appg_register: "Register of APPGs",
   };
   return map[type.toLowerCase()] || type.replace(/_/g, " ");
+}
+
+/** One date style everywhere: "3 Sep 2026". */
+export function shortDate(d?: string | Date | null): string {
+  if (!d) return "";
+  const date = d instanceof Date ? d : new Date(d);
+  return isValid(date) ? format(date, "d MMM yyyy") : String(d);
 }

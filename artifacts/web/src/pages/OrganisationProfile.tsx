@@ -19,7 +19,7 @@ import {
   ExternalLink,
   Building2,
 } from "lucide-react";
-import { formatMoney, extractAmountFromText, formatDate } from "@/lib/format";
+import { formatMoney, extractAmountFromText, formatDate, shortDate } from "@/lib/format";
 import {
   splitFinancialTotals,
   countRecordsByFlow,
@@ -818,7 +818,7 @@ export default function OrganisationProfile() {
                         <ul className="space-y-1">
                           {m.activity.votes.map((v) => (
                             <li key={v.id} className="text-xs text-foreground">
-                              {v.date ? new Date(v.date).toLocaleDateString("en-GB") : "Unknown"} · {v.voted}
+                              {v.date ? shortDate(v.date) : "Unknown"} · {v.voted}
                             </li>
                           ))}
                         </ul>

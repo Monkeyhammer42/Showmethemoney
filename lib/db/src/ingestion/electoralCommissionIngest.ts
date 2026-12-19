@@ -80,6 +80,13 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
       excerpt:
         "Bulk import of Electoral Commission donations from the public register (paginated).",
     });
+    // Older summaries read "A cash of £…"; reword them the same way as new ones.
+    const reworded = await pool.query(`
+      update records set summary = regexp_replace(summary,
+        '^A ([a-z ]+) of £([0-9.,]+) was recorded from (.*), according to Electoral Commission records\\.$',
+        'Electoral Commission records show a donation of £\\2 (type: \\1) from \\3.')
+      where record_type = 'donation' and summary ~ '^A [a-z ]+ of £[0-9.,]+ was recorded from '`);
+    if (reworded.rowCount) console.log(`[EC ingest] ${reworded.rowCount} donation summaries reworded`);
     console.log("[EC ingest] Source ready, fetching from EC API...");
     const pageSize = parseInt(process.env.EC_PAGE_SIZE || "5000", 10);
     if (!Number.isFinite(pageSize) || pageSize <= 0) {
@@ -346,7 +353,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
 
           const record = await upsertCanonicalRecord({
             title,
-            summary: `A ${donationType?.toLowerCase() || "donation"} of £${amount.toLocaleString("en-GB", { minimumFractionDigits: 2 })} was recorded from ${donorName} to ${recipientName}, according to Electoral Commission records.`,
+            summary: `Electoral Commission records show a donation of £${amount.toLocaleString("en-GB", { minimumFractionDigits: 2 })}${donationType ? ` (type: ${donationType.toLowerCase()})` : ""} from ${donorName} to ${recipientName}.`,
             recordType: "donation",
             date: acceptedDate ?? receivedDate,
             amount: amount.toFixed(2),

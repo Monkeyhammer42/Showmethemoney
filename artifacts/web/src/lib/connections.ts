@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 // Shared types and helpers for the connections views (tree, path finder, picture).
 // All data comes from /api/connections/*.
 import { getEntityRoute } from "@/lib/routes";
@@ -111,7 +112,7 @@ export function formatAmount(n: number | null): string | null {
 function fmtDate(d: string): string {
   const dt = new Date(d);
   if (Number.isNaN(dt.getTime())) return d;
-  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return shortDate(dt);
 }
 
 export function formatDates(first: string | null, last: string | null): string | null {

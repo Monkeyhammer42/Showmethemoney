@@ -663,3 +663,33 @@ export async function getMapData(opts: { linkKey?: string | null; kind?: string 
   }
   return { link, kinds: [...kinds].sort(), seats };
 }
+
+
+/**
+ * Names that a person's records give (gift givers, hosts, people met) but that are not linked to
+ * a page on this site, because the source gives only the name as written. Listed so that nothing
+ * the profile shows goes missing here.
+ */
+export async function getUnlinkedNames(key: string) {
+  const [type, id] = key.split(":");
+  if (type !== "person" || !/^\d+$/.test(id ?? "")) return [];
+  const r = await db.execute(sql`
+    select trim(split_part(title, ' – ', 2)) as name,
+      case when title ilike 'Ministerial gift%' then 'Gift'
+           when title ilike 'Ministerial hospitality%' then 'Hospitality'
+           when title ilike 'Ministerial meeting%' then 'Meeting'
+           when title ilike 'Ministerial travel%' then 'Travel'
+           else 'Other' end as kind,
+      count(*)::int as count, min(date)::date::text as first, max(date)::date::text as last,
+      array_agg(id order by date desc) as record_ids
+    from records
+    where person_id = ${Number(id)} and organisation_id is null and recipient_organisation_id is null
+      and external_id_type = 'ministers_transparency'
+      and review_status in ('auto_ingested', 'human_checked', 'corrected')
+      and position(' – ' in title) > 0
+    group by 1, 2
+    order by lower(trim(split_part(title, ' – ', 2))), 2`);
+  return (r.rows as { name: string; kind: string; count: number; first: string | null; last: string | null; record_ids: number[] }[])
+    .filter((x) => x.name)
+    .map((x) => ({ name: x.name, kind: x.kind, count: x.count, first: x.first, last: x.last, recordIds: x.record_ids.slice(0, 20) }));
+}

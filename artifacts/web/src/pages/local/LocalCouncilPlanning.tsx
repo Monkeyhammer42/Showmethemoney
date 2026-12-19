@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { useParams, Link } from "wouter";
 import { Container, Card, PageIntro, EmptyState } from "@/components/shared";
@@ -114,7 +115,7 @@ export default function LocalCouncilPlanning() {
                         <p className="text-xs text-muted-foreground mt-1">
                           {p.status ?? ""}
                           {p.status && p.decidedAt ? " · " : ""}
-                          {p.decidedAt ? new Date(p.decidedAt).toLocaleDateString() : ""}
+                          {p.decidedAt ? shortDate(p.decidedAt) : ""}
                         </p>
                       )}
                     </div>

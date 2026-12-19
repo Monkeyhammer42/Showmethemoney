@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { Link, useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -41,7 +42,7 @@ const otherKey = (i: Item) => (i.organisation ? `o${i.organisation.id}` : `t${no
 function dayText(d: string | null) {
   if (!d) return "No date given";
   const dt = new Date(d);
-  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(dt.getTime()) ? d : shortDate(dt);
 }
 
 export function DepartmentsIndex() {

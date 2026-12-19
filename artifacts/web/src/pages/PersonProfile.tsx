@@ -3,7 +3,7 @@ import { ProfileSummary } from "@/components/ProfileSummary";
 import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
-import { formatPersonSubtitle, formatPersonSubtitleWithLocal, formatMoney, extractAmountFromText } from "@/lib/format";
+import { formatPersonSubtitle, formatPersonSubtitleWithLocal, formatMoney, extractAmountFromText, shortDate } from "@/lib/format";
 import {
   splitFinancialTotals,
   countRecordsByFlow,
@@ -364,10 +364,10 @@ export default function PersonProfile() {
                         {(parliament.membershipFrom || parliament.membershipEnd) && (
                           <div className="text-xs text-muted-foreground mt-2">
                             {parliament.membershipFrom && (
-                              <span>From {new Date(parliament.membershipFrom).toLocaleDateString("en-GB")}</span>
+                              <span>From {shortDate(parliament.membershipFrom)}</span>
                             )}
                             {parliament.membershipEnd && (
-                              <span className="ml-2">To {new Date(parliament.membershipEnd).toLocaleDateString("en-GB")}</span>
+                              <span className="ml-2">To {shortDate(parliament.membershipEnd)}</span>
                             )}
                           </div>
                         )}
@@ -408,7 +408,7 @@ export default function PersonProfile() {
                             {parliamentActivity.votes.slice(0, 5).map((v) => (
                               <li key={v.id} className="rounded-lg border border-border/60 p-3 bg-muted/20">
                                 <div className="text-xs text-muted-foreground">
-                                  {v.date ? new Date(v.date).toLocaleDateString("en-GB") : "Unknown date"} · {v.voted}
+                                  {v.date ? shortDate(v.date) : "Unknown date"} · {v.voted}
                                   {v.divisionNumber != null ? ` · Division #${v.divisionNumber}` : ""}
                                 </div>
                                 <div className="text-sm text-foreground mt-1">{v.title}</div>
@@ -430,7 +430,7 @@ export default function PersonProfile() {
                             {parliamentActivity.writtenQuestions.slice(0, 4).map((q) => (
                               <li key={q.id} className="rounded-lg border border-border/60 p-3 bg-muted/20">
                                 <div className="text-xs text-muted-foreground">
-                                  {q.dateTabled ? `Tabled ${new Date(q.dateTabled).toLocaleDateString("en-GB")}` : "Tabled date unknown"}
+                                  {q.dateTabled ? `Tabled ${shortDate(q.dateTabled)}` : "Tabled date unknown"}
                                   {q.answeringBody ? ` · ${q.answeringBody}` : ""}
                                   {q.uin ? ` · UIN ${q.uin}` : ""}
                                 </div>
@@ -453,7 +453,7 @@ export default function PersonProfile() {
                             {parliamentActivity.contributions.slice(0, 4).map((c, idx) => (
                               <li key={`${c.debateId ?? "debate"}-${idx}`} className="rounded-lg border border-border/60 p-3 bg-muted/20">
                                 <div className="text-xs text-muted-foreground">
-                                  {c.sittingDate ? new Date(c.sittingDate).toLocaleDateString("en-GB") : "Unknown date"}
+                                  {c.sittingDate ? shortDate(c.sittingDate) : "Unknown date"}
                                   {c.house ? ` · ${c.house}` : ""}
                                   {c.section ? ` · ${c.section}` : ""}
                                 </div>
@@ -479,7 +479,7 @@ export default function PersonProfile() {
                             {parliamentActivity.edms.slice(0, 3).map((e) => (
                               <li key={e.id} className="rounded-lg border border-border/60 p-3 bg-muted/20">
                                 <div className="text-xs text-muted-foreground">
-                                  {e.dateTabled ? new Date(e.dateTabled).toLocaleDateString("en-GB") : "Unknown date"}
+                                  {e.dateTabled ? shortDate(e.dateTabled) : "Unknown date"}
                                   {e.number ? ` · EDM ${e.number}` : ""}
                                   {` · ${e.sponsorsCount} sponsor${e.sponsorsCount === 1 ? "" : "s"}`}
                                 </div>
@@ -694,7 +694,7 @@ export default function PersonProfile() {
                       <div className="text-sm text-muted-foreground">
                         <div>
                           <span className="font-medium">{formatMoney(d.totalAmount)}</span>{" "}
-                          <span className="text-xs">({d.recordCount ?? d.donationCount} records)</span>
+                          <span className="text-xs">({d.recordCount ?? d.donationCount} {(d.recordCount ?? d.donationCount) === 1 ? "record" : "records"})</span>
                         </div>
                         <div className="text-xs text-muted-foreground mt-0.5">
                           {d.relationLabel ?? (d.hasInterest ? "Donations and declared interests" : "Donations")}

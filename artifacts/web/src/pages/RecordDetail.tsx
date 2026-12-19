@@ -335,7 +335,7 @@ export default function RecordDetail() {
                 recordDate: lineage?.recordDate ?? record.date,
               }}
               extractionVsSource={{
-                extractedSummary: `Canonical: ${formatRecordTypeLabel(record.recordType)}${record.amount ? ` · ${record.amount}` : ""}`,
+                extractedSummary: `${formatRecordTypeLabel(record.recordType)}${record.amount ? ` · ${formatMoney(record.amount)}` : ""}`,
                 rawSnippet: rawSnippet?.rawSnippet ?? null,
               }}
             />

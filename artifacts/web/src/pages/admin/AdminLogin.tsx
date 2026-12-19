@@ -52,8 +52,7 @@ export default function AdminLogin() {
             <h1 className="text-xl font-semibold text-foreground">Admin sign-in</h1>
           </div>
           <p className="text-sm text-muted-foreground mb-6">
-            Enter the admin key configured as <code className="text-xs bg-slate-100 px-1 rounded">ADMIN_API_KEY</code> on the API
-            server.
+            For site maintainers only. Enter your admin key.
           </p>
           <form onSubmit={onSubmit} className="space-y-4">
             <label className="block">

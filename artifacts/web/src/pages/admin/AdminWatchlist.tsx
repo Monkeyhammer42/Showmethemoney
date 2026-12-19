@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/format";
 import * as React from "react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Card, EmptyState, Badge } from "@/components/shared";
@@ -236,7 +237,7 @@ export default function AdminWatchlist() {
                   </Badge>
                   {entry.lastCheckedAt && (
                     <span className="text-xs text-muted-foreground">
-                      Last checked: {new Date(entry.lastCheckedAt).toLocaleDateString()}
+                      Last checked: {shortDate(entry.lastCheckedAt)}
                     </span>
                   )}
                 </div>

@@ -175,9 +175,9 @@ export function TimelineAnalyticsV2(props: {
     <div className="space-y-8 mb-12">
       <SupportiveSection
         variant="vivid"
-        kicker="You’re not alone reading this"
+        kicker="About these charts"
         title="Timeline analysis — what you’re looking at"
-        whyWeShowThis="Public disclosures arrive at different speeds and in different shapes. This section turns raw dates into four friendly views: how the mix of disclosure types shifts over time, where there were long gaps with no new entries, how quickly rows entered our database compared to their official dates, and (optionally) a raw overlay. Nothing here is a verdict—only context so you can dig into the underlying records with confidence."
+        whyWeShowThis="Public disclosures arrive at different speeds and in different shapes. This section turns raw dates into four views: how the mix of disclosure types shifts over time, where there were long gaps with no new entries, how quickly rows entered our database compared to their official dates, and (optionally) a raw overlay. Nothing here is a verdict—only context so you can dig into the underlying records with confidence."
         howToRead="Use the time and record-type filters at the top of the profile to narrow what’s included. Empty charts usually mean “no data for this slice,” not an error. When in doubt, open the linked records and sources."
         footnote="All metrics are computed from data already in this app. They can’t capture activity that was never published in the sources we ingest."
       >
@@ -190,7 +190,7 @@ export function TimelineAnalyticsV2(props: {
             {showOverlay ? "Hide raw date overlay" : "Show raw date overlay"}
           </button>
           <Badge variant="outline" className="text-xs">
-            Optional · for transparency nerds
+            Optional · more detail
           </Badge>
         </div>
       </SupportiveSection>

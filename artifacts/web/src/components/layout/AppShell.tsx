@@ -171,7 +171,6 @@ export function SiteFooter() {
                   Report an issue
                 </button>
               </li>
-              <li><Link href="/admin" className={linkCls}>Admin</Link></li>
             </ul>
           </div>
         </div>

@@ -118,6 +118,20 @@ export async function getSummary(type: "person" | "organisation", slug: string) 
       secondJobs = 0; // table not created yet
     }
   }
+  // Organisations whose names are the same once case, spaces, punctuation and "Limited/Ltd/PLC"
+  // are ignored. Shown so readers can check both pages; never merged (a name match is not proof).
+  let sameName: { name: string; slug: string }[] = [];
+  if (type === "organisation") {
+    const norm = (col: ReturnType<typeof sql>) =>
+      sql`regexp_replace(regexp_replace(lower(${col}), '[^a-z0-9]', '', 'g'), '(limited|ltd|plc)$', '')`;
+    const r = await db.execute(sql`
+      select o.name, o.slug from organisations o, organisations me
+      where me.id = ${id} and o.id <> me.id and o.slug is not null
+        and length(${norm(sql`me.name`)}) >= 3
+        and ${norm(sql`o.name`)} = ${norm(sql`me.name`)}
+      order by o.name limit 10`);
+    sameName = r.rows as { name: string; slug: string }[];
+  }
   const lt = latest.rows[0] as any;
   return {
     name: ent.name,
@@ -132,5 +146,6 @@ export async function getSummary(type: "person" | "organisation", slug: string) 
     latest: lt ? { recordId: Number(lt.id), title: String(lt.title), date: iso(lt.date) } : null,
     crossChecks: await crossCheckHits(type, id, slug),
     secondJobs,
+    sameName,
   };
 }
