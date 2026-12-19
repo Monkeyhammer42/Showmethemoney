@@ -363,3 +363,62 @@ export async function getSecondJobs(personSlug?: string) {
   }
   return [...people.values()].map((p) => ({ ...p, jobs: [...p.jobs.values()].sort((a, b) => (a.payer ?? "").localeCompare(b.payer ?? "")) }));
 }
+
+/** Donor groups used in "donations over time". Public funds are kept apart: they are state money, not gifts. */
+export const DONOR_GROUPS = ["People", "Companies", "Trade unions", "Public funds", "Other donors"] as const;
+export type DonorGroup = (typeof DONOR_GROUPS)[number];
+
+export type MoneyOverTime = {
+  parties: { name: string; slug: string | null; total: number; count: number; quarters: { q: string; groups: Partial<Record<DonorGroup, { amount: number; count: number }>> }[] }[];
+  firstQuarter: string | null;
+  lastQuarter: string | null;
+  otherRecipients: { count: number; amount: number };
+};
+
+let motCache: { at: number; data: MoneyOverTime } | null = null;
+
+/** Donations reported to the Electoral Commission, per party, per quarter, split by donor type. */
+export async function getMoneyOverTime(): Promise<MoneyOverTime> {
+  if (motCache && Date.now() - motCache.at < 10 * 60_000) return motCache.data;
+  const rows = await db.execute(sql`
+    select o.name, o.slug, to_char(date_trunc('quarter', r.date), 'YYYY-MM-DD') as q,
+      case when d.donor_type = 'Individual' then 'People'
+           when d.donor_type in ('Company', 'Limited Liability Partnership') then 'Companies'
+           when d.donor_type = 'Trade Union' then 'Trade unions'
+           when d.donor_type = 'Public Fund' then 'Public funds'
+           else 'Other donors' end as grp,
+      sum(r.amount)::float8 as amount, count(*)::int as n
+    from records r
+    join donation_details d on d.record_id = r.id
+    join organisations o on o.id = r.recipient_organisation_id
+    where r.record_type = 'donation' and r.date is not null and r.amount is not null
+      and r.review_status in ('auto_ingested', 'human_checked', 'corrected')
+      and o.org_type ilike '%political party%'
+    group by 1, 2, 3, 4`);
+  const other = await db.execute(sql`
+    select count(*)::int as n, coalesce(sum(r.amount), 0)::float8 as amount
+    from records r left join organisations o on o.id = r.recipient_organisation_id
+    where r.record_type = 'donation' and r.review_status in ('auto_ingested', 'human_checked', 'corrected')
+      and (o.id is null or coalesce(o.org_type, '') not ilike '%political party%')`);
+  const byParty = new Map<string, MoneyOverTime["parties"][number]>();
+  let first: string | null = null;
+  let last: string | null = null;
+  for (const r of rows.rows as any[]) {
+    const key = `${r.name}|${r.slug}`;
+    let p = byParty.get(key);
+    if (!p) byParty.set(key, (p = { name: String(r.name), slug: r.slug ?? null, total: 0, count: 0, quarters: [] }));
+    let q = p.quarters.find((x) => x.q === r.q);
+    if (!q) p.quarters.push((q = { q: String(r.q), groups: {} }));
+    q.groups[r.grp as DonorGroup] = { amount: Number(r.amount), count: Number(r.n) };
+    p.total += Number(r.amount);
+    p.count += Number(r.n);
+    if (!first || r.q < first) first = r.q;
+    if (!last || r.q > last) last = r.q;
+  }
+  const parties = [...byParty.values()].sort((a, b) => a.name.localeCompare(b.name));
+  for (const p of parties) p.quarters.sort((a, b) => a.q.localeCompare(b.q));
+  const o = other.rows[0] as any;
+  const data: MoneyOverTime = { parties, firstQuarter: first, lastQuarter: last, otherRecipients: { count: Number(o?.n ?? 0), amount: Number(o?.amount ?? 0) } };
+  motCache = { at: Date.now(), data };
+  return data;
+}
