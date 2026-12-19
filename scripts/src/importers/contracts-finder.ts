@@ -6,6 +6,9 @@
  * The buyer (the public body) is stored as an organisation too.
  * Contact names, emails and phone numbers in the notices are not stored.
  *
+ * Awards of CONTRACTS_LARGE_AWARD (default £10m) or more are also kept when the supplier is not yet on the
+ * site, as long as the notice gives the supplier's Companies House number; the supplier is then added.
+ *
  * Env: CONTRACTS_FROM (YYYY-MM-DD; default: 8 days before the last successful run, or 2 years
  *      back on the first run), CONTRACTS_TO (default today)
  */
@@ -102,6 +105,8 @@ async function main() {
   let created = 0;
   let updated = 0;
   let scanned = 0;
+  let addedSuppliers = 0;
+  const LARGE_AWARD = Number(process.env.CONTRACTS_LARGE_AWARD || 10_000_000);
   try {
     // One month at a time keeps each cursor walk short.
     for (let start = new Date(from); start < to; start = new Date(start.getTime() + 30 * 86400000)) {
@@ -121,8 +126,32 @@ async function main() {
               const party = rel.parties?.find((p) => p.id === s.id);
               if (party?.identifier?.scheme !== "GB-COH" || !party.identifier.id) continue;
               const ch = party.identifier.id.trim().toUpperCase().padStart(8, "0");
-              const supplierId = byCh.get(ch);
-              if (!supplierId) continue;
+              let supplierId = byCh.get(ch);
+              if (!supplierId) {
+                // Large awards are kept whoever the supplier is, so big contracts are never missed:
+                // the supplier is added by its Companies House number (an official identifier, not a name match).
+                const big = aw.value?.amount ?? rel.tender?.value?.amount;
+                const realValue =
+                  big != null &&
+                  big >= LARGE_AWARD &&
+                  !contractValueNote({
+                    amount: big,
+                    method: rel.tender?.procurementMethodDetails,
+                    text: `${rel.tender?.title ?? ""} ${rel.tender?.description ?? ""}`,
+                    suppliers: Math.max(aw.suppliers?.length ?? 1, allSuppliers),
+                  });
+                if (!realValue) continue;
+                const made = await findOrCreateOrganisation({
+                  name: (party.identifier.legalName ?? s.name).trim(),
+                  orgType: "Company",
+                  companiesHouseId: ch,
+                  nameScope: "contracts:supplier",
+                  sourceId: source.id,
+                });
+                supplierId = Number(made.id);
+                byCh.set(ch, supplierId);
+                addedSuppliers++;
+              }
               const buyerName = rel.buyer?.name?.trim();
               const buyer = buyerName
                 ? await findOrCreateOrganisation({ name: buyerName, orgType: "Public body", nameScope: "contracts:buyer", sourceId: source.id })
@@ -184,7 +213,7 @@ async function main() {
     }
     await updateIngestionRunStatus(run.id, { status: "completed", completedAt: new Date(), recordsCreated: created, recordsUpdated: updated, recordsErrored: 0 });
     await touchSourceSuccess(source.id);
-    console.log(`Done. ${scanned} notices read; new ${created}, updated ${updated}`);
+    console.log(`Done. ${scanned} notices read; new ${created}, updated ${updated}; ${addedSuppliers} suppliers added for awards of £${LARGE_AWARD.toLocaleString("en-GB")} or more`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     await updateIngestionRunStatus(run.id, { status: "failed", completedAt: new Date(), errorMessage: msg });
