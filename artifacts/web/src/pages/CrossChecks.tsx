@@ -67,6 +67,14 @@ export const CHECKS: Check[] = [
     limits: "A zero is about our data, not a finding that the department failed to publish. Releases come out some months after the quarter ends, so recent quarters are often empty.",
     sources: "GOV.UK ministers' transparency releases",
   },
+  {
+    id: "interests-speeches",
+    title: "MPs' declared interests and what they said in debates",
+    what: "Organisations an MP has a declared record with (an interest, donation or trip), and the times that organisation's name appears in the MP's own spoken words in the Commons, from Hansard.",
+    why: "MPs are expected to declare a relevant interest when they speak on a matter it touches. Seeing the register and the debate record side by side lets anyone read both for themselves.",
+    limits: "We only check that the organisation's name appears in the words. It may refer to something else with the same name, and the MP may have declared the interest when speaking. Votes are not included, because votes do not name organisations and linking them would mean guessing.",
+    sources: "Register of Members' Financial Interests, Electoral Commission, Hansard (hansard-api.parliament.uk)",
+  },
 ];
 
 /* ---------- shared bits ---------- */
@@ -188,8 +196,7 @@ export function CrossChecksIndex() {
         ))}
       </ul>
       <p className="mt-6 text-sm text-[#3f474b] max-w-3xl">
-        Still to come: lobbying register clients set against who they met, and MPs' declared interests set against how they voted and what they said in debates. These need
-        sources this site cannot read yet.
+        Still to come: lobbying register clients set against who they met. The lobbying registers cannot be read from here yet.
       </p>
     </Container>
   );
@@ -269,6 +276,8 @@ function CheckBody({ id, data }: { id: string; data: any }) {
       return <Revolving data={data} f={f} setF={setF} />;
     case "release-gaps":
       return <Gaps data={data} />;
+    case "interests-speeches":
+      return <Speeches data={data} f={f} setF={setF} />;
     default:
       return null;
   }
@@ -586,6 +595,98 @@ function Gaps({ data }: { data: { quarters: string[]; departments: { slug: strin
         </table>
       </div>
       <p className="mt-2 text-xs text-[#505a5f]">A dash (shaded) means no meetings in our data for that quarter.</p>
+    </>
+  );
+}
+
+function hansardUrl(date: string | null, debateId: string | null, debate: string | null, id: string) {
+  if (!date || !debateId) return null;
+  const slug = (debate ?? "debate").replace(/[^A-Za-z0-9]+/g, "");
+  return `https://hansard.parliament.uk/Commons/${date}/debates/${debateId}/${slug || "Debate"}#contribution-${id}`;
+}
+
+function Speeches({ data, f, setF }: P) {
+  type R = { recordId: number; kind: string; date: string | null; amount: number | null; inferred: boolean };
+  type S = { id: string; date: string | null; debate: string | null; debateId: string | null; excerpt: string | null };
+  type M = { person: Ref; orgs: { org: Ref; matchedName: string; records: R[]; speeches: S[] }[] };
+  const people = (data as M[]).filter((p) => has(f, p.person.name, ...p.orgs.map((o) => o.org.name)));
+  const rows = people.flatMap((p) =>
+    p.orgs.flatMap((o) =>
+      o.speeches.map((s) => ({
+        MP: p.person.name,
+        Organisation: o.org.name,
+        "Name searched": o.matchedName,
+        "Their records with it": o.records.map((r) => `${r.kind} ${r.date ?? ""}`).join("; "),
+        "Debate date": s.date ?? "",
+        Debate: s.debate ?? "",
+        "Words around the name": s.excerpt ?? "",
+        Hansard: hansardUrl(s.date, s.debateId, s.debate, s.id) ?? "",
+      })),
+    ),
+  );
+  if (!data.length) return <Empty />;
+  return (
+    <>
+      <Toolbar f={f} setF={setF} csvName="interests-and-debates" rows={rows} count={`${people.length} MPs, ${rows.length} times a name appears`} />
+      <ul className="grid gap-3">
+        {people.map((p) => (
+          <Box key={p.person.id}>
+            <h2 className="text-lg font-bold">
+              <Link href={getPersonRoute(p.person.slug)} className="link">
+                {p.person.name}
+              </Link>
+            </h2>
+            {p.orgs.map((o) => (
+              <div key={o.org.id} className="mt-3 border-t border-[#b1b4b6] pt-3">
+                <h3 className="font-bold break-words">
+                  <OrgName org={o.org} />
+                  <Inferred label="Name appears in the words" />
+                </h3>
+                <div className="mt-2 grid gap-4 md:grid-cols-2">
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-bold">Their records with this organisation</h4>
+                    <ul className="mt-1 space-y-1">
+                      {o.records.map((r) => (
+                        <li key={r.recordId} className="text-sm">
+                          <Link href={getRecordRoute(r.recordId)} className="link">
+                            {day(r.date)}
+                          </Link>
+                          {` – ${r.kind}`}
+                          {r.amount ? ` (${formatAmount(r.amount)})` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-bold">Times “{o.matchedName}” appears in what they said</h4>
+                    <ul className="mt-1 space-y-2">
+                      {o.speeches.slice(0, 10).map((s) => {
+                        const url = hansardUrl(s.date, s.debateId, s.debate, s.id);
+                        return (
+                          <li key={s.id} className="text-sm leading-relaxed">
+                            <span className="font-bold">{day(s.date)}</span>
+                            {s.debate ? `, ${s.debate}` : ""}
+                            {url && (
+                              <>
+                                {" – "}
+                                <a href={url} className="link" target="_blank" rel="noreferrer">
+                                  read it in Hansard
+                                </a>
+                              </>
+                            )}
+                            {s.excerpt && <blockquote className="mt-1 border-l-4 border-[#b1b4b6] pl-2 text-[#3f474b] break-words">{s.excerpt}</blockquote>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {o.speeches.length > 10 && <p className="mt-1 text-xs">And {o.speeches.length - 10} more in the spreadsheet download.</p>}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </Box>
+        ))}
+      </ul>
     </>
   );
 }

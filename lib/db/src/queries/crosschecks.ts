@@ -300,3 +300,37 @@ export async function releaseGaps() {
     return { quarters, departments: depts.sort(byName) };
   });
 }
+
+// ---------- 9. MPs' spoken words that name an organisation they have records with ----------
+
+export async function interestsAndSpeeches() {
+  return cached("speeches", async () => {
+    const m = await db.execute(sql`
+      select m.person_id, p.name as person_name, p.slug as person_slug, m.organisation_id, o.name as org_name, o.slug as org_slug,
+             m.contribution_ext_id, m.sitting_date, m.debate_title, m.debate_ext_id, m.excerpt, m.matched_name
+      from speech_mentions m join people p on p.id = m.person_id join organisations o on o.id = m.organisation_id
+      order by p.name, o.name, m.sitting_date desc`);
+    if (!m.rows.length) return [];
+    const recs = await db.execute(sql`
+      select r.id, r.person_id, r.organisation_id, r.record_type::text as t, coalesce(i.interest_type, r.record_type::text) as kind, r.date, r.amount, r.directness::text as directness
+      from records r left join interest_details i on i.record_id = r.id
+      where ${ACTIVE} and (r.person_id, r.organisation_id) in (select distinct person_id, organisation_id from speech_mentions)
+      order by r.date`);
+    const recMap = new Map<string, { recordId: number; kind: string; date: string | null; amount: number | null; inferred: boolean }[]>();
+    for (const r of recs.rows as any[]) {
+      const k = `${r.person_id}|${r.organisation_id}`;
+      if (!recMap.has(k)) recMap.set(k, []);
+      recMap.get(k)!.push({ recordId: Number(r.id), kind: String(r.kind), date: iso(r.date), amount: r.amount == null ? null : Number(r.amount), inferred: r.directness === "inferred" });
+    }
+    type Pair = { org: Named; matchedName: string; records: NonNullable<ReturnType<typeof recMap.get>>; speeches: { id: string; date: string | null; debate: string | null; debateId: string | null; excerpt: string | null }[] };
+    const people = new Map<number, { person: Named; orgs: Map<number, Pair> }>();
+    for (const r of m.rows as any[]) {
+      if (!people.has(r.person_id)) people.set(r.person_id, { person: { id: r.person_id, name: r.person_name, slug: r.person_slug }, orgs: new Map() });
+      const pp = people.get(r.person_id)!;
+      if (!pp.orgs.has(r.organisation_id))
+        pp.orgs.set(r.organisation_id, { org: { id: r.organisation_id, name: r.org_name, slug: r.org_slug }, matchedName: r.matched_name, records: recMap.get(`${r.person_id}|${r.organisation_id}`) ?? [], speeches: [] });
+      pp.orgs.get(r.organisation_id)!.speeches.push({ id: r.contribution_ext_id, date: iso(r.sitting_date), debate: r.debate_title?.trim() ?? null, debateId: r.debate_ext_id, excerpt: r.excerpt });
+    }
+    return [...people.values()].map((p) => ({ person: p.person, orgs: [...p.orgs.values()] }));
+  });
+}

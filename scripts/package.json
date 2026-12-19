@@ -27,6 +27,7 @@
     "import:business-appointments": "tsx ./src/importers/business-appointments.ts",
     "import:contracts": "tsx ./src/importers/contracts-finder.ts",
     "import:ministers-transparency": "tsx ./src/importers/ministers-transparency.ts",
+    "import:parliament-speeches": "tsx ./src/importers/parliament-speeches.ts",
     "import:full": "tsx ./src/import-full.ts",
     "import:report": "tsx ./src/import-report.ts",
     "validate:data": "tsx ./src/validate-data.ts",

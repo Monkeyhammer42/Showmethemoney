@@ -7,6 +7,7 @@ import {
   lateRegistrations,
   aggregatedDonations,
   releaseGaps,
+  interestsAndSpeeches,
 } from "@workspace/db/queries";
 
 const router: IRouter = Router();
@@ -19,6 +20,7 @@ const CHECKS: Record<string, () => Promise<unknown>> = {
   "late-registrations": lateRegistrations,
   "aggregated-donations": aggregatedDonations,
   "release-gaps": releaseGaps,
+  "interests-speeches": interestsAndSpeeches,
 };
 
 router.get("/cross-checks/:id", async (req, res) => {

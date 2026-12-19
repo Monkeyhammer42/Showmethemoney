@@ -49,8 +49,10 @@ export default function Methodology() {
           £1,500) with the date it was registered, against the Commons 28-day rule; corrections or explanations may not
           show in those dates. Aggregated donations use the Electoral Commission's own "reported by aggregation" flag.
           Department checks match organisations by their page here or, where the release gives only a name, by the
-          written name, and those rows are marked. A zero in the quarters table means none in our data. No check
-          suggests wrongdoing.
+          written name, and those rows are marked. A zero in the quarters table means none in our data. The debates
+          check searches Hansard for each MP's own spoken words containing the name of an organisation they have a
+          record with, and keeps a result only if the whole name appears; it may refer to something else of that name.
+          Votes are left out because they do not name organisations. No check suggests wrongdoing.
         </p>
         <p>
           <strong>Map:</strong> seats use 2024 boundaries, laid out as hexagons by Open Innovations (MIT licence). A seat
