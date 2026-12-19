@@ -63,6 +63,17 @@ async function main() {
   const byCh = new Map<string, number>(orgs.rows.map((r) => [String(r.companies_house_id).toUpperCase(), r.id]));
   console.log(`${byCh.size} organisations with a company number to look for`);
 
+  // Repair: an earlier version replaced the supplier with the buyer. Put the supplier back from
+  // the company number stored in each notice (a verified match on the number, never the name).
+  const fixed = await pool.query(`
+    update records r set organisation_id = o.id, updated_at = now()
+    from source_records_raw s, organisations o
+    where r.record_type = 'contract' and r.raw_source_row_id = s.id
+      and upper(o.companies_house_id) = upper(
+        (case when jsonb_typeof(s.raw_data::jsonb) = 'string' then (s.raw_data::jsonb #>> '{}')::jsonb else s.raw_data::jsonb end) ->> 'companyNumber')
+      and r.organisation_id is distinct from o.id`);
+  if (fixed.rowCount) console.log(`${fixed.rowCount} contracts had their supplier put back`);
+
   const run = await createIngestionRun({});
   await updateIngestionRunStatus(run.id, { status: "running", startedAt: new Date() });
   let created = 0;
@@ -123,8 +134,9 @@ async function main() {
                 organisationId: supplierId,
                 recipientOrganisationId: buyer?.id ?? null,
               });
+              // The buyer is kept in recipientOrganisationId. linkEntity sets organisationId, so it is
+              // only ever called for the supplier (calling it for the buyer would replace the supplier).
               await linkEntity(rec.id, { type: "organisation", id: supplierId });
-              if (buyer) await linkEntity(rec.id, { type: "organisation", id: buyer.id });
               if (rec.isNew) created++;
               else updated++;
             }
