@@ -120,7 +120,7 @@ export {
 } from "./exports";
 export { getConnections, getUnlinkedNames, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, type ConnectionNode, type ConnectionLink, type ConnectionChain, type TimelineEvent } from "./connections";
 export { listDepartments, getDepartment, matchDepartment, type DepartmentItem } from "./departments";
-export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingDoor, lateRegistrations, aggregatedDonations, releaseGaps, interestsAndSpeeches } from "./crosschecks";
+export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingDoor, lateRegistrations, aggregatedDonations, releaseGaps, interestsAndSpeeches, crossCheckCount, crossCheckUpdate, type CheckCount, type CheckUpdate } from "./crosschecks";
 export { getSummary } from "./summary";
 export { getOwnershipGroups, getOwnershipFor } from "./ownership";
 export { getTrail, getIndustries, getSecondJobs, industryOf, getMoneyOverTime, DONOR_GROUPS, type MoneyOverTime } from "./insights";

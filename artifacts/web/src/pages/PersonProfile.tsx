@@ -1,6 +1,6 @@
 import * as React from "react";
 import { OlderRegisterEntries } from "@/components/OlderRegisterEntries";
-import { ProfileSummary } from "@/components/ProfileSummary";
+import { ProfileSummary, CrossCheckLine } from "@/components/ProfileSummary";
 import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
@@ -257,6 +257,7 @@ export default function PersonProfile() {
         subtitle={subtitle}
         stats={stats}
       />
+      <CrossCheckLine type="person" slug={person.slug} />
       <ProfileSummary type="person" slug={person.slug} />
 
       {showOneConnectedGraph && (

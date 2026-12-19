@@ -40,7 +40,7 @@ async function cached<T>(key: string, f: () => Promise<T>): Promise<T> {
 export async function donorsAlsoSuppliers() {
   return cached("donors-suppliers", async () => {
     const rows = await db.execute(sql`
-      select r.id, r.record_type::text as t, r.date, r.amount, r.directness::text as directness,
+      select r.id, r.record_type::text as t, r.date, r.amount, r.directness::text as directness, r.created_at,
              o.id as org_id, o.name as org_name, o.slug as org_slug,
              coalesce(ro.name, p.name) as other_name, coalesce(ro.slug, p.slug) as other_slug,
              case when ro.id is not null then 'organisation' when p.id is not null then 'person' end as other_type
@@ -58,14 +58,28 @@ export async function donorsAlsoSuppliers() {
           select r2.organisation_id from records r2 left join interest_details i2 on i2.record_id = r2.id
           where r2.organisation_id is not null and (r2.record_type = 'donation'
             or i2.interest_type = 'Donations and other support (including loans) for activities as an MP'))`);
-    type Side = { name: string; slug: string | null; type: string | null; count: number; amount: number; first: string | null; last: string | null; recordIds: number[]; inferred: boolean };
+    type Side = {
+      name: string;
+      slug: string | null;
+      type: string | null;
+      count: number;
+      amount: number;
+      first: string | null;
+      last: string | null;
+      recordIds: number[];
+      inferred: boolean;
+      /** When the newest record behind this line was first added to the site. */
+      added: string | null;
+      /** Electoral Commission donation records among them (the donor is then matched by the Commission's own IDs). */
+      fromRegister: boolean;
+    };
     const orgs = new Map<number, { org: Named; donations: Map<string, Side>; contracts: Map<string, Side> }>();
     for (const r of rows.rows as any[]) {
       if (!orgs.has(r.org_id)) orgs.set(r.org_id, { org: { id: r.org_id, name: r.org_name, slug: r.org_slug }, donations: new Map(), contracts: new Map() });
       const o = orgs.get(r.org_id)!;
       const side = r.t === "contract" ? o.contracts : o.donations;
       const k = String(r.other_name ?? "Not named");
-      if (!side.has(k)) side.set(k, { name: k, slug: r.other_slug ?? null, type: r.other_type ?? null, count: 0, amount: 0, first: null, last: null, recordIds: [], inferred: true });
+      if (!side.has(k)) side.set(k, { name: k, slug: r.other_slug ?? null, type: r.other_type ?? null, count: 0, amount: 0, first: null, last: null, recordIds: [], inferred: true, added: null, fromRegister: false });
       const s = side.get(k)!;
       const d = iso(r.date);
       s.count++;
@@ -74,6 +88,9 @@ export async function donorsAlsoSuppliers() {
       if (d && (!s.last || d > s.last)) s.last = d;
       if (s.recordIds.length < 5) s.recordIds.push(Number(r.id));
       if (r.directness !== "inferred") s.inferred = false;
+      if (r.t === "donation") s.fromRegister = true;
+      const at = r.created_at ? new Date(r.created_at).toISOString() : null;
+      if (at && (!s.added || at > s.added)) s.added = at;
     }
     return [...orgs.values()]
       .map((o) => ({ org: o.org, donations: [...o.donations.values()].sort(byName), contracts: [...o.contracts.values()].sort(byName) }))
@@ -333,4 +350,136 @@ export async function interestsAndSpeeches() {
     }
     return [...people.values()].map((p) => ({ person: p.person, orgs: [...p.orgs.values()] }));
   });
+}
+
+// ---------- Counts, last update and match basis, for the home page and each check's page ----------
+
+const CHECK_FNS: Record<string, () => Promise<any>> = {
+  "donors-suppliers": donorsAlsoSuppliers,
+  "meetings-contracts": meetingsAndContracts,
+  "gifts-meetings": giftsAndMeetings,
+  "revolving-door": revolvingDoor,
+  "late-registrations": lateRegistrations,
+  "aggregated-donations": aggregatedDonations,
+  "release-gaps": releaseGaps,
+  "interests-speeches": interestsAndSpeeches,
+};
+
+/** The import steps (scripts/src/import-full.ts) whose data each check uses. */
+const CHECK_STEPS: Record<string, string[]> = {
+  "donors-suppliers": ["electoral-commission", "rmfi", "contracts"],
+  "late-registrations": ["rmfi"],
+  "revolving-door": ["business-appointments", "ministers-transparency", "contracts"],
+  "meetings-contracts": ["ministers-transparency", "contracts"],
+  "gifts-meetings": ["ministers-transparency"],
+  "aggregated-donations": ["electoral-commission"],
+  "release-gaps": ["ministers-transparency"],
+  "interests-speeches": ["rmfi", "electoral-commission", "parliament-speeches"],
+  "same-owner": ["companies-house"],
+};
+
+export type CheckCount = { count: number; unit: string; extra?: string };
+
+/** One number per check, worked out from the check's own results. */
+export async function crossCheckCount(id: string): Promise<CheckCount | null> {
+  const f = CHECK_FNS[id];
+  if (!f) return null;
+  const d = await f();
+  switch (id) {
+    case "donors-suppliers":
+      return { count: d.length, unit: d.length === 1 ? "organisation" : "organisations" };
+    case "late-registrations": {
+      const n = d.reduce((a: number, p: { entries: unknown[] }) => a + p.entries.length, 0);
+      return { count: n, unit: n === 1 ? "entry" : "entries", extra: `from ${d.length} ${d.length === 1 ? "MP" : "MPs"}` };
+    }
+    case "revolving-door":
+      return { count: d.items.length, unit: d.items.length === 1 ? "new role" : "new roles" };
+    case "meetings-contracts":
+    case "gifts-meetings": {
+      const n = d.reduce((a: number, x: { orgs: unknown[] }) => a + x.orgs.length, 0);
+      return { count: n, unit: n === 1 ? "organisation" : "organisations", extra: `in ${d.length} ${d.length === 1 ? "department" : "departments"}` };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Every record id inside a check's results (fields named recordId or recordIds). */
+function collectIds(x: unknown, out: Set<number>) {
+  if (Array.isArray(x)) for (const v of x) collectIds(v, out);
+  else if (x && typeof x === "object")
+    for (const [k, v] of Object.entries(x)) {
+      if (k === "recordId" && typeof v === "number") out.add(v);
+      else if (k === "recordIds" && Array.isArray(v)) for (const n of v) typeof n === "number" && out.add(n);
+      else if (v && typeof v === "object") collectIds(v, out);
+    }
+}
+/** Every organisation id inside a check's results (objects under org, organisation or parentOrg). */
+function collectOrgIds(x: unknown, out: Set<number>) {
+  if (Array.isArray(x)) for (const v of x) collectOrgIds(v, out);
+  else if (x && typeof x === "object")
+    for (const [k, v] of Object.entries(x)) {
+      if ((k === "org" || k === "organisation" || k === "parentOrg") && v && typeof v === "object" && typeof (v as any).id === "number") out.add((v as any).id);
+      if (v && typeof v === "object") collectOrgIds(v, out);
+    }
+}
+
+export type CheckUpdate = {
+  /** The latest finished import of the registers this check uses. */
+  last: { step: string; startedAt: string; finishedAt: string } | null;
+  /** Records behind this check's matches that were first added in that import. */
+  newRecordIds: number[];
+  /** True when the check's rows carry record dates that can be compared (not for same-owner or release gaps). */
+  tracksNew: boolean;
+  /** How each organisation in the results is matched to its page: company (Companies House number), ec (Electoral Commission ID) or name. */
+  orgBasis: Record<number, "company" | "ec" | "name">;
+};
+
+export async function crossCheckUpdate(id: string, data: unknown): Promise<CheckUpdate> {
+  const steps = CHECK_STEPS[id] ?? [];
+  let last: CheckUpdate["last"] = null;
+  if (steps.length) {
+    try {
+      const r = (
+        await db.execute(sql`
+          select step, started_at, finished_at from import_log
+          where status = 'completed' and finished_at is not null and step in (${sql.join(steps.map((x) => sql`${x}`), sql`, `)})
+          order by finished_at desc limit 1`)
+      ).rows[0] as any;
+      if (r) last = { step: r.step, startedAt: new Date(r.started_at).toISOString(), finishedAt: new Date(r.finished_at).toISOString() };
+    } catch {
+      // import log table not created yet
+    }
+  }
+  const ids = new Set<number>();
+  collectIds(data, ids);
+  let newRecordIds: number[] = [];
+  if (last && ids.size) {
+    const list = [...ids];
+    const found: number[] = [];
+    for (let i = 0; i < list.length; i += 5000) {
+      const part = list.slice(i, i + 5000);
+      const r = await db.execute(sql`select id from records where created_at >= ${last.startedAt} and id in (${sql.join(part.map((x) => sql`${x}`), sql`, `)})`);
+      for (const x of r.rows as any[]) found.push(Number(x.id));
+    }
+    newRecordIds = found;
+  }
+  const orgIds = new Set<number>();
+  collectOrgIds(data, orgIds);
+  const orgBasis: CheckUpdate["orgBasis"] = {};
+  if (orgIds.size) {
+    const list = [...orgIds];
+    for (let i = 0; i < list.length; i += 5000) {
+      const part = list.slice(i, i + 5000);
+      const r = await db.execute(sql`
+        select o.id,
+          bool_or(e.identity_type = 'companies_house_number') or bool_or(o.companies_house_id is not null) as company,
+          bool_or(e.identity_type in ('ec_donor_id', 'ec_regulated_entity_id')) as ec
+        from organisations o left join entity_identities e on e.entity_type = 'organisation' and e.entity_id = o.id
+        where o.id in (${sql.join(part.map((x) => sql`${x}`), sql`, `)})
+        group by o.id`);
+      for (const x of r.rows as any[]) orgBasis[Number(x.id)] = x.company ? "company" : x.ec ? "ec" : "name";
+    }
+  }
+  return { last, newRecordIds, tracksNew: id !== "same-owner" && id !== "release-gaps", orgBasis };
 }

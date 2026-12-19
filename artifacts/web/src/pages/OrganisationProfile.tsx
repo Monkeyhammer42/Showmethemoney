@@ -1,6 +1,6 @@
 import * as React from "react";
 import { OlderRegisterEntries } from "@/components/OlderRegisterEntries";
-import { ProfileSummary } from "@/components/ProfileSummary";
+import { ProfileSummary, CrossCheckLine } from "@/components/ProfileSummary";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { EntityEventsTimeline, DownloadRecordsCsv } from "@/components/EntityEventsTimeline";
@@ -420,6 +420,7 @@ export default function OrganisationProfile() {
         stats={stats}
         tags={profileTags.length > 0 ? profileTags : undefined}
       />
+      <CrossCheckLine type="organisation" slug={organisation.slug} />
       <ProfileSummary type="organisation" slug={organisation.slug} />
       <Container className="pb-24">
         <div className="sticky top-16 z-20 mb-6 rounded-2xl border border-border/70 bg-background/90 p-2 backdrop-blur flex flex-wrap items-center justify-between gap-2">

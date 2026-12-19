@@ -1,14 +1,14 @@
 import React from "react";
-import { Link, useLocation } from "wouter";
-import { Search, Shield, Database, Link as LinkIcon, ArrowRight, Newspaper, Network, MapPin, Compass, TrendingUp } from "lucide-react";
+import { Link } from "wouter";
+import { Shield, Database, Link as LinkIcon, ArrowRight, Newspaper, Network, MapPin, Compass, TrendingUp } from "lucide-react";
 import { Container, Card, Badge, Window } from "@/components/shared";
+import { CrossCheckCards } from "@/components/CrossCheckCards";
 import { PostcodeLookup } from "@/components/PostcodeLookup";
 import { formatMoney } from "@/lib/format";
 import { getRecordRoute } from "@/lib/routes";
 import { SITE_NAME } from "@/lib/site";
 
 export default function Home() {
-  const [, setLocation] = useLocation();
   const [trending, setTrending] = React.useState<Array<{
     recordId: number;
     title: string;
@@ -28,55 +28,31 @@ export default function Home() {
       .catch(() => setTrending([]));
   }, []);
 
-  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    const query = formData.get("q") as string;
-    if (query.trim()) {
-      setLocation(`/search?q=${encodeURIComponent(query.trim())}`);
-    }
-  };
-
   return (
     <div className="flex flex-col w-full min-w-0">
-      {/* Hero: blue "desktop sky" band with a search window */}
+      {/* Hero: blue "desktop sky" band */}
       <section className="bg-gradient-to-b from-[#1d5fc8] via-[#1d70b8] to-[#3a8ad6] text-white border-b-4 border-[#0a3f9e]">
-        <Container className="py-12 md:py-16 grid lg:grid-cols-[1.1fr_1fr] gap-10 items-center">
+        <Container className="py-10 md:py-14">
           <div>
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold leading-tight text-white">
-              Public records on UK politics, in one place.
+              Where UK political money meets public contracts and ministers’ meetings.
             </h1>
             <p className="mt-5 text-lg md:text-xl text-white max-w-xl leading-relaxed">
-              See donations, declared interests, roles and sponsored travel as published in official registers. Every item links to its original source.
+              Every item links to its original source.
             </p>
           </div>
+        </Container>
+      </section>
 
-          <div className="win text-[#0b0c0c]">
-            <div className="win-titlebar">
-              <Search className="w-4 h-4" aria-hidden="true" />
-              <span>Search public records</span>
-            </div>
-            <div className="win-body bg-[#f7f6f0]">
-              <form onSubmit={handleSearch} role="search" aria-label="Search the records">
-                <label htmlFor="home-search" className="block font-bold mb-1">
-                  Name, constituency or organisation
-                </label>
-                <p id="home-search-hint" className="text-sm text-[#505a5f] mb-2">For example, an MP’s name or a company.</p>
-                <div className="flex gap-2">
-                  <input
-                    id="home-search"
-                    name="q"
-                    type="search"
-                    aria-describedby="home-search-hint"
-                    className="flex-1 min-w-0 px-3 py-2.5 text-lg bg-white border-2 border-[#0b0c0c] rounded-[2px]"
-                  />
-                  <button type="submit" className="btn-primary text-lg">
-                    Search
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+      <section className="py-10 bg-[#f3f2f1] border-b border-[#b1b4b6]" aria-labelledby="cross-checks-heading">
+        <Container>
+          <h2 id="cross-checks-heading" className="text-2xl font-bold">
+            Cross-checks: where the official registers meet
+          </h2>
+          <p className="mt-2 mb-6 max-w-3xl text-[#3f474b]">
+            Official registers put side by side. Facts and dates only, each linked to the original record. The numbers are counted from the data on this site each time the page loads.
+          </p>
+          <CrossCheckCards />
         </Container>
       </section>
 
@@ -304,19 +280,6 @@ export default function Home() {
         </Container>
       </section>
       
-      <section className="py-12 bg-white border-t border-[#b1b4b6]" aria-labelledby="cross-checks-heading">
-        <Container>
-          <h2 id="cross-checks-heading" className="text-3xl font-serif font-bold text-slate-900">Cross-checks</h2>
-          <p className="mt-3 max-w-3xl text-lg text-[#3f474b] leading-relaxed">
-            Official registers put side by side: interests registered after the 28-day deadline, donors that also hold
-            government contracts, organisations that met a department and hold its contracts, former ministers' new roles,
-            and more. Facts and dates only, each linked to the original record.
-          </p>
-          <Link href="/cross-checks" className="mt-5 inline-flex items-center px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-medium">
-            See the cross-checks <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
-          </Link>
-        </Container>
-      </section>
 
       <div className="bg-yellow-50 border-y border-yellow-100 py-4 text-center">
         <Container>

@@ -108,8 +108,90 @@ function day(d: string | null) {
 }
 const money = (n: number | null | undefined) => (n ? formatAmount(n) : "");
 
+/* ---------- last update, "new" and how each match was made ---------- */
+
+type Update = {
+  last: { step: string; startedAt: string; finishedAt: string } | null;
+  newRecordIds: number[];
+  tracksNew: boolean;
+  orgBasis: Record<number, "company" | "ec" | "name">;
+};
+const STEP_WORDS: Record<string, string> = {
+  "electoral-commission": "Electoral Commission donations",
+  rmfi: "MPs' register of interests",
+  contracts: "Contracts Finder",
+  "ministers-transparency": "ministers' meetings, gifts and hospitality",
+  "business-appointments": "ACOBA business appointment letters",
+  "parliament-speeches": "Hansard",
+  "companies-house": "Companies House",
+};
+type Ctx = { update: Update | null; newIds: Set<number>; since: string | null; onlyNew: boolean; setOnlyNew: (v: boolean) => void };
+const UpdateCtx = React.createContext<Ctx>({ update: null, newIds: new Set(), since: null, onlyNew: false, setOnlyNew: () => {} });
+const useUpdate = () => React.useContext(UpdateCtx);
+/** True when any of these records was first added in the last update. */
+function useIsNew() {
+  const { newIds } = useUpdate();
+  return (ids: (number | undefined)[]) => ids.some((i) => i != null && newIds.has(i));
+}
+/** How an organisation is matched to its page, from the identifiers stored for it. */
+function useBasis() {
+  const { update } = useUpdate();
+  return (orgId: number | null | undefined): Basis => (orgId != null ? (update?.orgBasis[orgId] ?? "name") : "name");
+}
+
+type Basis = "company" | "ec" | "member" | "officer" | "name";
+const BASIS_TEXT: Record<Exclude<Basis, "name">, string> = {
+  company: "Matched by company number",
+  ec: "Matched by Electoral Commission ID",
+  member: "Matched by Parliament member number",
+  officer: "Matched by Companies House officer ID",
+};
+
+/** How a match was made. Official IDs get a plain outline; name-only matches a dashed one. Neutral wording either way. */
+function MatchTag({ basis, label, what }: { basis: Basis; label?: string; what?: string }) {
+  const text = (what ? `${what}: ` : "") + (label ?? (basis === "name" ? "matched by name only" : BASIS_TEXT[basis].replace(/^M/, what ? "m" : "M")));
+  const shown = what ? text : text.charAt(0).toUpperCase() + text.slice(1);
+  return basis === "name" ? (
+    <span className="ml-2 inline-block border border-dashed border-[#6f4d00] bg-[#fff7e0] px-1.5 py-0.5 text-xs font-bold text-[#6f4d00]">{shown}</span>
+  ) : (
+    <span className="ml-2 inline-block border border-[#505a5f] bg-white px-1.5 py-0.5 text-xs font-bold text-[#0b0c0c]">{shown}</span>
+  );
+}
 function Inferred({ label = "Matched by name only" }: { label?: string }) {
-  return <span className="ml-2 inline-block border border-[#b58800] bg-[#fff7d6] px-1.5 py-0.5 text-xs font-bold text-[#594300]">{label}</span>;
+  return <MatchTag basis="name" label={label} />;
+}
+function NewTag() {
+  return <span className="ml-2 inline-block bg-[#1d70b8] px-1.5 py-0.5 text-xs font-bold text-white">New</span>;
+}
+const dayTime = (d: string) => shortDate(new Date(d));
+
+/** "Last data update: date. N matches below include records first added then." with a filter. */
+function NewBar({ n }: { n: number }) {
+  const { update, onlyNew, setOnlyNew } = useUpdate();
+  if (!update) return null;
+  if (!update.last)
+    return <p className="mb-4 border-l-4 border-[#505a5f] bg-white p-3 text-sm">No finished data update is recorded for the registers this check uses yet.</p>;
+  return (
+    <section aria-labelledby="new-since" className="mb-4 border-l-4 border-[#1d70b8] bg-white p-3 text-sm">
+      <h2 id="new-since" className="font-bold">
+        New since last update
+      </h2>
+      <p className="mt-1">
+        Last data update: {dayTime(update.last.finishedAt)} ({STEP_WORDS[update.last.step] ?? update.last.step}).{" "}
+        {update.tracksNew
+          ? n === 0
+            ? "No matches below include records first added in that update."
+            : `${n} ${n === 1 ? "match below includes" : "matches below include"} records first added in that update, marked “New”.`
+          : "This check is worked out from the whole register each time, so it does not mark which matches are new."}
+      </p>
+      {update.tracksNew && n > 0 && (
+        <label className="mt-2 flex items-center gap-2">
+          <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
+          Show only matches new in that update
+        </label>
+      )}
+    </section>
+  );
 }
 
 function OrgName({ org, text }: { org: Ref | null; text?: string | null }) {
@@ -218,11 +300,17 @@ export function CrossCheckPage() {
     queryFn: async () => {
       const r = await fetch(`/api/cross-checks/${id}`);
       if (!r.ok) throw new Error("Could not load this check");
-      return (await r.json()).data as any;
+      const j = await r.json();
+      return { data: j.data as any, update: (j.update ?? null) as Update | null };
     },
     enabled: !!check,
     staleTime: 5 * 60_000,
   });
+  const [onlyNew, setOnlyNew] = React.useState(false);
+  const ctx = React.useMemo<Ctx>(
+    () => ({ update: q.data?.update ?? null, newIds: new Set(q.data?.update?.newRecordIds ?? []), since: q.data?.update?.last?.startedAt ?? null, onlyNew, setOnlyNew }),
+    [q.data, onlyNew],
+  );
   if (!check)
     return (
       <Container className="py-10">
@@ -260,7 +348,11 @@ export function CrossCheckPage() {
           Could not load this check.
         </p>
       )}
-      {q.data && <CheckBody id={check.id} data={q.data} />}
+      {q.data && (
+        <UpdateCtx.Provider value={ctx}>
+          <CheckBody id={check.id} data={q.data.data} />
+        </UpdateCtx.Provider>
+      )}
       <p className="mt-8 text-xs text-[#505a5f]">Source: {check.sources}. Lists are A to Z by name.</p>
     </Container>
   );
@@ -307,13 +399,18 @@ function Toolbar({ f, setF, csvName, rows, count }: { f: string; setF: (s: strin
 
 function Late({ data, f, setF }: P) {
   type E = { recordId: number; kind: string; title: string; amount: number | null; happened: string | null; registered: string | null; days: number };
-  const people = (data as { person: Ref; entries: E[] }[]).filter((p) => has(f, p.person.name));
+  const isNew = useIsNew();
+  const { onlyNew } = useUpdate();
+  const all = (data as { person: Ref; entries: E[] }[]).filter((p) => has(f, p.person.name));
+  const nNew = all.filter((p) => isNew(p.entries.map((e) => e.recordId))).length;
+  const people = onlyNew ? all.filter((p) => isNew(p.entries.map((e) => e.recordId))) : all;
   const rows = people.flatMap((p) =>
     p.entries.map((e) => ({ MP: p.person.name, Category: e.kind, Amount: e.amount ?? "", "Date received or accepted": e.happened ?? "", "Date registered": e.registered ?? "", "Days between": e.days, Record: `${location.origin}${getRecordRoute(e.recordId)}` })),
   );
   if (!data.length) return <Empty />;
   return (
     <>
+      <NewBar n={nNew} />
       <Toolbar f={f} setF={setF} csvName="late-registrations" rows={rows} count={`${people.length} MPs, ${rows.length} entries`} />
       <ul className="grid gap-3">
         {people.map((p) => (
@@ -322,6 +419,7 @@ function Late({ data, f, setF }: P) {
               <Link href={getPersonRoute(p.person.slug)} className="link">
                 {p.person.name}
               </Link>
+              <MatchTag basis="member" />
             </h2>
             <ul className="mt-2 space-y-1">
               {p.entries.map((e) => (
@@ -331,6 +429,7 @@ function Late({ data, f, setF }: P) {
                     {e.amount ? ` (${formatAmount(e.amount)})` : ""}
                   </Link>
                   : received or accepted {day(e.happened)}, registered {day(e.registered)}, <strong>{e.days} days</strong> between the two dates.
+                  {isNew([e.recordId]) && <NewTag />}
                 </li>
               ))}
             </ul>
@@ -343,11 +442,17 @@ function Late({ data, f, setF }: P) {
 
 function Aggregated({ data, f, setF }: P) {
   type G = { donor: string; org: Ref | null; recipient: string; unit: string | null; year: string; items: { recordId: number; date: string | null; amount: number | null }[]; total: number };
-  const groups = (data as G[]).filter((g) => has(f, g.donor, g.recipient));
+  const isNew = useIsNew();
+  const basis = useBasis();
+  const { onlyNew } = useUpdate();
+  const all = (data as G[]).filter((g) => has(f, g.donor, g.recipient));
+  const nNew = all.filter((g) => isNew(g.items.map((i) => i.recordId))).length;
+  const groups = onlyNew ? all.filter((g) => isNew(g.items.map((i) => i.recordId))) : all;
   const rows = groups.flatMap((g) => g.items.map((i) => ({ Donor: g.donor, Recipient: g.recipient, "Part of": g.unit ?? "", Year: g.year, Date: i.date ?? "", Amount: i.amount ?? "", Record: `${location.origin}${getRecordRoute(i.recordId)}` })));
   if (!data.length) return <Empty />;
   return (
     <>
+      <NewBar n={nNew} />
       <Toolbar f={f} setF={setF} csvName="aggregated-donations" rows={rows} count={`${groups.length} giver, receiver and year groups`} />
       <ul className="grid gap-3 md:grid-cols-2">
         {groups.slice(0, 300).map((g, n) => (
@@ -355,6 +460,8 @@ function Aggregated({ data, f, setF }: P) {
             <h2 className="font-bold break-words">
               <OrgName org={g.org} text={g.donor} /> <span className="font-normal">to</span> {g.recipient}
               {g.unit && g.unit !== "Central Party" ? ` (${g.unit})` : ""}, {g.year}
+              {g.org ? <MatchTag basis={basis(g.org.id)} what="Giver" /> : <MatchTag basis="name" label="Giver named in the record, no page" />}
+              {isNew(g.items.map((i) => i.recordId)) && <NewTag />}
             </h2>
             <p className="mt-1 text-sm">
               {g.items.length} reported {g.items.length === 1 ? "donation" : "donations"}, adding up to {formatAmount(g.total)}.
@@ -378,15 +485,21 @@ function Aggregated({ data, f, setF }: P) {
 }
 
 function DonorsSuppliers({ data, f, setF }: P) {
-  type S = { name: string; slug: string | null; type: string | null; count: number; amount: number; first: string | null; last: string | null; recordIds: number[]; inferred: boolean };
+  type S = { name: string; slug: string | null; type: string | null; count: number; amount: number; first: string | null; last: string | null; recordIds: number[]; inferred: boolean; added: string | null; fromRegister: boolean };
   type O = { org: Ref; donations: S[]; contracts: S[] };
-  const orgs = (data as O[]).filter((o) => has(f, o.org.name, ...o.donations.map((d) => d.name), ...o.contracts.map((c) => c.name)));
+  const { since, onlyNew } = useUpdate();
+  const basis = useBasis();
+  const sideNew = (s: S) => !!(since && s.added && s.added >= since);
+  const orgNew = (o: O) => [...o.donations, ...o.contracts].some(sideNew);
+  const all = (data as O[]).filter((o) => has(f, o.org.name, ...o.donations.map((d) => d.name), ...o.contracts.map((c) => c.name)));
+  const nNew = all.filter(orgNew).length;
+  const orgs = onlyNew ? all.filter(orgNew) : all;
   const rows = orgs.flatMap((o) => [
     ...o.donations.map((d) => ({ Organisation: o.org.name, Type: "Donation", "Other side": d.name, Records: d.count, "Amounts stated": d.amount, First: d.first ?? "", Last: d.last ?? "", "Matched by name only": d.inferred ? "Yes" : "No" })),
     ...o.contracts.map((c) => ({ Organisation: o.org.name, Type: "Contract", "Other side": c.name, Records: c.count, "Amounts stated": c.amount, First: c.first ?? "", Last: c.last ?? "", "Matched by name only": c.inferred ? "Yes" : "No" })),
   ]);
   if (!data.length) return <Empty />;
-  const Side = ({ title, list, verb }: { title: string; list: S[]; verb: string }) => (
+  const Side = ({ title, list, verb, orgId, contracts }: { title: string; list: S[]; verb: string; orgId: number; contracts?: boolean }) => (
     <div className="min-w-0">
       <h3 className="text-sm font-bold">{title}</h3>
       <ul className="mt-1 space-y-1">
@@ -402,7 +515,14 @@ function DonorsSuppliers({ data, f, setF }: P) {
             )}
             : {s.count} {s.count === 1 ? "record" : "records"}
             {s.amount ? `, ${money(s.amount)} stated` : ""}, {s.first === s.last ? day(s.first) : `${day(s.first)} to ${day(s.last)}`}
-            {s.inferred && <Inferred />}
+            {contracts ? (
+              <MatchTag basis={basis(orgId) === "company" ? "company" : "name"} />
+            ) : s.inferred || !s.fromRegister ? (
+              <MatchTag basis="name" label={s.inferred ? undefined : "Matched by name in the MP's declaration"} />
+            ) : (
+              <MatchTag basis={basis(orgId)} />
+            )}
+            {sideNew(s) && <NewTag />}
           </li>
         ))}
       </ul>
@@ -410,6 +530,7 @@ function DonorsSuppliers({ data, f, setF }: P) {
   );
   return (
     <>
+      <NewBar n={nNew} />
       <Toolbar f={f} setF={setF} csvName="donors-also-suppliers" rows={rows} count={`${orgs.length} organisations`} />
       <ul className="grid gap-3">
         {orgs.map((o) => (
@@ -418,8 +539,8 @@ function DonorsSuppliers({ data, f, setF }: P) {
               <OrgName org={o.org} />
             </h2>
             <div className="mt-2 grid gap-4 md:grid-cols-2">
-              <Side title="Donations it is linked to" list={o.donations} verb="To" />
-              <Side title="Contracts it holds as supplier" list={o.contracts} verb="From" />
+              <Side title="Donations it is linked to" list={o.donations} verb="To" orgId={o.org.id} />
+              <Side title="Contracts it holds as supplier" list={o.contracts} verb="From" orgId={o.org.id} contracts />
             </div>
           </Box>
         ))}
@@ -432,9 +553,13 @@ function DeptOverlap({ id, data, f, setF }: P & { id: string }) {
   type O = { name: string; org: Ref | null; byName: boolean; meetings: DItem[]; contracts?: DItem[]; received?: DItem[] };
   const second = id === "meetings-contracts" ? "contracts" : "received";
   const secondTitle = id === "meetings-contracts" ? "Contracts from this department" : "Gifts and hospitality to its ministers";
-  const depts = (data as { slug: string; name: string; orgs: O[] }[])
-    .map((d) => ({ ...d, orgs: d.orgs.filter((o) => has(f, o.name, d.name)) }))
-    .filter((d) => d.orgs.length);
+  const isNew = useIsNew();
+  const basis = useBasis();
+  const { onlyNew } = useUpdate();
+  const oNew = (o: O) => isNew([...o.meetings, ...(o[second] ?? [])].map((i) => i.recordId));
+  const filtered = (data as { slug: string; name: string; orgs: O[] }[]).map((d) => ({ ...d, orgs: d.orgs.filter((o) => has(f, o.name, d.name)) }));
+  const nNew = filtered.reduce((n, d) => n + d.orgs.filter(oNew).length, 0);
+  const depts = filtered.map((d) => ({ ...d, orgs: onlyNew ? d.orgs.filter(oNew) : d.orgs })).filter((d) => d.orgs.length);
   const rows = depts.flatMap((d) =>
     d.orgs.flatMap((o) =>
       [...o.meetings, ...(o[second] ?? [])].map((i) => ({
@@ -453,6 +578,7 @@ function DeptOverlap({ id, data, f, setF }: P & { id: string }) {
   if (!data.length) return <Empty />;
   return (
     <>
+      <NewBar n={nNew} />
       <Toolbar f={f} setF={setF} csvName={id} rows={rows} count={`${depts.reduce((n, d) => n + d.orgs.length, 0)} organisations in ${depts.length} departments`} />
       {depts.map((d) => (
         <section key={d.slug} className="mb-8">
@@ -466,8 +592,16 @@ function DeptOverlap({ id, data, f, setF }: P & { id: string }) {
               <Box key={o.name}>
                 <h3 className="text-lg">
                   <OrgName org={o.org} text={o.name} />
-                  {o.byName && <Inferred label="Some rows matched by name only" />}
+                  {oNew(o) && <NewTag />}
                 </h3>
+                <p className="mt-1">
+                  <MatchTag basis="name" what="Meetings" />
+                  {id === "meetings-contracts" ? (
+                    <MatchTag basis={o.org && basis(o.org.id) === "company" ? "company" : "name"} what="Contracts" />
+                  ) : (
+                    <MatchTag basis="name" what="Gifts and hospitality" />
+                  )}
+                </p>
                 <div className="mt-2 grid gap-4 md:grid-cols-2">
                   <div className="min-w-0">
                     <h4 className="text-sm font-bold">Meetings with its ministers</h4>
@@ -497,7 +631,13 @@ function DeptOverlap({ id, data, f, setF }: P & { id: string }) {
 
 function Revolving({ data, f, setF }: P) {
   type A = { recordId: number; date: string | null; person: Ref; role: string; employer: string; org: Ref | null; inferred: boolean; earlier: DItem[]; contracts: DItem[] };
-  const items = (data.items as A[]).filter((a) => has(f, a.person.name, a.employer));
+  const isNew = useIsNew();
+  const basis = useBasis();
+  const { onlyNew } = useUpdate();
+  const aNew = (a: A) => isNew([a.recordId, ...a.earlier.map((i) => i.recordId), ...a.contracts.map((i) => i.recordId)]);
+  const all = (data.items as A[]).filter((a) => has(f, a.person.name, a.employer));
+  const nNew = all.filter(aNew).length;
+  const items = onlyNew ? all.filter(aNew) : all;
   const rows = items.flatMap((a) =>
     [...a.earlier, ...a.contracts].map((i) => ({
       Person: a.person.name,
@@ -514,6 +654,7 @@ function Revolving({ data, f, setF }: P) {
   if (!data.items.length) return <Empty />;
   return (
     <>
+      <NewBar n={nNew} />
       <Toolbar f={f} setF={setF} csvName="former-ministers-new-roles" rows={rows} count={`${items.length} appointments with matching records (${data.withoutMatches} others had none)`} />
       <ul className="grid gap-3">
         {items.map((a) => (
@@ -526,8 +667,13 @@ function Revolving({ data, f, setF }: P) {
                 {" "}
                 – {a.role}, <OrgName org={a.org} text={a.employer} />
               </span>
-              {(a.inferred || !a.org) && <Inferred />}
+              {aNew(a) && <NewTag />}
             </h2>
+            <p className="mt-1">
+              <MatchTag basis={!a.inferred && a.org && basis(a.org.id) === "company" ? "company" : "name"} what="Employer" />
+              {a.earlier.length > 0 && <MatchTag basis="name" what="Earlier records" />}
+              {a.contracts.length > 0 && <MatchTag basis={a.org && basis(a.org.id) === "company" ? "company" : "name"} what="Contracts" />}
+            </p>
             <p className="mt-1 text-sm">
               ACOBA advice{" "}
               <Link href={getRecordRoute(a.recordId)} className="link">
@@ -566,6 +712,7 @@ function Gaps({ data }: { data: { quarters: string[]; departments: { slug: strin
   const rows = data.departments.map((d) => ({ Department: d.name, ...d.counts }));
   return (
     <>
+      <NewBar n={0} />
       <div className="mb-4">
         <CsvButton name="meetings-by-quarter" rows={rows} />
       </div>
@@ -617,7 +764,12 @@ function Speeches({ data, f, setF }: P) {
   type R = { recordId: number; kind: string; date: string | null; amount: number | null; inferred: boolean };
   type S = { id: string; date: string | null; debate: string | null; debateId: string | null; excerpt: string | null };
   type M = { person: Ref; orgs: { org: Ref; matchedName: string; records: R[]; speeches: S[] }[] };
-  const people = (data as M[]).filter((p) => has(f, p.person.name, ...p.orgs.map((o) => o.org.name)));
+  const isNew = useIsNew();
+  const { onlyNew } = useUpdate();
+  const pNew = (p: M) => isNew(p.orgs.flatMap((o) => o.records.map((r) => r.recordId)));
+  const all = (data as M[]).filter((p) => has(f, p.person.name, ...p.orgs.map((o) => o.org.name)));
+  const nNew = all.filter(pNew).length;
+  const people = onlyNew ? all.filter(pNew) : all;
   const rows = people.flatMap((p) =>
     p.orgs.flatMap((o) =>
       o.speeches.map((s) => ({
@@ -635,6 +787,7 @@ function Speeches({ data, f, setF }: P) {
   if (!data.length) return <Empty />;
   return (
     <>
+      <NewBar n={nNew} />
       <Toolbar f={f} setF={setF} csvName="interests-and-debates" rows={rows} count={`${people.length} MPs, ${rows.length} times a name appears`} />
       <ul className="grid gap-3">
         {people.map((p) => (
@@ -643,12 +796,13 @@ function Speeches({ data, f, setF }: P) {
               <Link href={getPersonRoute(p.person.slug)} className="link">
                 {p.person.name}
               </Link>
+              {pNew(p) && <NewTag />}
             </h2>
             {p.orgs.map((o) => (
               <div key={o.org.id} className="mt-3 border-t border-[#b1b4b6] pt-3">
                 <h3 className="font-bold break-words">
                   <OrgName org={o.org} />
-                  <Inferred label="Name appears in the words" />
+                  <MatchTag basis="name" label="Matched by name only (the name appears in the words)" />
                 </h3>
                 <div className="mt-2 grid gap-4 md:grid-cols-2">
                   <div className="min-w-0">
@@ -747,6 +901,7 @@ function SameOwner({ data, f, setF }: P) {
   if (!data.length) return <Empty />;
   return (
     <>
+      <NewBar n={0} />
       <div className="mb-4 flex flex-wrap items-end gap-4">
         <Filter value={f} onChange={setF} />
         <label className="block text-sm font-bold">
@@ -770,7 +925,11 @@ function SameOwner({ data, f, setF }: P) {
             <h2 className="text-lg font-bold break-words">
               {g.parentOrg ? <OrgName org={g.parentOrg} /> : g.kind === "director" ? g.people.join("; ") : g.name}
               {g.parentNumber && <span className="font-normal text-sm"> (company {g.parentNumber})</span>}
-              {!g.verified && <Inferred label="Matched by name and birth month and year" />}
+              {g.verified ? (
+                <MatchTag basis={g.kind === "director" ? "officer" : "company"} />
+              ) : (
+                <MatchTag basis="name" label="Matched by name and birth month and year" />
+              )}
             </h2>
             {g.parentMoney && (g.parentMoney.donations > 0 || g.parentMoney.contracts > 0) && (
               <p className="mt-1 text-sm">Its own records here: {moneyText(g.parentMoney)}.</p>

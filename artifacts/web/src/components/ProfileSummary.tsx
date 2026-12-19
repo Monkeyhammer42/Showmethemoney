@@ -38,13 +38,8 @@ function listText(parts: string[]) {
   return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
-function MaybeContainer({ bare, children }: { bare: boolean; children: React.ReactNode }) {
-  return bare ? <>{children}</> : <Container className="mb-6">{children}</Container>;
-}
-
-/** "In short": the facts on this page in a few plain sentences. Shown at the top of person and organisation pages. */
-export function ProfileSummary({ type, slug, bare = false }: { type: "person" | "organisation"; slug: string; bare?: boolean }) {
-  const q = useQuery({
+function useSummary(type: "person" | "organisation", slug: string) {
+  return useQuery({
     queryKey: ["summary", type, slug],
     queryFn: async () => {
       const r = await fetch(`/api/summary/${type}/${encodeURIComponent(slug)}`);
@@ -53,6 +48,56 @@ export function ProfileSummary({ type, slug, bare = false }: { type: "person" | 
     },
     staleTime: 5 * 60_000,
   });
+}
+
+function CrossCheckList({ type, s, total }: { type: "person" | "organisation"; s: Summary; total: number }) {
+  if (s.crossChecks.length === 0)
+    return total > 0 ? <p className="text-sm">{type === "person" ? "They do" : "It does"} not appear in any cross-check in our data.</p> : null;
+  return (
+    <div>
+      <p className="font-bold">
+        {type === "person" ? "They appear" : "It appears"} in {plural(s.crossChecks.length, "cross-check")}:
+      </p>
+      <ul className="list-disc pl-6 text-sm">
+        {s.crossChecks.map((c) => {
+          const check = CHECKS.find((x) => x.id === c.id);
+          return (
+            <li key={c.id}>
+              <Link href={`/cross-checks/${c.id}`} className="link">
+                {check?.title ?? c.id}
+              </Link>{" "}
+              ({plural(c.count, "entry", "entries")})
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** "Appears in N cross-checks", with links. Shown at the top of person and organisation pages, under the name and counts. */
+export function CrossCheckLine({ type, slug }: { type: "person" | "organisation"; slug: string }) {
+  const q = useSummary(type, slug);
+  const s = q.data;
+  if (!s) return null;
+  const total = s.registers.reduce((n, r) => n + r.count, 0);
+  if (s.crossChecks.length === 0 && total === 0) return null;
+  return (
+    <Container className="mb-4">
+      <section aria-label="Cross-checks" className="border-l-4 border-[#1d70b8] bg-white p-3">
+        <CrossCheckList type={type} s={s} total={total} />
+      </section>
+    </Container>
+  );
+}
+
+function MaybeContainer({ bare, children }: { bare: boolean; children: React.ReactNode }) {
+  return bare ? <>{children}</> : <Container className="mb-6">{children}</Container>;
+}
+
+/** "In short": the facts on this page in a few plain sentences. Shown at the top of person and organisation pages. */
+export function ProfileSummary({ type, slug, bare = false }: { type: "person" | "organisation"; slug: string; bare?: boolean }) {
+  const q = useSummary(type, slug);
   const s = q.data;
   if (!s) return null;
   const isDonor = s.own?.orgType === "Individual donor";
@@ -105,28 +150,7 @@ export function ProfileSummary({ type, slug, bare = false }: { type: "person" | 
               )}
             </>
           )}
-          {s.crossChecks.length > 0 ? (
-            <div>
-              <p className="font-bold">
-                {type === "person" ? "They appear" : "It appears"} in {plural(s.crossChecks.length, "cross-check")}:
-              </p>
-              <ul className="list-disc pl-6 text-sm">
-                {s.crossChecks.map((c) => {
-                  const check = CHECKS.find((x) => x.id === c.id);
-                  return (
-                    <li key={c.id}>
-                      <Link href={`/cross-checks/${c.id}`} className="link">
-                        {check?.title ?? c.id}
-                      </Link>{" "}
-                      ({plural(c.count, "entry", "entries")})
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : (
-            total > 0 && <p className="text-sm">{type === "person" ? "They do" : "It does"} not appear in any cross-check in our data.</p>
-          )}
+          {bare && <CrossCheckList type={type} s={s} total={total} />}
           {(s.sameName?.length ?? 0) > 0 && (() => {
             const pages = s.sameName!;
             const personish = isDonor || pages.some((o) => o.orgType === "Individual donor");
