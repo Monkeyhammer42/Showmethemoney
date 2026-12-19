@@ -124,3 +124,4 @@ export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingD
 export { getSummary } from "./summary";
 export { getOwnershipGroups, getOwnershipFor } from "./ownership";
 export { getTrail, getIndustries, getSecondJobs, industryOf } from "./insights";
+export { getSuggestedLinks, getNameMatchesInRecords, type SuggestedLinks } from "./suggestions";

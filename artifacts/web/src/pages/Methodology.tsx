@@ -72,6 +72,12 @@ export default function Methodology() {
           1.1 and 1.2) and shown exactly as declared. Regular payments are not added up into yearly totals.
         </p>
         <p>
+          <strong>Suggested links:</strong> where a name in one record equals the name of a page here, ignoring capitals,
+          spaces, punctuation and "Ltd" or "PLC", the two are shown as a suggested link, labelled "name match only". Names
+          given together in one line (for example a meeting with several organisations) are split at commas and "and".
+          Nothing is merged, and a suggestion is never counted as a verified link.
+        </p>
+        <p>
           <strong>Map:</strong> seats use 2024 boundaries, laid out as hexagons by Open Innovations (MIT licence). A seat
           is matched to MPs by the constituency name in Parliament's records, and lists former MPs for the seat too. A
           highlight means yes or no only. Nothing on the site is scored or ranked; where you can sort a table, the

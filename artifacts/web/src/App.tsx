@@ -19,6 +19,7 @@ import { CrossChecksIndex, CrossCheckPage } from "@/pages/CrossChecks";
 import { TrailPage } from "@/pages/Trail";
 import { IndustriesPage } from "@/pages/Industries";
 import { SecondJobsPage } from "@/pages/SecondJobs";
+import SuggestedLinksPage from "@/pages/SuggestedLinks";
 import ConstituencyMap from "@/pages/ConstituencyMap";
 import CompareEntities from "@/pages/CompareEntities";
 import MyInvestigations from "@/pages/MyInvestigations";
@@ -94,6 +95,7 @@ function Router() {
         <Route path="/trail/:type/:slug" component={TrailPage} />
         <Route path="/industries" component={IndustriesPage} />
         <Route path="/second-jobs" component={SecondJobsPage} />
+        <Route path="/suggested-links" component={SuggestedLinksPage} />
         <Route path="/map" component={ConstituencyMap} />
         <Route path="/compare" component={CompareEntities} />
         <Route path="/my-investigations" component={MyInvestigations} />

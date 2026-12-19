@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getTrail, getIndustries, getSecondJobs } from "@workspace/db/queries";
+import { getTrail, getIndustries, getSecondJobs, getSuggestedLinks } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -28,5 +28,6 @@ router.get("/trail/:type/:slug", async (req, res) => {
 });
 router.get("/industries", async (_req, res) => send(res, "industries")(getIndustries()));
 router.get("/second-jobs", async (req, res) => send(res, "second-jobs")(getSecondJobs(typeof req.query.person === "string" ? req.query.person : undefined)));
+router.get("/suggested-links", async (_req, res) => send(res, "suggested-links")(getSuggestedLinks()));
 
 export default router;

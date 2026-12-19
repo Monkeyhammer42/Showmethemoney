@@ -305,7 +305,33 @@ async function buildGraph(): Promise<Graph> {
     // Companies House tables may be empty or missing on a fresh database.
   }
 
-  // 3. Possible duplicates (shown, never merged).
+  // 3. Names in ministers' gifts, hospitality and meetings records that equal an organisation
+  //    page's name. Name match only, so the link is always INFERRED.
+  try {
+    const { getNameMatchesInRecords } = await import("./suggestions");
+    for (const m of await getNameMatchesInRecords()) {
+      const a = `person:${m.personId}`;
+      const b = `organisation:${m.orgId}`;
+      if (!g.nodes.has(a) || !g.nodes.has(b)) continue;
+      const lbl = `${m.kind === "Meeting" ? "Met" : m.kind === "Gift" ? "Gift" : m.kind === "Hospitality" ? "Hospitality" : m.kind} (name match only)`;
+      const verb = m.kind === "Gift" || m.kind === "Hospitality" ? "gave gifts or hospitality to (name match only)" : null;
+      addEdge(g, a, b, (e, isPerson) => {
+        e.how.add(lbl);
+        addFlow(e, verb ? (isPerson ? "in" : "out") : "none", lbl, verb, null);
+        e.count++;
+        if (m.date) {
+          if (!e.first || m.date < e.first) e.first = m.date;
+          if (!e.last || m.date > e.last) e.last = m.date;
+        }
+        if (e.ids.length < 5) e.ids.push(m.recordId);
+        e.sources.add("Ministers' gifts, hospitality and meetings (GOV.UK)");
+      });
+    }
+  } catch {
+    /* optional */
+  }
+
+  // 4. Possible duplicates (shown, never merged).
   try {
     const d = await db.execute(sql`
       select entity_type::text as t, entity_id_low as a, entity_id_high as b
@@ -689,7 +715,20 @@ export async function getUnlinkedNames(key: string) {
       and position(' – ' in title) > 0
     group by 1, 2
     order by lower(trim(split_part(title, ' – ', 2))), 2`);
+  // Organisation pages whose name equals a name in these records (a suggestion, name match only).
+  const { getNameMatchesInRecords } = await import("./suggestions");
+  const mine = (await getNameMatchesInRecords()).filter((m) => m.personId === Number(id));
+  const orgIds = [...new Set(mine.map((m) => m.orgId))];
+  const orgs = orgIds.length
+    ? ((await db.execute(sql`select id, name, slug from organisations where id in (${sql.join(orgIds.map((i) => sql`${i}`), sql`, `)})`)).rows as any[])
+    : [];
+  const O = new Map(orgs.map((o) => [Number(o.id), { name: String(o.name), slug: o.slug as string | null }]));
+  const byRecord = new Map<number, number[]>();
+  for (const m of mine) byRecord.set(m.recordId, [...(byRecord.get(m.recordId) ?? []), m.orgId]);
   return (r.rows as { name: string; kind: string; count: number; first: string | null; last: string | null; record_ids: number[] }[])
     .filter((x) => x.name)
-    .map((x) => ({ name: x.name, kind: x.kind, count: x.count, first: x.first, last: x.last, recordIds: x.record_ids.slice(0, 20) }));
+    .map((x) => {
+      const possible = [...new Set(x.record_ids.flatMap((rid) => byRecord.get(Number(rid)) ?? []))].map((oid) => O.get(oid)).filter(Boolean) as { name: string; slug: string | null }[];
+      return { name: x.name, kind: x.kind, count: x.count, first: x.first, last: x.last, recordIds: x.record_ids.slice(0, 20), possibleOrgs: possible };
+    });
 }
