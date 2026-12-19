@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getTrail, getIndustries, getSecondJobs, getSuggestedLinks, getMoneyOverTime } from "@workspace/db/queries";
+import { getTrail, getIndustries, getSecondJobs, getSuggestedLinks, getMoneyOverTime, getOrgVotes } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -29,6 +29,15 @@ router.get("/trail/:type/:slug", async (req, res) => {
 router.get("/industries", async (_req, res) => send(res, "industries")(getIndustries()));
 router.get("/second-jobs", async (req, res) => send(res, "second-jobs")(getSecondJobs(typeof req.query.person === "string" ? req.query.person : undefined)));
 router.get("/suggested-links", async (_req, res) => send(res, "suggested-links")(getSuggestedLinks()));
+router.get("/votes/organisation/:slug", async (req, res) =>
+  send(res, "votes")(
+    getOrgVotes(req.params.slug, {
+      division: Number(req.query.division) || undefined,
+      q: typeof req.query.q === "string" ? req.query.q.slice(0, 100) : undefined,
+      differOnly: req.query.differ === "1",
+    }),
+  ),
+);
 router.get("/money-over-time", async (_req, res) => send(res, "money-over-time")(getMoneyOverTime()));
 
 export default router;

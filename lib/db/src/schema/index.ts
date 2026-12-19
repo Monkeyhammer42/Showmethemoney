@@ -25,3 +25,4 @@ export * from "./person-roles";
 export * from "./import-log";
 export * from "./speech-mentions";
 export * from "./second-jobs";
+export * from "./commons-votes";

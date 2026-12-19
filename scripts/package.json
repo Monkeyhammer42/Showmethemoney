@@ -29,6 +29,7 @@
     "import:ministers-transparency": "tsx ./src/importers/ministers-transparency.ts",
     "import:parliament-speeches": "tsx ./src/importers/parliament-speeches.ts",
     "import:second-jobs": "tsx ./src/importers/parliament-earnings.ts",
+    "import:commons-votes": "tsx ./src/importers/commons-votes.ts",
     "import:full": "tsx ./src/import-full.ts",
     "import:report": "tsx ./src/import-report.ts",
     "validate:data": "tsx ./src/validate-data.ts",

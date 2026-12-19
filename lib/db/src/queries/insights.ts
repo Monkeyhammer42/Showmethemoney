@@ -55,7 +55,7 @@ function summariseKinds(evs: TrailEvent[]) {
   return out;
 }
 
-const KIND_SQL = sql`case
+export const KIND_SQL = sql`case
   when r.record_type = 'donation' or i.interest_type in ('Donations and other support (including loans) for activities as an MP', 'NI Assembly interest: Donations and other support') then 'money'
   when r.record_type = 'contract' then 'contract'
   when r.record_type = 'meeting' or s.name like 'Ministers'' gifts%' or i.interest_type like 'Ministerial%' then 'contact'

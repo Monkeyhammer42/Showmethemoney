@@ -21,6 +21,7 @@ import { IndustriesPage } from "@/pages/Industries";
 import { SecondJobsPage } from "@/pages/SecondJobs";
 import SuggestedLinksPage from "@/pages/SuggestedLinks";
 import MoneyOverTimePage from "@/pages/MoneyOverTime";
+import VotesAndLinksPage from "@/pages/VotesAndLinks";
 import ConstituencyMap from "@/pages/ConstituencyMap";
 import CompareEntities from "@/pages/CompareEntities";
 import MyInvestigations from "@/pages/MyInvestigations";
@@ -98,6 +99,7 @@ function Router() {
         <Route path="/second-jobs" component={SecondJobsPage} />
         <Route path="/suggested-links" component={SuggestedLinksPage} />
         <Route path="/money-over-time" component={MoneyOverTimePage} />
+        <Route path="/votes" component={VotesAndLinksPage} />
         <Route path="/map" component={ConstituencyMap} />
         <Route path="/compare" component={CompareEntities} />
         <Route path="/my-investigations" component={MyInvestigations} />
