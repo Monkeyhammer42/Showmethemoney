@@ -75,6 +75,14 @@ export const CHECKS: Check[] = [
     limits: "We only check that the organisation's name appears in the words. It may refer to something else with the same name, and the MP may have declared the interest when speaking. Votes are not included, because votes do not name organisations and linking them would mean guessing.",
     sources: "Register of Members' Financial Interests, Electoral Commission, Hansard (hansard-api.parliament.uk)",
   },
+  {
+    id: "same-owner",
+    title: "Companies with the same owner, controller or director",
+    what: "Companies on this site that Companies House lists under the same parent company, the same person with significant control, or the same director, with what each company gave in donations and won in contracts.",
+    why: "Donations and contracts are recorded company by company. When several companies share an owner or director, seeing them together shows the full picture of one group's giving and public contracts.",
+    limits: "A parent company and a shared director are Companies House's own links. A shared person with significant control is matched by name and month and year of birth, because Companies House gives them no ID across companies, so those groups are marked. Company secretaries are left out, because secretarial firms serve thousands of unrelated companies. Owning or directing a company does not mean a person decided its donations.",
+    sources: "Companies House (people with significant control and officers), Electoral Commission, Register of Members' Financial Interests, Contracts Finder",
+  },
 ];
 
 /* ---------- shared bits ---------- */
@@ -273,6 +281,8 @@ function CheckBody({ id, data }: { id: string; data: any }) {
       return <Revolving data={data} f={f} setF={setF} />;
     case "release-gaps":
       return <Gaps data={data} />;
+    case "same-owner":
+      return <SameOwner data={data} f={f} setF={setF} />;
     case "interests-speeches":
       return <Speeches data={data} f={f} setF={setF} />;
     default:
@@ -684,6 +694,103 @@ function Speeches({ data, f, setF }: P) {
           </Box>
         ))}
       </ul>
+    </>
+  );
+}
+
+function SameOwner({ data, f, setF }: P) {
+  type Money = { donations: number; donationTotal: number; contracts: number; contractTotal: number; first: string | null; last: string | null };
+  type C = { org: Ref; companyNumber: string; role: string | null; from: string | null; to: string | null; money: Money };
+  type G = {
+    kind: "parent" | "director" | "psc";
+    key: string;
+    name: string;
+    verified: boolean;
+    parentOrg: Ref | null;
+    parentNumber: string | null;
+    parentMoney: Money | null;
+    companies: C[];
+    totals: { donations: number; donationTotal: number; contracts: number; contractTotal: number };
+  };
+  const KIND = {
+    parent: { title: "Same parent company", line: "Companies House lists this company as having significant control of:" },
+    director: { title: "Same director or officer", line: "Companies House lists this person, under one officer ID, as an officer of:" },
+    psc: { title: "Same person with significant control", line: "Companies House lists a person with this name and month and year of birth as having significant control of:" },
+  } as const;
+  const [kind, setKind] = React.useState<"" | G["kind"]>("");
+  const groups = (data as G[]).filter((g) => (!kind || g.kind === kind) && has(f, g.name, ...g.companies.map((c) => c.org.name)));
+  const moneyText = (m: Money) =>
+    [
+      m.donations ? `${m.donations} ${m.donations === 1 ? "donation" : "donations"}${m.donationTotal ? ` (${formatAmount(m.donationTotal)} stated)` : ""}` : null,
+      m.contracts ? `${m.contracts} ${m.contracts === 1 ? "contract" : "contracts"}${m.contractTotal ? ` (${formatAmount(m.contractTotal)} stated)` : ""}` : null,
+    ]
+      .filter(Boolean)
+      .join(", ") || "no donations or contracts in our data";
+  const rows = groups.flatMap((g) =>
+    g.companies.map((c) => ({
+      Link: KIND[g.kind].title,
+      "Owner, controller or director": g.name,
+      "Matched by name and birth date only": g.verified ? "No" : "Yes",
+      Company: c.org.name,
+      "Company number": c.companyNumber,
+      Role: c.role ?? "",
+      From: c.from ?? "",
+      To: c.to ?? "",
+      Donations: c.money.donations,
+      "Donations, amounts stated": c.money.donationTotal,
+      Contracts: c.money.contracts,
+      "Contracts, amounts stated": c.money.contractTotal,
+    })),
+  );
+  if (!data.length) return <Empty />;
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-end gap-4">
+        <Filter value={f} onChange={setF} />
+        <label className="block text-sm font-bold">
+          Show
+          <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className="mt-1 block border-2 border-[#0b0c0c] bg-white px-2 py-1.5 font-normal">
+            <option value="">All kinds of link</option>
+            <option value="parent">Same parent company</option>
+            <option value="director">Same director or officer</option>
+            <option value="psc">Same person with significant control</option>
+          </select>
+        </label>
+        <CsvButton name="same-owner" rows={rows} />
+        <p className="text-sm text-[#3f474b]" role="status">
+          {groups.length} groups
+        </p>
+      </div>
+      <ul className="grid gap-3">
+        {groups.slice(0, 300).map((g) => (
+          <Box key={`${g.kind}|${g.key}`}>
+            <p className="text-xs font-bold uppercase tracking-wide text-[#505a5f]">{KIND[g.kind].title}</p>
+            <h2 className="text-lg font-bold break-words">
+              {g.parentOrg ? <OrgName org={g.parentOrg} /> : g.name}
+              {g.parentNumber && <span className="font-normal text-sm"> (company {g.parentNumber})</span>}
+              {!g.verified && <Inferred label="Matched by name and birth month and year" />}
+            </h2>
+            {g.parentMoney && (g.parentMoney.donations > 0 || g.parentMoney.contracts > 0) && (
+              <p className="mt-1 text-sm">Its own records here: {moneyText(g.parentMoney)}.</p>
+            )}
+            <p className="mt-2 text-sm">{KIND[g.kind].line}</p>
+            <ul className="mt-1 space-y-1">
+              {g.companies.map((c) => (
+                <li key={c.org.id} className="text-sm leading-relaxed">
+                  <OrgName org={c.org} /> (company {c.companyNumber}
+                  {c.role && g.kind === "director" ? `, ${c.role.replace(/-/g, " ")}` : ""}
+                  {c.from ? `, from ${day(c.from)}` : ""}
+                  {c.to ? ` to ${day(c.to)}` : ""}): {moneyText(c.money)}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-sm font-bold">
+              Together: {moneyText({ ...g.totals, first: null, last: null })}.
+            </p>
+          </Box>
+        ))}
+      </ul>
+      {groups.length > 300 && <p className="mt-3 text-sm">Showing the first 300. Use the filter or download the spreadsheet for all of them.</p>}
     </>
   );
 }

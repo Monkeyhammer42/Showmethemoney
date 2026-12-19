@@ -121,3 +121,4 @@ export { getConnections, findChains, resolveConnectionKey, searchConnectionNodes
 export { listDepartments, getDepartment, matchDepartment, type DepartmentItem } from "./departments";
 export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingDoor, lateRegistrations, aggregatedDonations, releaseGaps, interestsAndSpeeches } from "./crosschecks";
 export { getSummary } from "./summary";
+export { getOwnershipGroups, getOwnershipFor } from "./ownership";

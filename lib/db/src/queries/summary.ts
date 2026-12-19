@@ -9,6 +9,7 @@ import {
   meetingsAndContracts,
   revolvingDoor,
 } from "./crosschecks";
+import { getOwnershipFor } from "./ownership";
 
 /**
  * Plain facts for the "In short" box at the top of a person or organisation page:
@@ -40,6 +41,8 @@ async function crossCheckHits(type: "person" | "organisation", id: number, slug:
   if (type === "organisation") {
     const agg = await safe(aggregatedDonations);
     add("aggregated-donations", agg?.filter((g) => g.org?.id === id).reduce((n, g) => n + g.items.length, 0) ?? 0);
+    const own = await safe(() => getOwnershipFor(id));
+    add("same-owner", own?.length ?? 0);
     const ds = await safe(donorsAlsoSuppliers);
     add("donors-suppliers", ds?.some((o) => o.org.id === id) ? 1 : 0);
   }

@@ -8,6 +8,7 @@ import {
   aggregatedDonations,
   releaseGaps,
   interestsAndSpeeches,
+  getOwnershipGroups,
 } from "@workspace/db/queries";
 
 const router: IRouter = Router();
@@ -21,6 +22,7 @@ const CHECKS: Record<string, () => Promise<unknown>> = {
   "aggregated-donations": aggregatedDonations,
   "release-gaps": releaseGaps,
   "interests-speeches": interestsAndSpeeches,
+  "same-owner": getOwnershipGroups,
 };
 
 router.get("/cross-checks/:id", async (req, res) => {

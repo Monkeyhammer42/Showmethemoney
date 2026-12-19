@@ -52,7 +52,10 @@ export default function Methodology() {
           written name, and those rows are marked. A zero in the quarters table means none in our data. The debates
           check searches Hansard for each MP's own spoken words containing the name of an organisation they have a
           record with, and keeps a result only if the whole name appears; it may refer to something else of that name.
-          Votes are left out because they do not name organisations. No check suggests wrongdoing.
+          Votes are left out because they do not name organisations. Companies are grouped by
+          owner only from Companies House: a parent company by its registration number and a director by Companies
+          House's officer ID (both their own links), and a person with significant control by name and month and year
+          of birth (inferred, and marked). Company secretaries are left out. No check suggests wrongdoing.
         </p>
         <p>
           <strong>Map:</strong> seats use 2024 boundaries, laid out as hexagons by Open Innovations (MIT licence). A seat
