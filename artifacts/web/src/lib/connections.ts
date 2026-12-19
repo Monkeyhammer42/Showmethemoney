@@ -84,11 +84,12 @@ export function fetchConnections(key: string, offset = 0, limit = PAGE_SIZE) {
   );
 }
 
-export function fetchChains(from: string, to: string, maxSteps: number, includeInferred: boolean, includeMeetingMatches = false) {
+export function fetchChains(from: string, to: string, maxSteps: number, includeInferred: boolean, includeMeetingMatches = false, noParties = false) {
   const q = new URLSearchParams({
     from,
     to,
     maxSteps: String(maxSteps),
+    noParties: noParties ? "true" : "false",
     includeInferred: includeInferred ? "true" : "false",
     includeMeetingMatches: includeInferred && includeMeetingMatches ? "true" : "false",
   });

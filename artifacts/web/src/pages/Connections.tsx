@@ -11,6 +11,7 @@ import { MoneyFlow } from "@/components/connections/MoneyFlow";
 import { ConnectionTable } from "@/components/connections/ConnectionTable";
 import { ConnectionTimeline } from "@/components/connections/ConnectionTimeline";
 import { CommonMode } from "@/components/connections/CommonLinks";
+import { StepsAway } from "@/components/connections/StepsAway";
 import { LinkFacts, NodeMeta, NodeName } from "@/components/connections/LinkFacts";
 import { fetchChains, fetchConnections, type ConnectionNode } from "@/lib/connections";
 
@@ -78,9 +79,10 @@ export default function Connections() {
         <PathMode
           fromKey={params.get("from")}
           toKey={params.get("to")}
-          maxSteps={Math.min(5, Math.max(1, Number(params.get("steps") ?? 4) || 4))}
+          maxSteps={Math.min(7, Math.max(1, Number(params.get("steps") ?? 4) || 4))}
           includeInferred={params.get("inferred") === "1"}
           includeMeetings={params.get("meetings") === "1"}
+          noParties={params.get("parties") !== "1"}
           setParams={setParams}
         />
       )}
@@ -93,6 +95,7 @@ const VIEWS = [
   { id: "money", label: "Money flow", help: "Stated amounts going to and from this name, drawn as bands. Choose a name to move to it." },
   { id: "table", label: "Table", help: "Every link in rows. Sort by any column and download as a CSV file." },
   { id: "timeline", label: "Timeline", help: "Every record in date order. Narrow it to the records shared with one other name." },
+  { id: "steps", label: "Steps away (up to 7)", help: "How many names are reached at each step, from 1 to 7. Open a step to see its names and the chain back." },
   { id: "list", label: "List", help: "Open any name to see what it is linked to. Keep going as far as you like." },
 ] as const;
 type ViewId = (typeof VIEWS)[number]["id"];
@@ -147,6 +150,7 @@ function ExploreMode({
           {current.id === "money" && <MoneyFlow start={start.data} onFollow={(n) => onStart(n.key)} />}
           {current.id === "table" && <ConnectionTable start={start.data} />}
           {current.id === "timeline" && <ConnectionTimeline start={start.data} />}
+          {current.id === "steps" && <StepsAway start={start.data} />}
           {current.id === "list" && <ConnectionTree rootKey={start.data.key} rootName={start.data.name} />}
           <UnlinkedNames nodeKey={start.data.key} name={start.data.name} />
         </Window>
@@ -161,6 +165,7 @@ function PathMode({
   maxSteps,
   includeInferred,
   includeMeetings,
+  noParties,
   setParams,
 }: {
   fromKey: string | null;
@@ -168,14 +173,15 @@ function PathMode({
   maxSteps: number;
   includeInferred: boolean;
   includeMeetings: boolean;
+  noParties: boolean;
   setParams: (p: Record<string, string | null>) => void;
 }) {
   const from = useNodeFromKey(fromKey);
   const to = useNodeFromKey(toKey);
   const ready = !!(from.data && to.data);
   const chains = useQuery({
-    queryKey: ["connections-chains", from.data?.key, to.data?.key, maxSteps, includeInferred, includeMeetings],
-    queryFn: () => fetchChains(from.data!.key, to.data!.key, maxSteps, includeInferred, includeMeetings),
+    queryKey: ["connections-chains", from.data?.key, to.data?.key, maxSteps, includeInferred, includeMeetings, noParties],
+    queryFn: () => fetchChains(from.data!.key, to.data!.key, maxSteps, includeInferred, includeMeetings, noParties),
     enabled: ready && from.data!.key !== to.data!.key,
     staleTime: 5 * 60_000,
   });
@@ -203,12 +209,21 @@ function PathMode({
             onChange={(e) => setParams({ steps: e.target.value })}
             className="border-2 border-[#0b0c0c] bg-white px-2 py-1"
           >
-            {[1, 2, 3, 4, 5].map((n) => (
+            {[1, 2, 3, 4, 5, 6, 7].map((n) => (
               <option key={n} value={n}>
                 {n} step{n === 1 ? "" : "s"}
               </option>
             ))}
           </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={noParties}
+            onChange={(e) => setParams({ parties: e.target.checked ? null : "1" })}
+          />
+          Don’t go through political parties
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input

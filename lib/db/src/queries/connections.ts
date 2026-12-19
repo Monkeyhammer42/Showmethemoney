@@ -80,6 +80,8 @@ type Graph = {
   nodes: Map<string, ConnectionNode>;
   adj: Map<string, Map<string, Edge>>;
   dups: Map<string, Set<string>>;
+  /** Organisations the Electoral Commission labels as a political party (its own label, not ours). */
+  parties: Set<string>;
   builtAt: number;
 };
 
@@ -205,7 +207,7 @@ const PARTY_PAGES: Record<string, string> = {
 };
 
 async function buildGraph(): Promise<Graph> {
-  const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), builtAt: Date.now() };
+  const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), parties: new Set(), builtAt: Date.now() };
 
   const people = await db.execute(sql`select id, name, slug, party, chamber from people`);
   for (const r of people.rows as any[]) {
@@ -216,6 +218,7 @@ async function buildGraph(): Promise<Graph> {
   for (const r of orgs.rows as any[]) {
     const sub = [r.org_type, r.companies_house_id ? `Company ${r.companies_house_id}` : null].filter(Boolean).join(" · ") || null;
     g.nodes.set(`organisation:${r.id}`, { key: `organisation:${r.id}`, type: "organisation", id: String(r.id), name: r.name, slug: r.slug, subtitle: sub });
+    if (/political party/i.test(String(r.org_type ?? ""))) g.parties.add(`organisation:${r.id}`);
   }
   const appgs = await db.execute(sql`select id, name, slug from appgs`);
   for (const r of appgs.rows as any[]) {
@@ -533,6 +536,11 @@ export async function resolveConnectionKey(type: string, idOrSlug: string): Prom
   return null;
 }
 
+/** The furthest the chain search and the steps-away view go. */
+export const MAX_STEPS = 7;
+/** Long chains can be very many; the search stops after this much work and says so. */
+const SEARCH_BUDGET = 3_000_000;
+
 export type ConnectionChain = { nodes: ConnectionNode[]; steps: Omit<ConnectionLink, "node" | "otherLinks" | "possibleDuplicates">[]; inferred: boolean };
 
 /**
@@ -542,10 +550,11 @@ export type ConnectionChain = { nodes: ConnectionNode[]; steps: Omit<ConnectionL
 export async function findChains(
   fromKey: string,
   toKey: string,
-  opts: { maxSteps?: number; maxChains?: number; includeInferred?: boolean; includeMeetingMatches?: boolean } = {},
+  opts: { maxSteps?: number; maxChains?: number; includeInferred?: boolean; includeMeetingMatches?: boolean; avoid?: string[]; noParties?: boolean } = {},
 ) {
   const g = await getConnectionsGraph();
-  const maxSteps = Math.min(5, Math.max(1, opts.maxSteps ?? 4));
+  const blocked = blockedSet(g, opts, [fromKey, toKey]);
+  const maxSteps = Math.min(MAX_STEPS, Math.max(1, opts.maxSteps ?? 4));
   const maxChains = Math.min(100, Math.max(1, opts.maxChains ?? 30));
   if (!g.nodes.has(fromKey) || !g.nodes.has(toKey) || fromKey === toKey) return { chains: [], truncated: false, leftOutMeetingMatches: false };
   // A link made only of meetings matched by name is weak: many unrelated people "meet" the same
@@ -554,11 +563,11 @@ export async function findChains(
   const verified = (e: Edge) => !e.inferred;
   const allowed = (e: Edge) => !e.inferred || (!!opts.includeInferred && (opts.includeMeetingMatches || !meetingOnly(e)));
   // Verified-only chains first, so they are never crowded out by inferred ones.
-  const first = searchChains(g, fromKey, toKey, maxSteps, maxChains, verified);
+  const first = searchChains(g, fromKey, toKey, maxSteps, maxChains, verified, blocked);
   let paths = first.paths;
   let truncated = first.truncated;
   if (opts.includeInferred && !truncated) {
-    const more = searchChains(g, fromKey, toKey, maxSteps, maxChains, allowed);
+    const more = searchChains(g, fromKey, toKey, maxSteps, maxChains, allowed, blocked);
     const have = new Set(paths.map((p) => p.join(">")));
     for (const p of more.paths) {
       if (paths.length >= maxChains) {
@@ -575,7 +584,7 @@ export async function findChains(
   // Would leaving out meeting-only name matches have hidden anything? Tell the reader if so.
   let leftOutMeetingMatches = false;
   if (opts.includeInferred && !opts.includeMeetingMatches && paths.length < maxChains) {
-    const withMeetings = searchChains(g, fromKey, toKey, maxSteps, paths.length + 1, () => true);
+    const withMeetings = searchChains(g, fromKey, toKey, maxSteps, paths.length + 1, () => true, blocked);
     leftOutMeetingMatches = withMeetings.paths.length > paths.length;
   }
 
@@ -592,7 +601,15 @@ export async function findChains(
   };
 }
 
-function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number, maxChains: number, useEdge: (e: Edge) => boolean) {
+/** Names a chain may start or end at but not pass through: those chosen, plus parties when asked. */
+function blockedSet(g: Graph, opts: { avoid?: string[]; noParties?: boolean }, ends: string[]) {
+  const b = new Set(opts.avoid ?? []);
+  if (opts.noParties) for (const k of g.parties) b.add(k);
+  for (const k of ends) b.delete(k);
+  return b;
+}
+
+function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number, maxChains: number, useEdge: (e: Edge) => boolean, blocked: Set<string> = new Set()) {
 
   const dist = (start: string) => {
     const d = new Map<string, number>([[start, 0]]);
@@ -600,6 +617,7 @@ function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number
     for (let step = 1; step <= maxSteps && frontier.length; step++) {
       const next: string[] = [];
       for (const k of frontier) {
+        if (k !== start && blocked.has(k)) continue;
         for (const [n, e] of g.adj.get(k) ?? []) {
           if (!useEdge(e) || d.has(n)) continue;
           d.set(n, step);
@@ -615,6 +633,7 @@ function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number
 
   const chains: string[][] = [];
   let truncated = false;
+  let work = 0;
   // Search lengths in increasing order so shorter chains come first.
   for (let len = dTo.get(fromKey)!; len <= maxSteps && !truncated; len++) {
     const path = [fromKey];
@@ -627,8 +646,12 @@ function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number
         return;
       }
       if (left <= 0) return;
+      if (++work > SEARCH_BUDGET) {
+        truncated = true;
+        return;
+      }
       const nexts = [...(g.adj.get(k) ?? [])]
-        .filter(([n, e]) => useEdge(e) && !seen.has(n) && (dTo.get(n) ?? Infinity) <= left - 1)
+        .filter(([n, e]) => useEdge(e) && !seen.has(n) && !blocked.has(n) && (dTo.get(n) ?? Infinity) <= left - 1)
         .map(([n]) => n)
         .sort((a, b) => g.nodes.get(a)!.name.localeCompare(g.nodes.get(b)!.name));
       for (const n of nexts) {
@@ -868,4 +891,120 @@ export async function getUnlinkedNames(key: string) {
       const possible = [...new Set(x.record_ids.flatMap((rid) => byRecord.get(Number(rid)) ?? []))].map((oid) => O.get(oid)).filter(Boolean) as { name: string; slug: string | null }[];
       return { name: x.name, kind: x.kind, count: x.count, first: x.first, last: x.last, recordIds: x.record_ids.slice(0, 20), possibleOrgs: possible };
     });
+}
+
+export type DegreeOpts = { includeInferred?: boolean; includeMeetingMatches?: boolean; avoid?: string[]; noParties?: boolean };
+
+/** A name with more links than this is offered as one to leave out of the steps-away search. */
+const WIDE_LINKS = 200;
+
+type Layers = { builtAt: number; step: Map<string, number>; via: Map<string, string>; byStep: string[][] };
+const layerCache = new Map<string, Layers>();
+
+/**
+ * Every name that can be reached from one name, one step at a time, up to MAX_STEPS steps.
+ * "via" keeps, for each name, the first name A to Z at the step before that links to it, so the
+ * chain can be shown. Names in `avoid` can be reached but the search does not go on through them.
+ */
+async function layersFrom(key: string, opts: DegreeOpts): Promise<Layers | null> {
+  const g = await getConnectionsGraph();
+  if (!g.nodes.has(key)) return null;
+  const avoid = blockedSet(g, opts, [key]);
+  const ck = `${key}|${opts.includeInferred ? 1 : 0}|${opts.includeMeetingMatches ? 1 : 0}|${opts.noParties ? 1 : 0}|${[...(opts.avoid ?? [])].sort().join(",")}`;
+  const hit = layerCache.get(ck);
+  if (hit && hit.builtAt === g.builtAt) return hit;
+
+  const meetingOnly = (e: Edge) => e.inferred && e.meetingNameMatches > 0 && e.meetingNameMatches === e.count;
+  const allowed = (e: Edge) => !e.inferred || (!!opts.includeInferred && (opts.includeMeetingMatches || !meetingOnly(e)));
+  const name = (k: string) => g.nodes.get(k)?.name ?? k;
+
+  const step = new Map<string, number>([[key, 0]]);
+  const via = new Map<string, string>();
+  const byStep: string[][] = [[key]];
+  let frontier = [key];
+  for (let s = 1; s <= MAX_STEPS && frontier.length; s++) {
+    // Walk the frontier A to Z so "via" is the first name A to Z, never chosen by size.
+    frontier.sort((a, b) => name(a).localeCompare(name(b)));
+    const next: string[] = [];
+    for (const k of frontier) {
+      if (s > 1 && avoid.has(k)) continue;
+      for (const [n, e] of g.adj.get(k) ?? []) {
+        if (step.has(n) || !allowed(e)) continue;
+        step.set(n, s);
+        via.set(n, k);
+        next.push(n);
+      }
+    }
+    byStep.push(next);
+    frontier = next;
+  }
+  const out = { builtAt: g.builtAt, step, via, byStep };
+  if (layerCache.size > 50) layerCache.delete(layerCache.keys().next().value!);
+  layerCache.set(ck, out);
+  return out;
+}
+
+/** How many names are reached at each step from one name, by type. Counts only, no ranking. */
+export async function getDegrees(key: string, opts: DegreeOpts = {}) {
+  const g = await getConnectionsGraph();
+  const L = await layersFrom(key, opts);
+  if (!L) return null;
+  const steps = [];
+  for (let s = 1; s <= MAX_STEPS; s++) {
+    const keys = L.byStep[s] ?? [];
+    const byType = { person: 0, organisation: 0, appg: 0, officer: 0 };
+    for (const k of keys) byType[g.nodes.get(k)!.type]++;
+    steps.push({ step: s, count: keys.length, byType });
+  }
+  const reached = steps.reduce((t, s) => t + s.count, 0);
+  // Names the search went on through that each link to many names. Listed A to Z so the reader
+  // can choose to leave them out; the number is a fixed cut-off, not a ranking.
+  const widely: { node: ConnectionNode; links: number; step: number }[] = [];
+  for (let s = 1; s < MAX_STEPS; s++) {
+    for (const k of L.byStep[s] ?? []) {
+      const n = g.adj.get(k)?.size ?? 0;
+      if (n > WIDE_LINKS && !(opts.noParties && g.parties.has(k))) widely.push({ node: g.nodes.get(k)!, links: n, step: s });
+    }
+  }
+  widely.sort((a, b) => a.node.name.localeCompare(b.node.name));
+  return {
+    widelyLinked: widely.slice(0, 40),
+    widelyLinkedMore: Math.max(0, widely.length - 40),
+    wideLinks: WIDE_LINKS,
+    node: g.nodes.get(key)!,
+    maxSteps: MAX_STEPS,
+    totalNames: g.nodes.size - 1,
+    reached,
+    steps,
+    noParties: !!opts.noParties,
+    avoided: (opts.avoid ?? []).map((k) => g.nodes.get(k)).filter((n): n is ConnectionNode => !!n),
+  };
+}
+
+/** The names reached at one step, A to Z, each with the chain back to the start (one chain, chosen A to Z). */
+export async function getDegreeNames(key: string, stepNo: number, opts: DegreeOpts & { q?: string; offset?: number; limit?: number } = {}) {
+  const g = await getConnectionsGraph();
+  const L = await layersFrom(key, opts);
+  if (!L) return null;
+  const s = Math.min(MAX_STEPS, Math.max(1, Math.floor(stepNo)));
+  const needle = (opts.q ?? "").trim().toLowerCase();
+  const all = (L.byStep[s] ?? [])
+    .map((k) => g.nodes.get(k)!)
+    .filter((n) => !needle || n.name.toLowerCase().includes(needle))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const offset = Math.max(0, opts.offset ?? 0);
+  const limit = Math.min(200, Math.max(1, opts.limit ?? 50));
+  const names = all.slice(offset, offset + limit).map((n) => {
+    const chain: ConnectionNode[] = [n];
+    let k = n.key;
+    let inferred = false;
+    while (L.via.has(k)) {
+      const p = L.via.get(k)!;
+      if (g.adj.get(p)?.get(k)?.inferred) inferred = true;
+      chain.unshift(g.nodes.get(p)!);
+      k = p;
+    }
+    return { node: n, chain, inferred };
+  });
+  return { step: s, total: all.length, names };
 }

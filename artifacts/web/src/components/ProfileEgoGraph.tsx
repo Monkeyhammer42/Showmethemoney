@@ -3,6 +3,7 @@ import { Network, Route as RouteIcon } from "lucide-react";
 import { Window } from "@/components/shared";
 import { ConnectionTree } from "@/components/connections/ConnectionTree";
 import { LinkMap } from "@/components/connections/LinkMap";
+import { StepsAway } from "@/components/connections/StepsAway";
 
 type Props = {
   entityType: "person" | "organisation" | "appg";
@@ -13,7 +14,7 @@ type Props = {
 };
 
 /** Connections section on a profile: the explorer tree, plus links to the picture and the path finder. */
-export function ProfileEgoGraph({ entityType, entityId, name, title = "Connections" }: Props) {
+export function ProfileEgoGraph({ entityType, entityId, name, slug, title = "Connections" }: Props) {
   const key = `${entityType}:${entityId}`;
   return (
     <Window title={title} icon={<Network className="h-4 w-4" />} bodyClassName="p-4" id="profile-connections">
@@ -31,6 +32,9 @@ export function ProfileEgoGraph({ entityType, entityId, name, title = "Connectio
         </Link>
       </p>
       <LinkMap rootKey={key} name={name} />
+      <div className="my-6">
+        <StepsAway compact start={{ key, type: entityType, id: String(entityId), name, slug, subtitle: null }} />
+      </div>
       <ConnectionTree rootKey={key} rootName={name} />
     </Window>
   );

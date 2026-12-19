@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { getConnections, findChains, resolveConnectionKey,
-  getUnlinkedNames, searchConnectionNodes, getTimeline, getCommonLinks, getMapData } from "@workspace/db/queries";
+  getUnlinkedNames, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, getDegrees, getDegreeNames } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 const one = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
@@ -11,6 +11,21 @@ async function keyFrom(ref: string | undefined) {
   const i = ref.indexOf(":");
   if (i < 1) return null;
   return resolveConnectionKey(ref.slice(0, i), ref.slice(i + 1));
+}
+
+/** Options shared by the steps-away routes: inferred links, name-only meetings, and names not to go through. */
+async function degreeOpts(q: Record<string, unknown>) {
+  const avoid: string[] = [];
+  for (const ref of String(one(q.avoid) ?? "").split(",").filter(Boolean).slice(0, 20)) {
+    const k = await keyFrom(ref);
+    if (k) avoid.push(k);
+  }
+  return {
+    includeInferred: one(q.includeInferred) === "true",
+    includeMeetingMatches: one(q.includeMeetingMatches) === "true",
+    noParties: one(q.noParties) === "true",
+    avoid,
+  };
 }
 
 router.get("/connections/search", async (req, res) => {
@@ -33,12 +48,44 @@ router.get("/connections/chains", async (req, res) => {
     const maxSteps = Number(one(req.query.maxSteps) ?? 4);
     const includeInferred = one(req.query.includeInferred) === "true";
     const includeMeetingMatches = one(req.query.includeMeetingMatches) === "true";
-    const result = await findChains(from, to, { maxSteps: Number.isFinite(maxSteps) ? maxSteps : 4, includeInferred, includeMeetingMatches });
+    const { avoid, noParties } = await degreeOpts(req.query);
+    const result = await findChains(from, to, { maxSteps: Number.isFinite(maxSteps) ? maxSteps : 4, includeInferred, includeMeetingMatches, avoid, noParties });
     res.set("Cache-Control", "public, max-age=300");
     res.json({ from, to, ...result });
   } catch (err) {
     console.error("[connections/chains]", err);
     res.status(500).json({ error: "Could not work out the chains" });
+  }
+});
+
+router.get("/connections/degrees", async (req, res) => {
+  try {
+    const from = await keyFrom(one(req.query.from));
+    if (!from) {
+      res.status(400).json({ error: "from must name a person, organisation, APPG or officer, e.g. person:alex-sobel" });
+      return;
+    }
+    const opts = await degreeOpts(req.query);
+    const step = one(req.query.step);
+    if (step) {
+      const r = await getDegreeNames(from, Number(step) || 1, {
+        ...opts,
+        q: one(req.query.q),
+        offset: Number(one(req.query.offset) ?? 0) || 0,
+        limit: Number(one(req.query.limit) ?? 50) || 50,
+      });
+      if (!r) return void res.status(404).json({ error: "Not found" });
+      res.set("Cache-Control", "public, max-age=300");
+      res.json(r);
+      return;
+    }
+    const r = await getDegrees(from, opts);
+    if (!r) return void res.status(404).json({ error: "Not found" });
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(r);
+  } catch (err) {
+    console.error("[connections/degrees]", err);
+    res.status(500).json({ error: "Could not work out the steps" });
   }
 });
 
