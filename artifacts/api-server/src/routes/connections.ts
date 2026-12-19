@@ -32,7 +32,8 @@ router.get("/connections/chains", async (req, res) => {
     }
     const maxSteps = Number(one(req.query.maxSteps) ?? 4);
     const includeInferred = one(req.query.includeInferred) === "true";
-    const result = await findChains(from, to, { maxSteps: Number.isFinite(maxSteps) ? maxSteps : 4, includeInferred });
+    const includeMeetingMatches = one(req.query.includeMeetingMatches) === "true";
+    const result = await findChains(from, to, { maxSteps: Number.isFinite(maxSteps) ? maxSteps : 4, includeInferred, includeMeetingMatches });
     res.set("Cache-Control", "public, max-age=300");
     res.json({ from, to, ...result });
   } catch (err) {

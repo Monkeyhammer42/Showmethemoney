@@ -34,7 +34,15 @@ async function main() {
   const items: Declaration[] = [];
   for (const { h, p } of ministerial) {
     const c = JSON.parse(await fetchText(`https://www.gov.uk/api/content${h.link}`, "application/json"));
-    const letters = (c.details?.attachments ?? []).filter((a: { title?: string }) => /^advice letter:/i.test(a.title ?? ""));
+    const all = (c.details?.attachments ?? []).filter((a: { title?: string }) => /^advice letter:/i.test(a.title ?? ""));
+    // The same letter is often attached twice (as a web page and as a PDF). Keep one, the web page if there is one.
+    const byTitle = new Map<string, { title: string; url?: string }>();
+    for (const a of all) {
+      const k = String(a.title).trim().toLowerCase();
+      const had = byTitle.get(k);
+      if (!had || (/\.pdf$/i.test(had.url ?? "") && !/\.pdf$/i.test(a.url ?? ""))) byTitle.set(k, a);
+    }
+    const letters = [...byTitle.values()];
     for (const a of letters) {
       const l = parseLetterTitle(a.title);
       if (!l) continue;
@@ -63,6 +71,33 @@ async function main() {
     },
     items,
   );
+  // Letters saved twice by earlier runs (web page and PDF): keep the web-page copy, remove the other.
+  const { rows: dupes } = await pool.query<{ id: number }>(`
+    with ranked as (
+      select r.id, row_number() over (
+        partition by r.title, r.date, coalesce(r.person_id, 0)
+        order by (r.external_id ~* '\\.pdf$'), r.id) as n
+      from records r join sources s on s.id = r.source_id
+      where s.name = 'Business Appointment Rules advice to former ministers (GOV.UK)')
+    select id from ranked where n > 1`);
+  if (dupes.length) {
+    const ids = dupes.map((d) => d.id);
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      for (const t of ["relationships", "interest_details", "donation_details", "travel_details", "appg_officer_details", "appg_support_details"])
+        await client.query(`delete from ${t} where record_id = any($1)`, [ids]);
+      await client.query(`update entity_links set source_record_id = null where source_record_id = any($1)`, [ids]);
+      await client.query(`delete from records where id = any($1)`, [ids]);
+      await client.query("commit");
+    } catch (e) {
+      await client.query("rollback");
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+  console.log(`${dupes.length} letters saved twice removed`);
   await pool.end();
 }
 

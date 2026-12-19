@@ -379,8 +379,9 @@ export default function OrganisationProfile() {
     );
   }
 
+  const isDonor = organisation.orgType === "Individual donor";
   const subtitle =
-    [organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]
+    [isDonor ? "Individual donor: a person the Electoral Commission lists as giving money. This page holds what they gave, not a profile of them." : organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]
       .filter(Boolean)
       .join(" · ") || null;
 
@@ -402,7 +403,7 @@ export default function OrganisationProfile() {
   const stats = [
     { label: "All records", value: organisation.summaryStats.totalRecords },
     { label: "Donations reported to the Electoral Commission", value: donationCount.primary + donationCount.secondary },
-    { label: "Declarations naming it", value: interestCount.primary + interestCount.secondary },
+    { label: isDonor ? "Declarations naming them" : "Declarations naming it", value: interestCount.primary + interestCount.secondary },
     { label: "Travel records", value: travelCount.primary + travelCount.secondary },
     ...(totalFinancialAmount > 0
       ? [{ label: "Total of amounts stated", value: formatMoney(totalFinancialAmount.toFixed(2)) }]

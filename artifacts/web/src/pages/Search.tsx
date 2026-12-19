@@ -260,6 +260,8 @@ export default function Search() {
               description="Change or clear a filter to see more results."
             />
           ) : (
+            <>
+            <h2 className="sr-only">Results</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredResults.map((result) => (
                 <EntityCard
@@ -271,6 +273,7 @@ export default function Search() {
                 />
               ))}
             </div>
+            </>
           )}
         </>
       )}

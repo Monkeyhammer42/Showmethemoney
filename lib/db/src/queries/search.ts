@@ -33,21 +33,49 @@ export type GlobalSearchOpts = {
   hasAppgLinks?: boolean;
 };
 
+const escRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const queryWords = (q: string) => q.toLowerCase().split(/[^a-z0-9']+/i).filter((w) => w.length >= 2).slice(0, 6);
+
+/** Name matches the whole text, or (for several words) contains every word. */
+function nameMatches(col: any, query: string) {
+  const words = queryWords(query);
+  const whole = ilike(col, `%${query.trim()}%`);
+  return words.length > 1 ? or(whole, and(...words.map((w) => ilike(col, `%${w}%`)))) : whole;
+}
+
+/**
+ * Order in the database, so the best text matches are the ones kept: exact name, then names
+ * starting with the text, then whole-word matches ("Hester" before "Chester"), then the rest.
+ */
+function matchOrder(col: any, query: string) {
+  const q = query.trim().toLowerCase();
+  const words = queryWords(query);
+  const wordRe = `\\m${escRe(q)}\\M`;
+  const allWords = words.length ? sql.join(words.map((w) => sql`${col} ~* ${`\\m${escRe(w)}\\M`}`), sql` and `) : sql`false`;
+  return sql`case when lower(${col}) = ${q} then 0 when ${col} ~* ${wordRe} then 1
+    when ${allWords} then 2 when lower(${col}) like ${q + "%"} then 3 else 4 end, length(${col})`;
+}
+
 function computeRankScore(label: string, query: string, subtitle?: string | null): number {
   const l = label.toLowerCase();
   const q = query.toLowerCase().trim();
   const s = (subtitle ?? "").toLowerCase();
   if (!q) return 0;
   if (l === q) return 100;
-  if (l.startsWith(q)) return 75;
+  const whole = new RegExp(`\\b${escRe(q)}\\b`);
+  if (whole.test(l)) return l.startsWith(q) ? 80 : 70;
+  const words = queryWords(q);
+  if (words.length > 1 && words.every((w) => new RegExp(`\\b${escRe(w)}\\b`).test(l))) return 65;
+  if (l.startsWith(q)) return 55;
   if (l.includes(q)) return 50;
+  if (words.length > 1 && words.every((w) => l.includes(w))) return 40;
   if (s.includes(q)) return 30;
   return 10;
 }
 
 export async function globalSearch(query: string, opts?: GlobalSearchOpts): Promise<SearchResultItem[]> {
   const pattern = `%${query}%`;
-  const basePeopleWhere = or(ilike(people.name, pattern), ilike(people.party, pattern), ilike(people.constituency, pattern));
+  const basePeopleWhere = or(nameMatches(people.name, query), ilike(people.party, pattern), ilike(people.constituency, pattern));
   const peopleConditions = basePeopleWhere ? [basePeopleWhere] : [];
   if (opts?.party) peopleConditions.push(ilike(people.party, `%${opts.party}%`));
   if (opts?.chamber) peopleConditions.push(ilike(people.chamber, `%${opts.chamber}%`));
@@ -62,9 +90,10 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
     })
     .from(people)
     .where(peopleWhere ?? sql`1=0`)
-    .limit(20);
+    .orderBy(matchOrder(people.name, query))
+    .limit(25);
 
-  const baseOrgWhere = or(ilike(organisations.name, pattern), ilike(organisations.orgType, pattern));
+  const baseOrgWhere = or(nameMatches(organisations.name, query), ilike(organisations.orgType, pattern));
   const orgConditions = baseOrgWhere ? [baseOrgWhere] : [];
   if (opts?.sector) orgConditions.push(ilike(organisations.sector, `%${opts.sector}%`));
   const orgWhere = orgConditions.length > 0 ? and(...orgConditions) : undefined;
@@ -78,7 +107,8 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
     })
     .from(organisations)
     .where(orgWhere ?? sql`1=0`)
-    .limit(20);
+    .orderBy(matchOrder(organisations.name, query))
+    .limit(25);
 
   const appgResults = await db
     .select({
@@ -88,7 +118,8 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
       subtitle: sql<string | null>`${appgs.category}`.as("subtitle"),
     })
     .from(appgs)
-    .where(or(ilike(appgs.name, pattern), ilike(appgs.category, pattern)))
+    .where(or(nameMatches(appgs.name, query), ilike(appgs.category, pattern)))
+    .orderBy(matchOrder(appgs.name, query))
     .limit(20);
 
   const councilResults = await db
@@ -100,6 +131,7 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
     })
     .from(councils)
     .where(or(ilike(councils.name, pattern), ilike(councils.slug, pattern)))
+    .orderBy(matchOrder(councils.name, query))
     .limit(20);
 
   const peopleWithSignals = await Promise.all(
@@ -215,7 +247,8 @@ export async function getAutocompleteSuggestions(query: string): Promise<Autocom
       subtitle: sql<string | null>`${people.party}`.as("subtitle"),
     })
     .from(people)
-    .where(ilike(people.name, pattern))
+    .where(nameMatches(people.name, query))
+    .orderBy(matchOrder(people.name, query))
     .limit(5);
 
   const orgResults = await db
@@ -225,7 +258,8 @@ export async function getAutocompleteSuggestions(query: string): Promise<Autocom
       subtitle: sql<string | null>`${organisations.orgType}`.as("subtitle"),
     })
     .from(organisations)
-    .where(ilike(organisations.name, pattern))
+    .where(nameMatches(organisations.name, query))
+    .orderBy(matchOrder(organisations.name, query))
     .limit(5);
 
   const appgResults = await db
@@ -235,7 +269,8 @@ export async function getAutocompleteSuggestions(query: string): Promise<Autocom
       subtitle: sql<string | null>`${appgs.category}`.as("subtitle"),
     })
     .from(appgs)
-    .where(ilike(appgs.name, pattern))
+    .where(nameMatches(appgs.name, query))
+    .orderBy(matchOrder(appgs.name, query))
     .limit(5);
 
   const councilResults = await db

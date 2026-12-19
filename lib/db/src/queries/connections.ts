@@ -71,6 +71,8 @@ type Edge = {
   ids: number[];
   sources: Set<string>;
   inferred: boolean;
+  /** How many of the records behind the link are meetings matched to a page by name only. */
+  meetingNameMatches: number;
   flows: Map<string, { direction: "out" | "in" | "none"; label: string; verb: string | null; count: number; amount: number; hasAmount: boolean }>;
 };
 
@@ -173,7 +175,7 @@ function addEdge(g: Graph, a: string, b: string, add: (e: Edge, isA: boolean) =>
     if (!m) g.adj.set(x, (m = new Map()));
     let e = m.get(y);
     if (!e) {
-      e = { how: new Set(), count: 0, amount: 0, hasAmount: false, first: null, last: null, ids: [], sources: new Set(), inferred: true, flows: new Map() };
+      e = { how: new Set(), count: 0, amount: 0, hasAmount: false, first: null, last: null, ids: [], sources: new Set(), inferred: true, meetingNameMatches: 0, flows: new Map() };
       m.set(y, e);
     }
     add(e, x === a);
@@ -313,12 +315,16 @@ async function buildGraph(): Promise<Graph> {
       const a = `person:${m.personId}`;
       const b = `organisation:${m.orgId}`;
       if (!g.nodes.has(a) || !g.nodes.has(b)) continue;
-      const lbl = `${m.kind === "Meeting" ? "Met" : m.kind === "Gift" ? "Gift" : m.kind === "Hospitality" ? "Hospitality" : m.kind} (name match only)`;
-      const verb = m.kind === "Gift" || m.kind === "Hospitality" ? "gave gifts or hospitality to (name match only)" : null;
+      const lbl =
+        m.kind === "Meeting"
+          ? "in a ministerial meeting record (matched by name only)"
+          : `${m.kind === "Gift" ? "Gift" : m.kind === "Hospitality" ? "Hospitality" : m.kind} (matched by name only)`;
+      const verb = m.kind === "Gift" || m.kind === "Hospitality" ? "gave gifts or hospitality to (matched by name only)" : null;
       addEdge(g, a, b, (e, isPerson) => {
         e.how.add(lbl);
         addFlow(e, verb ? (isPerson ? "in" : "out") : "none", lbl, verb, null);
         e.count++;
+        if (m.kind === "Meeting") e.meetingNameMatches++;
         if (m.date) {
           if (!e.first || m.date < e.first) e.first = m.date;
           if (!e.last || m.date > e.last) e.last = m.date;
@@ -452,12 +458,60 @@ export type ConnectionChain = { nodes: ConnectionNode[]; steps: Omit<ConnectionL
  * Every chain of links between two nodes, up to maxSteps steps, shortest first (then A–Z).
  * Uses distances from both ends to only walk through nodes that can still reach the end in time.
  */
-export async function findChains(fromKey: string, toKey: string, opts: { maxSteps?: number; maxChains?: number; includeInferred?: boolean } = {}) {
+export async function findChains(
+  fromKey: string,
+  toKey: string,
+  opts: { maxSteps?: number; maxChains?: number; includeInferred?: boolean; includeMeetingMatches?: boolean } = {},
+) {
   const g = await getConnectionsGraph();
   const maxSteps = Math.min(5, Math.max(1, opts.maxSteps ?? 4));
   const maxChains = Math.min(100, Math.max(1, opts.maxChains ?? 30));
-  const useEdge = (e: Edge) => opts.includeInferred || !e.inferred;
-  if (!g.nodes.has(fromKey) || !g.nodes.has(toKey) || fromKey === toKey) return { chains: [], truncated: false };
+  if (!g.nodes.has(fromKey) || !g.nodes.has(toKey) || fromKey === toKey) return { chains: [], truncated: false, leftOutMeetingMatches: false };
+  // A link made only of meetings matched by name is weak: many unrelated people "meet" the same
+  // body's name. Such links are left out unless asked for, even when inferred links are on.
+  const meetingOnly = (e: Edge) => e.inferred && e.meetingNameMatches > 0 && e.meetingNameMatches === e.count;
+  const verified = (e: Edge) => !e.inferred;
+  const allowed = (e: Edge) => !e.inferred || (!!opts.includeInferred && (opts.includeMeetingMatches || !meetingOnly(e)));
+  // Verified-only chains first, so they are never crowded out by inferred ones.
+  const first = searchChains(g, fromKey, toKey, maxSteps, maxChains, verified);
+  let paths = first.paths;
+  let truncated = first.truncated;
+  if (opts.includeInferred && !truncated) {
+    const more = searchChains(g, fromKey, toKey, maxSteps, maxChains, allowed);
+    const have = new Set(paths.map((p) => p.join(">")));
+    for (const p of more.paths) {
+      if (paths.length >= maxChains) {
+        truncated = true;
+        break;
+      }
+      if (!have.has(p.join(">"))) paths.push(p);
+    }
+    truncated = truncated || more.truncated;
+    // Shortest first; among equal lengths, fewer inferred steps first.
+    const weak = (p: string[]) => p.slice(1).filter((k, i) => g.adj.get(p[i])!.get(k)!.inferred).length;
+    paths = paths.map((p, i) => ({ p, i })).sort((a, b) => a.p.length - b.p.length || weak(a.p) - weak(b.p) || a.i - b.i).map((x) => x.p);
+  }
+  // Would leaving out meeting-only name matches have hidden anything? Tell the reader if so.
+  let leftOutMeetingMatches = false;
+  if (opts.includeInferred && !opts.includeMeetingMatches && paths.length < maxChains) {
+    const withMeetings = searchChains(g, fromKey, toKey, maxSteps, paths.length + 1, () => true);
+    leftOutMeetingMatches = withMeetings.paths.length > paths.length;
+  }
+
+  return {
+    truncated,
+    leftOutMeetingMatches,
+    chains: paths.map((p): ConnectionChain => {
+      const steps = p.slice(1).map((k, i) => {
+        const { node: _n, otherLinks: _o, possibleDuplicates: _p, ...rest } = toLink(g, p[i], k, g.adj.get(p[i])!.get(k)!);
+        return rest;
+      });
+      return { nodes: p.map((k) => g.nodes.get(k)!), steps, inferred: steps.some((s) => s.inferred) };
+    }),
+  };
+}
+
+function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number, maxChains: number, useEdge: (e: Edge) => boolean) {
 
   const dist = (start: string) => {
     const d = new Map<string, number>([[start, 0]]);
@@ -476,7 +530,7 @@ export async function findChains(fromKey: string, toKey: string, opts: { maxStep
     return d;
   };
   const dTo = dist(toKey);
-  if (!dTo.has(fromKey)) return { chains: [], truncated: false };
+  if (!dTo.has(fromKey)) return { paths: [] as string[][], truncated: false };
 
   const chains: string[][] = [];
   let truncated = false;
@@ -510,17 +564,7 @@ export async function findChains(fromKey: string, toKey: string, opts: { maxStep
     };
     walk(fromKey);
   }
-
-  return {
-    truncated,
-    chains: chains.map((p): ConnectionChain => {
-      const steps = p.slice(1).map((k, i) => {
-        const { node: _n, otherLinks: _o, possibleDuplicates: _p, ...rest } = toLink(g, p[i], k, g.adj.get(p[i])!.get(k)!);
-        return rest;
-      });
-      return { nodes: p.map((k) => g.nodes.get(k)!), steps, inferred: steps.some((s) => s.inferred) };
-    }),
-  };
+  return { paths: chains, truncated };
 }
 
 /** Name search across the graph, for the path finder's pickers (includes company officers). */
@@ -528,18 +572,30 @@ export async function searchConnectionNodes(q: string, limit = 10) {
   const g = await getConnectionsGraph();
   const needle = q.trim().toLowerCase();
   if (needle.length < 2) return [];
-  const out: ConnectionNode[] = [];
+  const words = needle.split(/[^a-z0-9']+/).filter((w) => w.length >= 2);
+  const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const wordRes = words.map((w) => new RegExp(`\\b${esc(w)}\\b`));
+  const wholeRe = new RegExp(`\\b${esc(needle)}\\b`);
+  // Best text match first: exact, starts with, whole word ("Hester" before "Chester"), all words, then the rest.
+  const rank = (name: string) => {
+    const l = name.toLowerCase();
+    if (l === needle) return 0;
+    if (wholeRe.test(l)) return l.startsWith(needle) ? 1 : 2;
+    if (words.length > 1 && wordRes.every((r) => r.test(l))) return 3;
+    if (l.startsWith(needle)) return 3.5;
+    if (l.includes(needle)) return 4;
+    return 5;
+  };
+  const out: { n: ConnectionNode; r: number }[] = [];
   for (const n of g.nodes.values()) {
     if (!g.adj.has(n.key) && n.type !== "person") continue;
-    if (n.name.toLowerCase().includes(needle)) out.push(n);
+    const l = n.name.toLowerCase();
+    if (l.includes(needle) || (words.length > 1 && words.every((w) => l.includes(w)))) out.push({ n, r: rank(n.name) });
   }
   return out
-    .sort((a, b) => {
-      const as = a.name.toLowerCase().startsWith(needle) ? 0 : 1;
-      const bs = b.name.toLowerCase().startsWith(needle) ? 0 : 1;
-      return as - bs || a.name.localeCompare(b.name);
-    })
-    .slice(0, limit);
+    .sort((a, b) => a.r - b.r || (a.n.type === "officer" ? 1 : 0) - (b.n.type === "officer" ? 1 : 0) || a.n.name.length - b.n.name.length || a.n.name.localeCompare(b.n.name))
+    .slice(0, limit)
+    .map((x) => x.n);
 }
 
 export type TimelineEvent = {

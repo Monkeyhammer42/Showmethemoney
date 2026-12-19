@@ -15,8 +15,10 @@ type Summary = {
   latest: { recordId: number; title: string; date: string | null } | null;
   crossChecks: { id: string; count: number }[];
   secondJobs: number;
-  sameName?: { name: string; slug: string }[];
+  sameName?: { name: string; slug: string; orgType: string | null; donations: number; donationTotal: number }[];
+  own?: { orgType: string | null; donations: number; donationTotal: number };
 };
+const money = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 const year = (d: string | null) => d?.slice(0, 4) ?? null;
@@ -53,7 +55,8 @@ export function ProfileSummary({ type, slug, bare = false }: { type: "person" | 
   });
   const s = q.data;
   if (!s) return null;
-  const they = type === "person" ? "them" : "it";
+  const isDonor = s.own?.orgType === "Individual donor";
+  const they = type === "person" || isDonor ? "them" : "it";
   const total = s.registers.reduce((n, r) => n + r.count, 0);
   const inferred = s.registers.reduce((n, r) => n + r.inferred, 0);
   const links = [
@@ -124,23 +127,42 @@ export function ProfileSummary({ type, slug, bare = false }: { type: "person" | 
           ) : (
             total > 0 && <p className="text-sm">{type === "person" ? "They do" : "It does"} not appear in any cross-check in our data.</p>
           )}
-          {(s.sameName?.length ?? 0) > 0 && (
-            <div className="border-l-4 border-[#505a5f] pl-3 text-sm">
-              <p className="font-bold">Possibly the same organisation (not merged)</p>
-              <p>
-                {s.sameName!.length === 1 ? "Another page has" : `${s.sameName!.length} other pages have`} the same name, or the same name written differently:{" "}
-                {s.sameName!.map((o, i) => (
-                  <React.Fragment key={o.slug}>
-                    {i > 0 && ", "}
-                    <Link href={`/organisation/${o.slug}`} className="link">
-                      {o.name}
-                    </Link>
-                  </React.Fragment>
-                ))}
-                . The registers do not say whether they are the same body, so the records are kept apart. Check each page.
-              </p>
-            </div>
-          )}
+          {(s.sameName?.length ?? 0) > 0 && (() => {
+            const pages = s.sameName!;
+            const personish = isDonor || pages.some((o) => o.orgType === "Individual donor");
+            const n = pages.reduce((a, o) => a + o.donations, s.own?.donations ?? 0);
+            const t = pages.reduce((a, o) => a + o.donationTotal, s.own?.donationTotal ?? 0);
+            return (
+              <div className="border-l-4 border-[#505a5f] pl-3 text-sm">
+                <p className="font-bold">Possibly the same {personish ? "person" : "organisation"} (not merged)</p>
+                <p>
+                  {pages.length === 1 ? "Another page has" : `${pages.length} other pages have`} the same name, or the same name written differently
+                  {personish ? " (for example with or without “Mr” or a middle name)" : ""}:
+                </p>
+                <ul className="list-disc pl-6">
+                  {pages.map((o) => (
+                    <li key={o.slug}>
+                      <Link href={`/organisation/${o.slug}`} className="link">
+                        {o.name}
+                      </Link>
+                      {o.orgType === "Individual donor" ? " (individual donor)" : ""}
+                      {o.donations > 0 ? ` – ${o.donations.toLocaleString("en-GB")} ${o.donations === 1 ? "donation" : "donations"}, ${money(o.donationTotal)}` : ""}
+                    </li>
+                  ))}
+                </ul>
+                {n > (s.own?.donations ?? 0) && (
+                  <p>
+                    Together with this page: {n.toLocaleString("en-GB")} {n === 1 ? "donation" : "donations"}, {money(t)}. This total only holds if they are the same.
+                  </p>
+                )}
+                <p>
+                  {personish
+                    ? "The Electoral Commission often gives one person more than one donor ID, but a matching name is not proof. The records are kept apart. Check each page."
+                    : "The registers do not say whether they are the same body, so the records are kept apart. Check each page."}
+                </p>
+              </div>
+            );
+          })()}
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <Link href={`/trail/${type}/${slug}`} className="link font-bold">
               Follow the money trail and timeline

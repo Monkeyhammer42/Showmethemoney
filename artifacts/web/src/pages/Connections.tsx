@@ -80,6 +80,7 @@ export default function Connections() {
           toKey={params.get("to")}
           maxSteps={Math.min(5, Math.max(1, Number(params.get("steps") ?? 4) || 4))}
           includeInferred={params.get("inferred") === "1"}
+          includeMeetings={params.get("meetings") === "1"}
           setParams={setParams}
         />
       )}
@@ -158,20 +159,22 @@ function PathMode({
   toKey,
   maxSteps,
   includeInferred,
+  includeMeetings,
   setParams,
 }: {
   fromKey: string | null;
   toKey: string | null;
   maxSteps: number;
   includeInferred: boolean;
+  includeMeetings: boolean;
   setParams: (p: Record<string, string | null>) => void;
 }) {
   const from = useNodeFromKey(fromKey);
   const to = useNodeFromKey(toKey);
   const ready = !!(from.data && to.data);
   const chains = useQuery({
-    queryKey: ["connections-chains", from.data?.key, to.data?.key, maxSteps, includeInferred],
-    queryFn: () => fetchChains(from.data!.key, to.data!.key, maxSteps, includeInferred),
+    queryKey: ["connections-chains", from.data?.key, to.data?.key, maxSteps, includeInferred, includeMeetings],
+    queryFn: () => fetchChains(from.data!.key, to.data!.key, maxSteps, includeInferred, includeMeetings),
     enabled: ready && from.data!.key !== to.data!.key,
     staleTime: 5 * 60_000,
   });
@@ -215,6 +218,17 @@ function PathMode({
           />
           Include inferred links (matched by name only)
         </label>
+        {includeInferred && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-5 w-5"
+              checked={includeMeetings}
+              onChange={(e) => setParams({ meetings: e.target.checked ? "1" : null })}
+            />
+            Also include meetings matched by name only (often unrelated)
+          </label>
+        )}
       </fieldset>
 
       <p className="text-sm text-[#3f474b] max-w-3xl">{DISCLAIMER}</p>
@@ -243,6 +257,16 @@ function PathMode({
             </p>
           )}
           {chains.data.truncated && <p className="mt-2 text-sm text-[#3f474b]">Only the first chains are shown. Fewer steps gives a shorter list.</p>}
+          {chains.data.chains.some((c) => c.inferred) && (
+            <p className="mt-2 text-sm text-[#3f474b]">
+              Chains with only official links come first. Chains with a dashed border include a link matched by name only, which may not be the same person or body.
+            </p>
+          )}
+          {chains.data.leftOutMeetingMatches && (
+            <p className="mt-2 text-sm text-[#3f474b]">
+              Some chains through ministerial meetings matched by name only are left out, because they are usually unrelated. Tick “Also include meetings matched by name only” to see them.
+            </p>
+          )}
           <ol className="mt-4 space-y-6">
             {chains.data.chains.map((c, i) => (
               <li key={i} className={"border bg-white p-4 " + (c.inferred ? "border-dashed border-[#6f4d00]" : "border-[#b1b4b6]")}>

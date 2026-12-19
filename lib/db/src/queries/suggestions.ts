@@ -66,6 +66,9 @@ export type SuggestedLinks = {
 
 let cache: { at: number; data: SuggestedLinks } | null = null;
 
+/** Name without a leading title, so "Mr Christopher Harborne" groups with "Christopher Harborne". */
+const NO_TITLE = sql`regexp_replace(name, '^(mr|mrs|ms|miss|mx|dr|sir|dame|lord|lady)\\.?\\s+', '', 'i')`;
+
 export async function getSuggestedLinks(): Promise<SuggestedLinks> {
   if (cache && Date.now() - cache.at < 10 * 60_000) return cache.data;
 
@@ -129,8 +132,8 @@ export async function getSuggestedLinks(): Promise<SuggestedLinks> {
 
   const same = await db.execute(sql`
     select json_agg(json_build_object('name', name, 'slug', slug) order by name, slug) as orgs
-    from organisations where slug is not null and length(${NORM(sql`name`)}) >= 4
-    group by ${NORM(sql`name`)} having count(*) > 1
+    from organisations where slug is not null and length(${NORM(NO_TITLE)}) >= 4
+    group by ${NORM(NO_TITLE)} having count(*) > 1
     order by min(lower(name))`);
   const sameName = (same.rows as any[]).map((x) => ({ orgs: x.orgs as Ref[] }));
 

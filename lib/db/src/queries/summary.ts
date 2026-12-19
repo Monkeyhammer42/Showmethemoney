@@ -120,17 +120,15 @@ export async function getSummary(type: "person" | "organisation", slug: string) 
   }
   // Organisations whose names are the same once case, spaces, punctuation and "Limited/Ltd/PLC"
   // are ignored. Shown so readers can check both pages; never merged (a name match is not proof).
-  let sameName: { name: string; slug: string }[] = [];
+  let sameName: SameNamePage[] = [];
+  let own = { orgType: null as string | null, donations: 0, donationTotal: 0 };
   if (type === "organisation") {
-    const norm = (col: ReturnType<typeof sql>) =>
-      sql`regexp_replace(regexp_replace(lower(${col}), '[^a-z0-9]', '', 'g'), '(limited|ltd|plc)$', '')`;
-    const r = await db.execute(sql`
-      select o.name, o.slug from organisations o, organisations me
-      where me.id = ${id} and o.id <> me.id and o.slug is not null
-        and length(${norm(sql`me.name`)}) >= 3
-        and ${norm(sql`o.name`)} = ${norm(sql`me.name`)}
-      order by o.name limit 10`);
-    sameName = r.rows as { name: string; slug: string }[];
+    sameName = await sameNamePages(id);
+    const o = (await db.execute(sql`select o.org_type,
+        (select count(*)::int from records r where r.organisation_id = o.id and r.record_type = 'donation' and r.is_active) as n,
+        (select coalesce(sum(r.amount), 0)::float8 from records r where r.organisation_id = o.id and r.record_type = 'donation' and r.is_active) as t
+      from organisations o where o.id = ${id}`)).rows[0] as any;
+    if (o) own = { orgType: o.org_type, donations: Number(o.n), donationTotal: Number(o.t) };
   }
   const lt = latest.rows[0] as any;
   return {
@@ -147,5 +145,52 @@ export async function getSummary(type: "person" | "organisation", slug: string) 
     crossChecks: await crossCheckHits(type, id, slug),
     secondJobs,
     sameName,
+    own,
   };
+}
+
+export type SameNamePage = { name: string; slug: string; orgType: string | null; donations: number; donationTotal: number };
+
+const TITLES = /^(mr|mrs|ms|miss|mx|dr|prof|sir|dame|lord|lady|baroness|the rt hon|rt hon)\.?\s+/i;
+const HONOURS = /\s+(obe|mbe|cbe|kbe|dbe|kc|qc)$/i;
+/** Name with titles, honours, punctuation and company endings removed, e.g. "Mr Christopher Harborne" → "christopher harborne". */
+export function plainName(name: string): string {
+  let n = name.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 3; i++) n = n.replace(TITLES, "").replace(HONOURS, "").trim();
+  return n.replace(/\s+(limited|ltd|plc)$/, "").trim();
+}
+const firstLast = (n: string) => {
+  const w = n.split(" ");
+  return w.length >= 2 ? `${w[0]} ${w[w.length - 1]}` : n;
+};
+
+/**
+ * Other pages whose names are the same once titles, punctuation and company endings are ignored.
+ * For individual donors, the first and last names are enough ("Mr Ben Peter Delo" / "Ben Delo"),
+ * because the Electoral Commission often gives one person several donor IDs. Never merged.
+ */
+export async function sameNamePages(id: number): Promise<SameNamePage[]> {
+  const me = (await db.execute(sql`select name, org_type from organisations where id = ${id}`)).rows[0] as { name: string; org_type: string | null } | undefined;
+  if (!me) return [];
+  const plain = plainName(me.name);
+  if (plain.replace(/ /g, "").length < 3) return [];
+  const words = plain.split(" ");
+  const last = words[words.length - 1];
+  const isPerson = me.org_type === "Individual donor";
+  const cands = (await db.execute(sql`
+    select o.id, o.name, o.slug, o.org_type,
+      (select count(*)::int from records r where r.organisation_id = o.id and r.record_type = 'donation' and r.is_active) as donations,
+      (select coalesce(sum(r.amount), 0)::float8 from records r where r.organisation_id = o.id and r.record_type = 'donation' and r.is_active) as total
+    from organisations o
+    where o.id <> ${id} and o.name ilike ${"%" + last + "%"}
+    limit 400`)).rows as any[];
+  return cands
+    .filter((c) => {
+      const p = plainName(c.name);
+      if (p === plain) return true;
+      const bothPeople = isPerson || c.org_type === "Individual donor";
+      return bothPeople && words.length >= 2 && firstLast(p) === firstLast(plain);
+    })
+    .slice(0, 12)
+    .map((c) => ({ name: c.name, slug: c.slug, orgType: c.org_type, donations: Number(c.donations), donationTotal: Number(c.total) }));
 }

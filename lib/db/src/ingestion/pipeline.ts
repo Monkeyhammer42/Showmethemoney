@@ -661,7 +661,8 @@ const ORG_SUFFIX_WORDS = new Set(["ltd", "limited", "plc", "llp", "lp", "the", "
  * (titles / company suffixes ignored). Never used to merge or to reuse an entity.
  */
 export function looseDuplicateKey(entityType: "person" | "organisation", name: string): string {
-  const stop = entityType === "person" ? PERSON_TITLE_WORDS : ORG_SUFFIX_WORDS;
+  // Organisations include individual donors ("Mr Christopher Harborne"), so titles are ignored there too.
+  const stop = entityType === "person" ? PERSON_TITLE_WORDS : new Set([...ORG_SUFFIX_WORDS, ...PERSON_TITLE_WORDS]);
   return normaliseEntityName(name)
     .split(" ")
     .filter((w) => w && !stop.has(w))

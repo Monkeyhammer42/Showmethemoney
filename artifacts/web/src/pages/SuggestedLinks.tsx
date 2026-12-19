@@ -177,10 +177,10 @@ export default function SuggestedLinksPage() {
 
           <Section
             id="same-name"
-            title="Organisation pages with the same name"
+            title="Pages with the same name (organisations and donors)"
             count={same.length}
-            why="Registers sometimes write the same body's name in different ways (capitals, spaces, full stops, Ltd), so it can end up with more than one page here."
-            limits="A Companies House number, or the register that published each record, can show whether they are the same body. Two different bodies can share a name."
+            why="Registers sometimes write the same name in different ways (capitals, spaces, full stops, Ltd, Mr), so one body can end up with more than one page here. The Electoral Commission also often gives one donor more than one donor ID, and each ID has its own page."
+            limits="A Companies House number, or the register that published each record, can show whether they are the same body. Two different bodies, or two different people, can share a name."
             onCsv={() => downloadCsv("suggested-links-same-name.csv", ["Pages with the same name", "Status"], same.map((g) => [g.orgs.map((o) => o.name).join("; "), "Suggested (name match only)"]))}
           >
             <ul className="grid gap-2 md:grid-cols-2">

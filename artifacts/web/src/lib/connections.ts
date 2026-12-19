@@ -53,6 +53,8 @@ export type ChainsResponse = {
   from: string;
   to: string;
   truncated: boolean;
+  /** True when meetings matched by name only were left out and would have added chains. */
+  leftOutMeetingMatches?: boolean;
   chains: { nodes: ConnectionNode[]; steps: ConnectionStep[]; inferred: boolean }[];
 };
 
@@ -82,8 +84,14 @@ export function fetchConnections(key: string, offset = 0, limit = PAGE_SIZE) {
   );
 }
 
-export function fetchChains(from: string, to: string, maxSteps: number, includeInferred: boolean) {
-  const q = new URLSearchParams({ from, to, maxSteps: String(maxSteps), includeInferred: includeInferred ? "true" : "false" });
+export function fetchChains(from: string, to: string, maxSteps: number, includeInferred: boolean, includeMeetingMatches = false) {
+  const q = new URLSearchParams({
+    from,
+    to,
+    maxSteps: String(maxSteps),
+    includeInferred: includeInferred ? "true" : "false",
+    includeMeetingMatches: includeInferred && includeMeetingMatches ? "true" : "false",
+  });
   return getJson<ChainsResponse>(`/api/connections/chains?${q}`);
 }
 
@@ -179,6 +187,8 @@ export function fetchCommon(keys: string[]) {
 
 /** How a link is known, in plain words. */
 export function basisText(step: Pick<ConnectionStep, "inferred" | "sources">): string {
+  if (step.inferred && step.sources.length > 0 && step.sources.every((x) => /business appointment/i.test(x)))
+    return "The official advice letter names this former minister. We linked the name to this MP or peer ourselves, because the letter gives no Parliament ID.";
   if (step.inferred) return "Matched by name only. Not confirmed by an official identifier such as a company number.";
   if (step.sources.length === 1 && step.sources[0] === "Companies House") return "Listed by Companies House.";
   return "Both names appear in the official record.";

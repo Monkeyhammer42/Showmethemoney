@@ -59,6 +59,47 @@ function isIndividualDonorStatus(status: string): boolean {
   return s === "individual" || s.startsWith("individual ");
 }
 
+/** org_type given to donors the Commission lists as individuals. Shown as "Individual donor". */
+export const INDIVIDUAL_DONOR_TYPE = "Individual donor";
+
+/**
+ * Donations saved before individual donors had pages: give each Commission donor ID a page and
+ * link its donations to it. Matching is on the donor ID only. Runs until nothing is left to link.
+ */
+export async function linkIndividualDonors(sourceId: number): Promise<void> {
+  const { rows } = await pool.query<{ donor_id: string; donor_name: string }>(`
+    select distinct on (rr.raw_data::jsonb->>'DonorId') rr.raw_data::jsonb->>'DonorId' as donor_id, d.donor_name
+    from records r
+    join donation_details d on d.record_id = r.id
+    join source_records_raw rr on rr.id = r.raw_source_row_id
+    where r.record_type = 'donation' and r.organisation_id is null
+      and lower(coalesce(d.donor_type, '')) like 'individual%'
+      and coalesce(rr.raw_data::jsonb->>'DonorId', '') <> ''
+    order by rr.raw_data::jsonb->>'DonorId', r.date desc nulls last`);
+  if (!rows.length) return;
+  console.log(`[EC ingest] Giving ${rows.length} individual donors a page...`);
+  let done = 0;
+  await forEachConcurrent(rows, importConcurrency(), async (row) => {
+    const org = await findOrCreateOrganisation({
+      name: row.donor_name,
+      orgType: INDIVIDUAL_DONOR_TYPE,
+      ids: [{ type: "ec_donor_id", value: row.donor_id.trim() }],
+      nameScope: "electoral_commission:donor",
+      sourceId,
+    });
+    await pool.query(
+      `update records r set organisation_id = $1, updated_at = now()
+       from source_records_raw rr, donation_details d
+       where rr.id = r.raw_source_row_id and d.record_id = r.id and r.record_type = 'donation'
+         and r.organisation_id is null and lower(coalesce(d.donor_type, '')) like 'individual%'
+         and trim(rr.raw_data::jsonb->>'DonorId') = $2`,
+      [org.id, row.donor_id.trim()],
+    );
+    if (++done % 500 === 0) console.log(`[EC ingest] ${done}/${rows.length} individual donors linked`);
+  });
+  console.log(`[EC ingest] ${done} individual donors linked`);
+}
+
 function pageSignature(rows: Record<string, string>[]): string {
   if (rows.length === 0) return "empty";
   const first = JSON.stringify(rows[0] ?? {});
@@ -87,6 +128,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
         'Electoral Commission records show a donation of £\\2 (type: \\1) from \\3.')
       where record_type = 'donation' and summary ~ '^A [a-z ]+ of £[0-9.,]+ was recorded from '`);
     if (reworded.rowCount) console.log(`[EC ingest] ${reworded.rowCount} donation summaries reworded`);
+    await linkIndividualDonors(source.id);
     console.log("[EC ingest] Source ready, fetching from EC API...");
     const pageSize = parseInt(process.env.EC_PAGE_SIZE || "5000", 10);
     if (!Number.isFinite(pageSize) || pageSize <= 0) {
@@ -336,11 +378,13 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
             });
           }
           const donorIsIndividual = isIndividualDonorStatus(donorStatus);
-          const org = donorIsIndividual || donorUnidentified
+          // Individual donors get a page keyed on the Commission's own donor ID (never on the name),
+          // so their donations can be followed. Without a donor ID they stay as text only.
+          const org = donorUnidentified || (donorIsIndividual && !donorId)
             ? null
             : await findOrCreateOrganisation({
                 name: donorName,
-                orgType: donorStatus || undefined,
+                orgType: donorIsIndividual ? INDIVIDUAL_DONOR_TYPE : donorStatus || undefined,
                 companiesHouseId: companyRegNo || undefined,
                 ids: donorId ? [{ type: "ec_donor_id", value: donorId }] : [],
                 nameScope: "electoral_commission:donor",
