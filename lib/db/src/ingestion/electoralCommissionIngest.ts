@@ -181,7 +181,7 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
     let dateCursorTo: string | null = null;
     let dateCursorShifts = 0;
 
-    const fetchTimeoutMs = parseInt(process.env.EC_FETCH_TIMEOUT_MS || "60000", 10);
+    const fetchTimeoutMs = parseInt(process.env.EC_FETCH_TIMEOUT_MS || "300000", 10);
     const maxDateCursorShifts = parseInt(process.env.EC_MAX_DATE_CURSOR_SHIFTS || "3650", 10);
     while (true) {
       const ecQuery = new URLSearchParams(baseParams);
@@ -191,10 +191,21 @@ export async function runElectoralCommissionIngest(runId: number): Promise<void>
 
       const url = `${EC_API_URL}?${ecQuery.toString()}`;
       console.log(`[EC ingest] Fetching page start=${start} (timeout ${fetchTimeoutMs}ms)...`);
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), fetchTimeoutMs);
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeoutId);
+      // The register can send every row at once (about 9 MB since 2001), so allow time, and try twice.
+      let response: Response | null = null;
+      for (let attempt = 1; attempt <= 2 && !response; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), fetchTimeoutMs);
+        try {
+          response = await fetch(url, { signal: controller.signal });
+        } catch (e) {
+          if (attempt === 2) throw e;
+          console.log(`[EC ingest] No answer in time (${(e as Error).message}); trying once more...`);
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+      if (!response) throw new Error("EC API did not answer");
 
       if (!response.ok) {
         throw new Error(`EC API returned ${response.status}: ${response.statusText}`);
