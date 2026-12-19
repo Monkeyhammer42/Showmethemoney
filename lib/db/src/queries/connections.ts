@@ -538,8 +538,9 @@ export async function resolveConnectionKey(type: string, idOrSlug: string): Prom
 
 /** The furthest the chain search and the steps-away view go. */
 export const MAX_STEPS = 7;
-/** Long chains can be very many; the search stops after this much work and says so. */
-const SEARCH_BUDGET = 3_000_000;
+/** Long chains can be very many; the search stops after this much work or time and says so. */
+const SEARCH_BUDGET = 5_000_000;
+const SEARCH_MS = 3000;
 
 export type ConnectionChain = { nodes: ConnectionNode[]; steps: Omit<ConnectionLink, "node" | "otherLinks" | "possibleDuplicates">[]; inferred: boolean };
 
@@ -634,6 +635,8 @@ function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number
   const chains: string[][] = [];
   let truncated = false;
   let work = 0;
+  let ticks = 0;
+  const startedAt = Date.now();
   // Search lengths in increasing order so shorter chains come first.
   for (let len = dTo.get(fromKey)!; len <= maxSteps && !truncated; len++) {
     const path = [fromKey];
@@ -646,11 +649,13 @@ function searchChains(g: Graph, fromKey: string, toKey: string, maxSteps: number
         return;
       }
       if (left <= 0) return;
-      if (++work > SEARCH_BUDGET) {
+      const adj = g.adj.get(k);
+      work += 1 + (adj?.size ?? 0);
+      if (work > SEARCH_BUDGET || (++ticks % 256 === 0 && Date.now() - startedAt > SEARCH_MS)) {
         truncated = true;
         return;
       }
-      const nexts = [...(g.adj.get(k) ?? [])]
+      const nexts = [...(adj ?? [])]
         .filter(([n, e]) => useEdge(e) && !seen.has(n) && !blocked.has(n) && (dTo.get(n) ?? Infinity) <= left - 1)
         .map(([n]) => n)
         .sort((a, b) => g.nodes.get(a)!.name.localeCompare(g.nodes.get(b)!.name));
@@ -898,7 +903,7 @@ export type DegreeOpts = { includeInferred?: boolean; includeMeetingMatches?: bo
 /** A name with more links than this is offered as one to leave out of the steps-away search. */
 const WIDE_LINKS = 200;
 
-type Layers = { builtAt: number; step: Map<string, number>; via: Map<string, string>; byStep: string[][] };
+type Layers = { builtAt: number; via: Map<string, string>; byStep: string[][] };
 const layerCache = new Map<string, Layers>();
 
 /**
@@ -938,8 +943,9 @@ async function layersFrom(key: string, opts: DegreeOpts): Promise<Layers | null>
     byStep.push(next);
     frontier = next;
   }
-  const out = { builtAt: g.builtAt, step, via, byStep };
-  if (layerCache.size > 50) layerCache.delete(layerCache.keys().next().value!);
+  const out = { builtAt: g.builtAt, via, byStep };
+  // Each result can hold tens of thousands of names: keep only a few, so the server stays within its memory.
+  if (layerCache.size >= 6) layerCache.delete(layerCache.keys().next().value!);
   layerCache.set(ck, out);
   return out;
 }
