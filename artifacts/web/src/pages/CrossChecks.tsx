@@ -705,6 +705,7 @@ function SameOwner({ data, f, setF }: P) {
     kind: "parent" | "director" | "psc";
     key: string;
     name: string;
+    people: string[];
     verified: boolean;
     parentOrg: Ref | null;
     parentNumber: string | null;
@@ -714,11 +715,11 @@ function SameOwner({ data, f, setF }: P) {
   };
   const KIND = {
     parent: { title: "Same parent company", line: "Companies House lists this company as having significant control of:" },
-    director: { title: "Same director or officer", line: "Companies House lists this person, under one officer ID, as an officer of:" },
+    director: { title: "Same director or officer", line: "Companies House lists, each under one officer ID, as an officer of all of:" },
     psc: { title: "Same person with significant control", line: "Companies House lists a person with this name and month and year of birth as having significant control of:" },
   } as const;
   const [kind, setKind] = React.useState<"" | G["kind"]>("");
-  const groups = (data as G[]).filter((g) => (!kind || g.kind === kind) && has(f, g.name, ...g.companies.map((c) => c.org.name)));
+  const groups = (data as G[]).filter((g) => (!kind || g.kind === kind) && has(f, ...g.people, ...g.companies.map((c) => c.org.name)));
   const moneyText = (m: Money) =>
     [
       m.donations ? `${m.donations} ${m.donations === 1 ? "donation" : "donations"}${m.donationTotal ? ` (${formatAmount(m.donationTotal)} stated)` : ""}` : null,
@@ -729,7 +730,7 @@ function SameOwner({ data, f, setF }: P) {
   const rows = groups.flatMap((g) =>
     g.companies.map((c) => ({
       Link: KIND[g.kind].title,
-      "Owner, controller or director": g.name,
+      "Owner, controller or director": g.kind === "director" ? g.people.join("; ") : g.name,
       "Matched by name and birth date only": g.verified ? "No" : "Yes",
       Company: c.org.name,
       "Company number": c.companyNumber,
@@ -766,7 +767,7 @@ function SameOwner({ data, f, setF }: P) {
           <Box key={`${g.kind}|${g.key}`}>
             <p className="text-xs font-bold uppercase tracking-wide text-[#505a5f]">{KIND[g.kind].title}</p>
             <h2 className="text-lg font-bold break-words">
-              {g.parentOrg ? <OrgName org={g.parentOrg} /> : g.name}
+              {g.parentOrg ? <OrgName org={g.parentOrg} /> : g.kind === "director" ? g.people.join("; ") : g.name}
               {g.parentNumber && <span className="font-normal text-sm"> (company {g.parentNumber})</span>}
               {!g.verified && <Inferred label="Matched by name and birth month and year" />}
             </h2>

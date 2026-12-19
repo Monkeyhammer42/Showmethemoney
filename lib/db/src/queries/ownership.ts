@@ -30,6 +30,8 @@ export type OwnershipGroup = {
   kind: "parent" | "director" | "psc";
   key: string;
   name: string;
+  /** For "director": everyone listed as an officer of exactly these companies (merged into one group). */
+  people: string[];
   verified: boolean;
   /** For "parent": the parent company's own page here, if it has one. */
   parentOrg: { id: number; name: string; slug: string } | null;
@@ -44,6 +46,13 @@ const iso = (d: unknown) => {
   if (!d) return null;
   const x = d instanceof Date ? d : new Date(String(d));
   return Number.isNaN(x.getTime()) ? null : x.toISOString().slice(0, 10);
+};
+/** Companies House writes individuals as "SURNAME, Forename Middle, Title"; show "Title Forename Middle Surname". */
+const displayName = (n: string) => {
+  const parts = n.split(",").map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2 || parts[0] !== parts[0].toUpperCase()) return n;
+  const surname = parts[0].toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase());
+  return [...parts.slice(2), parts[1], surname].join(" ");
 };
 const padNo = (s: string) => {
   const t = s.replace(/\s+/g, "").toUpperCase();
@@ -86,7 +95,7 @@ export async function getOwnershipGroups(): Promise<OwnershipGroup[]> {
 
   const groups = new Map<string, OwnershipGroup>();
   const add = (
-    g: Omit<OwnershipGroup, "companies" | "totals" | "parentMoney">,
+    g: Omit<OwnershipGroup, "companies" | "totals" | "parentMoney" | "people">,
     companyNumber: string,
     role: string | null,
     from: unknown,
@@ -95,7 +104,7 @@ export async function getOwnershipGroups(): Promise<OwnershipGroup[]> {
     const org = orgByNo.get(padNo(companyNumber));
     if (!org) return;
     const k = `${g.kind}|${g.key}`;
-    if (!groups.has(k)) groups.set(k, { ...g, parentMoney: g.parentOrg ? (money.get(g.parentOrg.id) ?? none) : null, companies: [], totals: { donations: 0, donationTotal: 0, contracts: 0, contractTotal: 0 } });
+    if (!groups.has(k)) groups.set(k, { ...g, people: [g.name], parentMoney: g.parentOrg ? (money.get(g.parentOrg.id) ?? none) : null, companies: [], totals: { donations: 0, donationTotal: 0, contracts: 0, contractTotal: 0 } });
     const grp = groups.get(k)!;
     if (grp.companies.some((c) => c.org.id === org.id)) return;
     grp.companies.push({ org, companyNumber: padNo(companyNumber), role, from: iso(from), to: iso(to), money: money.get(org.id) ?? none });
@@ -109,7 +118,7 @@ export async function getOwnershipGroups(): Promise<OwnershipGroup[]> {
       and o.ch_officer_id in (select ch_officer_id from ch_officers where officer_role not ilike '%secretary%'
                               group by ch_officer_id having count(distinct company_number) > 1)`);
   for (const r of officers.rows as any[])
-    add({ kind: "director", key: r.ch_officer_id, name: r.name, verified: true, parentOrg: null, parentNumber: null }, r.company_number, r.officer_role, r.appointed_on, r.resigned_on);
+    add({ kind: "director", key: r.ch_officer_id, name: displayName(r.name), verified: true, parentOrg: null, parentNumber: null }, r.company_number, r.officer_role, r.appointed_on, r.resigned_on);
 
   // Individuals with significant control: same name and month and year of birth (inferred).
   const pscs = await db.execute(sql`
@@ -119,7 +128,7 @@ export async function getOwnershipGroups(): Promise<OwnershipGroup[]> {
     select k, name, notified_on, ceased_on, company_number from p
     where k in (select k from p group by k having count(distinct company_number) > 1)`);
   for (const r of pscs.rows as any[])
-    add({ kind: "psc", key: r.k, name: r.name, verified: false, parentOrg: null, parentNumber: null }, r.company_number, "person with significant control", r.notified_on, r.ceased_on);
+    add({ kind: "psc", key: r.k, name: displayName(r.name), verified: false, parentOrg: null, parentNumber: null }, r.company_number, "person with significant control", r.notified_on, r.ceased_on);
 
   // Companies listed as having significant control of other companies (by registration number).
   const corp = await db.execute(sql`
@@ -132,7 +141,24 @@ export async function getOwnershipGroups(): Promise<OwnershipGroup[]> {
     add({ kind: "parent", key: no, name: r.name, verified: true, parentOrg: orgByNo.get(no) ?? null, parentNumber: no }, r.company_number, "controlled by", r.notified_on, r.ceased_on);
   }
 
-  const out = [...groups.values()]
+  // One group per set of companies: board members who sit on exactly the same companies are listed together.
+  const merged = new Map<string, OwnershipGroup>();
+  for (const g of groups.values()) {
+    if (g.kind !== "director") {
+      merged.set(`${g.kind}|${g.key}`, g);
+      continue;
+    }
+    const k = `director|${g.companies.map((c) => c.org.id).sort((a, b) => a - b).join(",")}`;
+    const m = merged.get(k);
+    if (!m) merged.set(k, g);
+    else if (!m.people.includes(g.name)) m.people.push(g.name);
+  }
+  for (const g of merged.values()) {
+    g.people.sort((a, b) => a.localeCompare(b));
+    if (g.kind === "director") g.name = g.people[0];
+  }
+
+  const out = [...merged.values()]
     .filter(
       (g) =>
         (g.companies.length > 1 || (g.kind === "parent" && g.parentOrg)) &&
