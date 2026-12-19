@@ -35,6 +35,7 @@ const baseSteps: Step[] = [
   { id: "archived-interests", script: "import:archived-interests", required: false, notes: "Older Commons register entries, 2000 onwards (mySociety all-time register, CC BY 4.0)" },
   { id: "commons-votes", script: "import:commons-votes", required: false, notes: "House of Commons votes (divisions) since VOTES_FROM, default 2024-07-04" },
   { id: "parliament-speeches", script: "import:parliament-speeches", required: false, notes: "Hansard: MPs' spoken words naming organisations they have records with" },
+  { id: "compact-storage", script: "compact-storage", required: false, notes: "Drop record copies that record no change; slim stored source rows (no values lost)" },
   { id: "local-councils", script: "import:local-councils", required: false, notes: "Local councils baseline" },
   { id: "local-members", script: "import:local-members", required: false, notes: "Local membership links" },
   { id: "local-planning-api", script: "import:local-planning-api", required: false, notes: "Planning applications via API" },

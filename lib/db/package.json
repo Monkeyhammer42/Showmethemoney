@@ -14,7 +14,8 @@
     "./ingestion/executor": "./src/ingestion/executor.ts",
     "./ingestion/cursors": "./src/ingestion/cursors.ts",
     "./extract-amount": "./src/extract-amount.ts",
-    "./ingestion/ecParse": "./src/ingestion/ecParse.ts"
+    "./ingestion/ecParse": "./src/ingestion/ecParse.ts",
+    "./ingestion/slimRaw": "./src/ingestion/slimRaw.ts"
   },
   "scripts": {
     "push": "drizzle-kit push --config ./drizzle.config.ts",

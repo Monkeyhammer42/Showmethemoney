@@ -18,6 +18,7 @@ import {
 import { eq, and, sql, isNull, asc } from "drizzle-orm";
 import { extractEcRefFromEcCsvRow, normalizeEcRef } from "./ecRef.js";
 import { appendRecordHistorySnapshot } from "./recordHistory.js";
+import { slimRaw } from "./slimRaw.js";
 import { upsertDerivedRecordEvent } from "./recordEvents.js";
 import { ensureEntityIdentity } from "./entityIdentities.js";
 
@@ -118,7 +119,7 @@ export async function fetchAndStoreRaw(
       .insert(sourceRecordsRaw)
       .values({
         sourceId,
-        rawData: row.rawData,
+        rawData: slimRaw(row.rawData),
         rowIndex: row.rowIndex,
       })
       .returning({ id: sourceRecordsRaw.id });
@@ -254,7 +255,7 @@ export async function upsertCanonicalRecord(
       .limit(1);
 
     if (byExt.length > 0) {
-      await appendRecordHistorySnapshot(byExt[0].id, "upsertCanonicalRecord:external_id");
+      await appendRecordHistorySnapshot(byExt[0].id, "upsertCanonicalRecord:external_id", baseUpdate);
       await db
         .update(records)
         .set({
@@ -287,7 +288,7 @@ export async function upsertCanonicalRecord(
       )
       .limit(1);
     if (legacy.length > 0) {
-      await appendRecordHistorySnapshot(legacy[0].id, "upsertCanonicalRecord:legacy_keyless");
+      await appendRecordHistorySnapshot(legacy[0].id, "upsertCanonicalRecord:legacy_keyless", baseUpdate);
       await db
         .update(records)
         .set({
@@ -314,7 +315,7 @@ export async function upsertCanonicalRecord(
       .limit(1);
 
     if (existing.length > 0) {
-      await appendRecordHistorySnapshot(existing[0].id, "upsertCanonicalRecord:raw_row");
+      await appendRecordHistorySnapshot(existing[0].id, "upsertCanonicalRecord:raw_row", baseUpdate);
       await db
         .update(records)
         .set({
@@ -349,7 +350,7 @@ export async function upsertCanonicalRecord(
     const ecMatchId = fromEcColumn ?? fromRawFallback;
 
     if (ecMatchId != null) {
-      await appendRecordHistorySnapshot(ecMatchId, "upsertCanonicalRecord:ec_ref");
+      await appendRecordHistorySnapshot(ecMatchId, "upsertCanonicalRecord:ec_ref", { ...baseUpdate, ecRef: ecRefNorm });
       await db
         .update(records)
         .set({
@@ -517,7 +518,6 @@ export async function insertAppgSupportDetail(payload: AppgSupportDetailPayload)
 }
 
 export async function linkEntity(recordId: number, entityRef: EntityRef): Promise<void> {
-  await appendRecordHistorySnapshot(recordId, "linkEntity");
   const updateData: Record<string, number> = {};
 
   if (entityRef.type === "person") {
@@ -527,6 +527,7 @@ export async function linkEntity(recordId: number, entityRef: EntityRef): Promis
   } else {
     updateData.appgId = entityRef.id;
   }
+  await appendRecordHistorySnapshot(recordId, "linkEntity", updateData);
 
   await db
     .update(records)

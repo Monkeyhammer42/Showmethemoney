@@ -6,7 +6,7 @@
 #     DATABASE_URL             – your Neon/Supabase connection string (with sslmode=require)
 #     COMPANIES_HOUSE_API_KEY  – optional; Companies House is skipped without it
 #   Variables (visible, not secret):
-#     EC_FROM_DATE             – optional, e.g. 2019-01-01, to keep the database small.
+#     EC_FROM_DATE             – optional, e.g. 2019-01-01: the weekly run only re-reads donations from this date (older ones do not change).
 #                                Leave unset to import the full donations history.
 #
 # Run it by hand any time: Actions tab → "Weekly data import" → "Run workflow".

@@ -45,6 +45,7 @@
     "backfill:rmfi-travel": "tsx ./src/backfill-rmfi-travel.ts",
     "backfill:ec-ref": "tsx ./src/backfill-ec-ref.ts",
     "dedupe:ec-ref": "tsx ./src/dedupe-ec-refs.ts",
+    "compact-storage": "tsx ./src/compact-storage.ts",
     "backfill:external-ids": "tsx ./src/backfill-external-ids.ts",
     "test:importers": "node --import tsx --test src/lib/*.test.ts",
     "scout": "tsx ./src/scout.ts",

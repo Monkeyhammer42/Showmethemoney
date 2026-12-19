@@ -279,7 +279,7 @@ export async function aggregatedDonations() {
       select id, date, amount, org_id, org_name, org_slug, coalesce(org_name, donor_name, raw ->> 'DonorName') as donor,
              raw ->> 'RegulatedEntityName' as recipient, raw ->> 'AccountingUnitName' as unit
       from x where raw ->> 'IsAggregation' = 'True'
-      order by donor, recipient, date`);
+      order by donor, recipient, date, id`);
     const groups = new Map<string, { donor: string; org: Named | null; recipient: string; unit: string | null; year: string; items: { recordId: number; date: string | null; amount: number | null }[]; total: number }>();
     for (const r of rows.rows as any[]) {
       const year = iso(r.date)?.slice(0, 4) ?? "No date";
