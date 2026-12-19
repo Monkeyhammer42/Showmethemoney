@@ -58,6 +58,20 @@ export default function Methodology() {
           of birth (inferred, and marked). Company secretaries are left out. No check suggests wrongdoing.
         </p>
         <p>
+          <strong>Money trails and timelines:</strong> a trail gathers the records that name one person or organisation,
+          plus companies Companies House lists under the same owner or director, and for a person the organisations that
+          appear most often in their records. The timeline places each record on the date it gives, one band per name,
+          with a different colour and shape for each kind of record. A trail shows order in time, not cause.
+        </p>
+        <p>
+          <strong>Industries:</strong> each company's industry is the first code it gives Companies House, grouped into
+          the standard UK industry sections. Companies without Companies House details show as "Industry not known".
+        </p>
+        <p>
+          <strong>Second jobs:</strong> payments are read from the Register of Members' Financial Interests (categories
+          1.1 and 1.2) and shown exactly as declared. Regular payments are not added up into yearly totals.
+        </p>
+        <p>
           <strong>Map:</strong> seats use 2024 boundaries, laid out as hexagons by Open Innovations (MIT licence). A seat
           is matched to MPs by the constituency name in Parliament's records, and lists former MPs for the seat too. A
           highlight means yes or no only. Nothing on the site is scored or ranked; where you can sort a table, the

@@ -16,6 +16,9 @@ import AppgProfile from "@/pages/AppgProfile";
 import Connections from "@/pages/Connections";
 import { DepartmentsIndex, DepartmentPage } from "@/pages/Departments";
 import { CrossChecksIndex, CrossCheckPage } from "@/pages/CrossChecks";
+import { TrailPage } from "@/pages/Trail";
+import { IndustriesPage } from "@/pages/Industries";
+import { SecondJobsPage } from "@/pages/SecondJobs";
 import ConstituencyMap from "@/pages/ConstituencyMap";
 import CompareEntities from "@/pages/CompareEntities";
 import MyInvestigations from "@/pages/MyInvestigations";
@@ -88,6 +91,9 @@ function Router() {
         <Route path="/departments/:slug" component={DepartmentPage} />
         <Route path="/cross-checks" component={CrossChecksIndex} />
         <Route path="/cross-checks/:id" component={CrossCheckPage} />
+        <Route path="/trail/:type/:slug" component={TrailPage} />
+        <Route path="/industries" component={IndustriesPage} />
+        <Route path="/second-jobs" component={SecondJobsPage} />
         <Route path="/map" component={ConstituencyMap} />
         <Route path="/compare" component={CompareEntities} />
         <Route path="/my-investigations" component={MyInvestigations} />

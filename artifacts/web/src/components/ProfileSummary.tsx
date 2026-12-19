@@ -1,8 +1,10 @@
+import * as React from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Container } from "@/components/shared";
 import { CHECKS } from "@/pages/CrossChecks";
 import { getRecordRoute } from "@/lib/routes";
+import { ShareCardButton } from "@/components/ShareCard";
 
 type Summary = {
   name: string;
@@ -12,6 +14,7 @@ type Summary = {
   roles: string[];
   latest: { recordId: number; title: string; date: string | null } | null;
   crossChecks: { id: string; count: number }[];
+  secondJobs: number;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
@@ -32,8 +35,12 @@ function listText(parts: string[]) {
   return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
+function MaybeContainer({ bare, children }: { bare: boolean; children: React.ReactNode }) {
+  return bare ? <>{children}</> : <Container className="mb-6">{children}</Container>;
+}
+
 /** "In short": the facts on this page in a few plain sentences. Shown at the top of person and organisation pages. */
-export function ProfileSummary({ type, slug }: { type: "person" | "organisation"; slug: string }) {
+export function ProfileSummary({ type, slug, bare = false }: { type: "person" | "organisation"; slug: string; bare?: boolean }) {
   const q = useQuery({
     queryKey: ["summary", type, slug],
     queryFn: async () => {
@@ -54,10 +61,15 @@ export function ProfileSummary({ type, slug }: { type: "person" | "organisation"
     s.linked.appgs ? plural(s.linked.appgs, "all-party group") : null,
   ].filter(Boolean) as string[];
 
+  const shareFacts = [
+    s.roles.length ? `Listed by Parliament as: ${s.roles.join("; ")}` : null,
+    total ? `${plural(total, "record")} from ${plural(s.registers.length, "official source")}${links.length ? `, linking ${they} to ${listText(links)}` : ""}` : null,
+    ...s.crossChecks.map((c) => `In the cross-check "${CHECKS.find((x) => x.id === c.id)?.title ?? c.id}" (${plural(c.count, "entry", "entries")})`),
+  ].filter(Boolean) as string[];
   return (
-    <Container className="mb-6">
-      <section aria-labelledby="in-short" className="border-2 border-[#0b0c0c] bg-white p-4 sm:p-5">
-        <h2 id="in-short" className="text-xl font-bold">
+    <MaybeContainer bare={bare}>
+      <section aria-labelledby={`in-short-${slug}`} className="border-2 border-[#0b0c0c] bg-white p-4 sm:p-5">
+        <h2 id={`in-short-${slug}`} className="text-xl font-bold">
           In short
         </h2>
         <div className="mt-2 space-y-3 text-base leading-relaxed max-w-4xl">
@@ -111,9 +123,20 @@ export function ProfileSummary({ type, slug }: { type: "person" | "organisation"
           ) : (
             total > 0 && <p className="text-sm">{type === "person" ? "They do" : "It does"} not appear in any cross-check in our data.</p>
           )}
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <Link href={`/trail/${type}/${slug}`} className="link font-bold">
+              Follow the money trail and timeline
+            </Link>
+            {s.secondJobs > 0 && (
+              <Link href={`/second-jobs#${slug}`} className="link font-bold">
+                Second jobs declared ({s.secondJobs} {s.secondJobs === 1 ? "payment" : "payments"})
+              </Link>
+            )}
+            <ShareCardButton title={s.name} facts={shareFacts} fileName={`summary-${slug}`} />
+          </div>
           <p className="text-xs text-[#505a5f]">Facts counted from the records on this page. Not a judgement, score or suggestion of wrongdoing.</p>
         </div>
       </section>
-    </Container>
+    </MaybeContainer>
   );
 }

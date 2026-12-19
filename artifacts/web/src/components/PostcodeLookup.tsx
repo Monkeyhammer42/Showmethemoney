@@ -19,7 +19,16 @@ const POSTCODE_RE = /^[A-Z]{1,2}[0-9][A-Z0-9]?\s?[0-9][A-Z]{2}$/;
  * Find your MP from a postcode. Uses UK Parliament's public constituency search (via our API).
  * The postcode is not stored.
  */
-export function PostcodeLookup({ className = "", headingLevel = 2 }: { className?: string; headingLevel?: 2 | 3 }) {
+export function PostcodeLookup({
+  className = "",
+  headingLevel = 2,
+  onFound,
+}: {
+  className?: string;
+  headingLevel?: 2 | 3;
+  /** Called with the MP's profile slugs once a postcode has been looked up. */
+  onFound?: (slugs: string[]) => void;
+}) {
   const id = React.useId();
   const [postcode, setPostcode] = React.useState("");
   const [loading, setLoading] = React.useState(false);
@@ -42,6 +51,7 @@ export function PostcodeLookup({ className = "", headingLevel = 2 }: { className
       const body = (await res.json().catch(() => ({}))) as { results?: LookupResult[]; error?: string };
       if (!res.ok) throw new Error(body.error || "The lookup did not work. Try again later.");
       setResults(body.results ?? []);
+      onFound?.((body.results ?? []).map((r) => r.profileSlug).filter((x): x is string => !!x));
     } catch (err) {
       setError(err instanceof Error ? err.message : "The lookup did not work. Try again later.");
     } finally {

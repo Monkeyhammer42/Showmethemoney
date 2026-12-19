@@ -1,0 +1,335 @@
+import { db } from "../index";
+import { sql } from "drizzle-orm";
+import { getOwnershipFor, type OwnershipGroup } from "./ownership";
+
+/**
+ * Money trails, industries and second jobs. Facts and dates from the records only;
+ * lists are A to Z, totals are sums of the amounts stated in the records.
+ */
+
+const iso = (d: unknown) => {
+  if (!d) return null;
+  const x = d instanceof Date ? d : new Date(String(d));
+  return Number.isNaN(x.getTime()) ? null : x.toISOString().slice(0, 10);
+};
+const n = (v: unknown) => (v == null ? null : Number(v));
+type Ref = { type: "person" | "organisation" | "appg"; id: number; name: string; slug: string };
+
+// ---------- shared: one record as a timeline event ----------
+
+export type TrailKind = "money" | "contract" | "contact" | "declared";
+export type TrailEvent = {
+  recordId: number;
+  date: string | null;
+  kind: TrailKind;
+  lane: string;
+  title: string;
+  amount: number | null;
+  other: Ref | null;
+  inferred: boolean;
+};
+export type TrailLane = { key: string; ref: Ref; relation: string };
+
+const KIND_SQL = sql`case
+  when r.record_type = 'donation' or i.interest_type = 'Donations and other support (including loans) for activities as an MP' then 'money'
+  when r.record_type = 'contract' then 'contract'
+  when r.record_type = 'meeting' or s.name like 'Ministers'' gifts%' then 'contact'
+  else 'declared' end`;
+
+async function eventsFor(where: ReturnType<typeof sql>, limit = 2000) {
+  const rows = await db.execute(sql`
+    select r.id, r.date, r.title, r.amount, r.directness::text as directness, ${KIND_SQL} as kind,
+      r.person_id, p.name as p_name, p.slug as p_slug,
+      r.organisation_id, o.name as o_name, o.slug as o_slug,
+      r.recipient_organisation_id, ro.name as ro_name, ro.slug as ro_slug,
+      r.appg_id, a.name as a_name, a.slug as a_slug
+    from records r
+    join sources s on s.id = r.source_id
+    left join interest_details i on i.record_id = r.id
+    left join people p on p.id = r.person_id
+    left join organisations o on o.id = r.organisation_id
+    left join organisations ro on ro.id = r.recipient_organisation_id
+    left join appgs a on a.id = r.appg_id
+    where r.is_active and (${where})
+    order by r.date desc nulls last
+    limit ${limit}`);
+  return rows.rows as any[];
+}
+
+const personRef = (r: any): Ref | null => (r.person_id ? { type: "person", id: Number(r.person_id), name: r.p_name, slug: r.p_slug } : null);
+const orgRef = (r: any): Ref | null => (r.organisation_id ? { type: "organisation", id: Number(r.organisation_id), name: r.o_name, slug: r.o_slug } : null);
+const recRef = (r: any): Ref | null =>
+  r.recipient_organisation_id ? { type: "organisation", id: Number(r.recipient_organisation_id), name: r.ro_name, slug: r.ro_slug } : null;
+const appgRef = (r: any): Ref | null => (r.appg_id ? { type: "appg", id: Number(r.appg_id), name: r.a_name, slug: r.a_slug } : null);
+
+async function currentRoles(personIds: number[]) {
+  if (!personIds.length) return new Map<number, string[]>();
+  const r = await db.execute(sql`
+    select person_id, title from person_roles
+    where end_date is null and role_kind in ('government_post', 'opposition_post', 'other_post')
+      and person_id in (${sql.join(personIds.map((x) => sql`${x}`), sql`, `)})
+    order by start_date desc nulls last`);
+  const m = new Map<number, string[]>();
+  for (const x of r.rows as any[]) {
+    if (!m.has(x.person_id)) m.set(x.person_id, []);
+    if (m.get(x.person_id)!.length < 3) m.get(x.person_id)!.push(x.title);
+  }
+  return m;
+}
+
+type Tally = { ref: Ref; count: number; total: number; first: string | null; last: string | null; roles?: string[] };
+function tally(list: { ref: Ref | null; e: TrailEvent }[]) {
+  const m = new Map<string, Tally>();
+  for (const { ref, e } of list) {
+    if (!ref) continue;
+    const k = `${ref.type}:${ref.id}`;
+    if (!m.has(k)) m.set(k, { ref, count: 0, total: 0, first: null, last: null });
+    const t = m.get(k)!;
+    t.count++;
+    t.total += e.amount ?? 0;
+    if (e.date && (!t.first || e.date < t.first)) t.first = e.date;
+    if (e.date && (!t.last || e.date > t.last)) t.last = e.date;
+  }
+  return [...m.values()].sort((a, b) => a.ref.name.localeCompare(b.ref.name));
+}
+
+// ---------- money trail ----------
+
+export async function getTrail(type: "person" | "organisation", slug: string) {
+  const table = type === "person" ? sql`people` : sql`organisations`;
+  const found = (await db.execute(sql`select id, name, slug from ${table} where slug = ${slug} limit 1`)).rows[0] as any;
+  if (!found) return null;
+  const focus: Ref = { type, id: Number(found.id), name: found.name, slug: found.slug };
+  const lanes: TrailLane[] = [{ key: `${type}:${focus.id}`, ref: focus, relation: type === "person" ? "This person" : "This organisation" }];
+  const events: TrailEvent[] = [];
+  const steps: { title: string; items: Tally[]; note?: string }[] = [];
+  let ownership: OwnershipGroup[] = [];
+  let laneNote: string | null = null;
+
+  const toEvent = (r: any, lane: string, other: Ref | null): TrailEvent => ({
+    recordId: Number(r.id),
+    date: iso(r.date),
+    kind: r.kind,
+    lane,
+    title: String(r.title ?? ""),
+    amount: n(r.amount),
+    other,
+    inferred: r.directness === "inferred",
+  });
+
+  if (type === "organisation") {
+    ownership = await getOwnershipFor(focus.id);
+    const related = new Map<number, { ref: Ref; relation: string }>();
+    for (const g of ownership) {
+      const how = g.kind === "parent" ? `Same parent company: ${g.name}` : g.kind === "director" ? `Shares a director` : `Same person with significant control (matched by name and birth date)`;
+      if (g.parentOrg && g.parentOrg.id !== focus.id) related.set(g.parentOrg.id, { ref: { type: "organisation", ...g.parentOrg }, relation: "Parent company" });
+      for (const c of g.companies) if (c.org.id !== focus.id && !related.has(c.org.id)) related.set(c.org.id, { ref: { type: "organisation", ...c.org }, relation: how });
+    }
+    const rel = [...related.values()].sort((a, b) => a.ref.name.localeCompare(b.ref.name));
+    if (rel.length > 11) laneNote = `${rel.length} related companies; the first 11 A to Z are drawn.`;
+    for (const x of rel.slice(0, 11)) lanes.push({ key: `organisation:${x.ref.id}`, ref: x.ref, relation: x.relation });
+    const ids = lanes.map((l) => l.ref.id);
+    const idList = sql.join(ids.map((x) => sql`${x}`), sql`, `);
+    const rows = await eventsFor(sql`r.organisation_id in (${idList}) or r.recipient_organisation_id in (${idList})`);
+    const given: { ref: Ref | null; e: TrailEvent }[] = [];
+    const contractsFrom: { ref: Ref | null; e: TrailEvent }[] = [];
+    const contact: { ref: Ref | null; e: TrailEvent }[] = [];
+    const declaredBy: { ref: Ref | null; e: TrailEvent }[] = [];
+    for (const r of rows) {
+      const laneOrg = ids.includes(Number(r.organisation_id)) ? Number(r.organisation_id) : Number(r.recipient_organisation_id);
+      const asGiver = laneOrg === Number(r.organisation_id);
+      const other = asGiver ? (personRef(r) ?? recRef(r) ?? appgRef(r)) : (orgRef(r) ?? personRef(r));
+      const e = toEvent(r, `organisation:${laneOrg}`, other);
+      events.push(e);
+      if (e.kind === "money" && asGiver) given.push({ ref: other, e });
+      else if (e.kind === "contract") contractsFrom.push({ ref: recRef(r), e });
+      else if (e.kind === "contact") contact.push({ ref: personRef(r), e });
+      else if (e.kind === "declared") declaredBy.push({ ref: personRef(r), e });
+    }
+    const gaveTo = tally(given);
+    const roles = await currentRoles(gaveTo.filter((t) => t.ref.type === "person").map((t) => t.ref.id));
+    for (const t of gaveTo) if (t.ref.type === "person") t.roles = roles.get(t.ref.id);
+    steps.push({ title: "Donations and support went to", items: gaveTo });
+    steps.push({ title: "Public contracts were awarded by", items: tally(contractsFrom) });
+    steps.push({ title: "Ministers who recorded contact (meetings, gifts or hospitality)", items: tally(contact) });
+    steps.push({ title: "People who declared an interest naming it", items: tally(declaredBy) });
+  } else {
+    const rows = await eventsFor(sql`r.person_id = ${focus.id}`);
+    const fromOrgs: { ref: Ref | null; e: TrailEvent }[] = [];
+    const contact: { ref: Ref | null; e: TrailEvent }[] = [];
+    const orgCounts = new Map<number, { ref: Ref; n: number }>();
+    for (const r of rows)
+      for (const ref of [orgRef(r), recRef(r)])
+        if (ref) {
+          if (!orgCounts.has(ref.id)) orgCounts.set(ref.id, { ref, n: 0 });
+          orgCounts.get(ref.id)!.n++;
+        }
+    const linkedAll = [...orgCounts.values()].sort((a, b) => b.n - a.n);
+    const chosenIds = new Set(linkedAll.slice(0, 10).map((c) => c.ref.id));
+    // A record naming one of the drawn organisations goes in that organisation's band.
+    for (const r of rows) {
+      const other = orgRef(r) ?? recRef(r) ?? appgRef(r);
+      const laneOrg = [Number(r.organisation_id), Number(r.recipient_organisation_id)].find((x) => chosenIds.has(x));
+      const e = toEvent(r, laneOrg ? `organisation:${laneOrg}` : `person:${focus.id}`, other);
+      events.push(e);
+      if (e.kind === "money" || e.kind === "declared") fromOrgs.push({ ref: orgRef(r), e });
+      if (e.kind === "contact") contact.push({ ref: other, e });
+    }
+    lanes[0].relation = "Records not naming one of the organisations below";
+    const roles = (await currentRoles([focus.id])).get(focus.id) ?? [];
+    if (roles.length) steps.push({ title: "Parliament lists them as", items: [], note: roles.join("; ") });
+    steps.push({ title: "Organisations in their donation and interest records", items: tally(fromOrgs) });
+    steps.push({ title: "Contact recorded as a minister (meetings, gifts or hospitality)", items: tally(contact) });
+
+    // The organisations most often in their records get a lane, with what else those organisations did.
+    const linked = linkedAll;
+    const chosen = linked.slice(0, 10).sort((a, b) => a.ref.name.localeCompare(b.ref.name));
+    if (linked.length > 10) laneNote = `${linked.length} organisations appear in their records; the 10 that appear most often are drawn, A to Z.`;
+    for (const c of chosen) lanes.push({ key: `organisation:${c.ref.id}`, ref: c.ref, relation: `In ${c.n} of their records, and its own donations and contracts` });
+    if (chosen.length) {
+      const idList = sql.join(chosen.map((c) => sql`${c.ref.id}`), sql`, `);
+      const orgRows = await eventsFor(
+        sql`r.organisation_id in (${idList}) and (r.person_id is distinct from ${focus.id}) and (r.record_type in ('donation', 'contract') or i.interest_type = 'Donations and other support (including loans) for activities as an MP')`,
+        1500,
+      );
+      const elseGiven: { ref: Ref | null; e: TrailEvent }[] = [];
+      const contracts: { ref: Ref | null; e: TrailEvent }[] = [];
+      for (const r of orgRows) {
+        const other = r.kind === "contract" ? recRef(r) : (personRef(r) ?? recRef(r));
+        const e = toEvent(r, `organisation:${r.organisation_id}`, other);
+        events.push(e);
+        if (e.kind === "contract") contracts.push({ ref: recRef(r), e });
+        else elseGiven.push({ ref: other, e });
+      }
+      steps.push({ title: "Those organisations also gave to", items: tally(elseGiven) });
+      steps.push({ title: "Those organisations hold public contracts from", items: tally(contracts) });
+      for (const c of chosen) ownership.push(...(await getOwnershipFor(c.ref.id)));
+    }
+  }
+  const seen = new Set<string>();
+  ownership = ownership.filter((g) => {
+    const k = `${g.kind}|${g.key}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { focus, lanes, laneNote, events, steps: steps.filter((s) => s.items.length || s.note), ownership };
+}
+
+// ---------- industries (Companies House industry codes) ----------
+
+const SECTIONS: [string, number, number, string][] = [
+  ["A", 1, 3, "Agriculture, forestry and fishing"],
+  ["B", 5, 9, "Mining and quarrying"],
+  ["C", 10, 33, "Manufacturing"],
+  ["D", 35, 35, "Electricity, gas and air conditioning supply"],
+  ["E", 36, 39, "Water, sewerage and waste"],
+  ["F", 41, 43, "Construction"],
+  ["G", 45, 47, "Wholesale and retail trade"],
+  ["H", 49, 53, "Transport and storage"],
+  ["I", 55, 56, "Accommodation and food"],
+  ["J", 58, 63, "Information and communication"],
+  ["K", 64, 66, "Finance and insurance"],
+  ["L", 68, 68, "Real estate"],
+  ["M", 69, 75, "Professional, scientific and technical"],
+  ["N", 77, 82, "Administrative and support services"],
+  ["O", 84, 84, "Public administration and defence"],
+  ["P", 85, 85, "Education"],
+  ["Q", 86, 88, "Health and social work"],
+  ["R", 90, 93, "Arts, entertainment and recreation"],
+  ["S", 94, 96, "Other services (including membership organisations)"],
+  ["T", 97, 98, "Households as employers"],
+  ["U", 99, 99, "Extraterritorial organisations"],
+];
+export function industryOf(sic: string | null | undefined) {
+  if (!sic) return null;
+  if (sic === "99999") return { code: "X", name: "Dormant company" };
+  if (sic === "74990") return { code: "Y", name: "Non-trading company" };
+  const div = Number(sic.slice(0, 2));
+  const s = SECTIONS.find(([, a, b]) => div >= a && div <= b);
+  return s ? { code: s[0], name: s[3] } : null;
+}
+
+export async function getIndustries() {
+  const donations = await db.execute(sql`
+    with d as (
+      select r.id, r.date, r.amount, r.organisation_id,
+        (case when jsonb_typeof(s.raw_data::jsonb) = 'string' then (s.raw_data::jsonb #>> '{}')::jsonb else s.raw_data::jsonb end) as raw
+      from records r join source_records_raw s on s.id = r.raw_source_row_id
+      where r.record_type = 'donation' and r.is_active and r.organisation_id is not null)
+    select d.organisation_id, c.profile_json -> 'sic_codes' ->> 0 as sic, extract(year from d.date)::int as year,
+      coalesce(d.raw ->> 'RegulatedEntityName', 'Not given') as recipient, coalesce(d.raw ->> 'RegulatedEntityType', '') as recipient_type,
+      count(*)::int as n, coalesce(sum(d.amount), 0)::float as total
+    from d join organisations o on o.id = d.organisation_id
+    left join ch_company_cache c on upper(c.company_number) = upper(o.companies_house_id)
+    group by 1, 2, 3, 4, 5`);
+  const contracts = await db.execute(sql`
+    select r.organisation_id, c.profile_json -> 'sic_codes' ->> 0 as sic, extract(year from r.date)::int as year, coalesce(b.name, 'Not given') as buyer,
+      count(*)::int as n, coalesce(sum(r.amount), 0)::float as total
+    from records r join organisations o on o.id = r.organisation_id
+    left join organisations b on b.id = r.recipient_organisation_id
+    left join ch_company_cache c on upper(c.company_number) = upper(o.companies_house_id)
+    where r.record_type = 'contract' and r.is_active
+    group by 1, 2, 3, 4`);
+  const shape = (rows: any[], who: string) => {
+    const companies = new Set<number>();
+    const withIndustry = new Set<number>();
+    const out: { industry: string; code: string; who: string; whoType?: string; year: number | null; count: number; total: number }[] = [];
+    for (const r of rows) {
+      companies.add(Number(r.organisation_id));
+      const ind = industryOf(r.sic);
+      if (ind) withIndustry.add(Number(r.organisation_id));
+      out.push({
+        industry: ind?.name ?? "Industry not known",
+        code: ind?.code ?? "?",
+        who: r[who],
+        whoType: r.recipient_type || undefined,
+        year: r.year == null ? null : Number(r.year),
+        count: Number(r.n),
+        total: Number(r.total),
+      });
+    }
+    return { rows: out, companies: companies.size, withIndustry: withIndustry.size };
+  };
+  return { donations: shape(donations.rows as any[], "recipient"), contracts: shape(contracts.rows as any[], "buyer") };
+}
+
+// ---------- second jobs ----------
+
+export async function getSecondJobs(personSlug?: string) {
+  const rows = await db.execute(sql`
+    select j.*, p.name as person_name, p.slug as person_slug, p.party
+    from second_job_payments j left join people p on p.id = j.person_id
+    ${personSlug ? sql`where p.slug = ${personSlug}` : sql``}
+    order by coalesce(p.name, j.member_name), j.parent_interest_id, coalesce(j.received_date, j.start_date) desc nulls last`);
+  type Pay = { id: number; kind: string; date: string | null; start: string | null; end: string | null; regularity: string | null; value: number | null; hours: number | null; hoursPeriod: string | null; hoursDetails: string | null; paymentType: string | null; description: string | null; donated: boolean | null };
+  type Job = { id: number; payer: string | null; business: string | null; title: string | null; payments: Pay[] };
+  const people = new Map<string, { name: string; slug: string | null; party: string | null; jobs: Map<number, Job>; adHocTotal: number; adHocHours: number; ongoing: number }>();
+  for (const r of rows.rows as any[]) {
+    const key = r.person_slug ?? `m${r.parliament_member_id}`;
+    if (!people.has(key)) people.set(key, { name: r.person_name ?? r.member_name, slug: r.person_slug, party: r.party, jobs: new Map(), adHocTotal: 0, adHocHours: 0, ongoing: 0 });
+    const p = people.get(key)!;
+    if (!p.jobs.has(r.parent_interest_id)) p.jobs.set(r.parent_interest_id, { id: r.parent_interest_id, payer: r.payer_name, business: r.payer_business, title: r.job_title, payments: [] });
+    const pay: Pay = {
+      id: r.interest_id,
+      kind: r.payment_kind,
+      date: iso(r.received_date),
+      start: iso(r.start_date),
+      end: iso(r.end_date),
+      regularity: r.regularity,
+      value: n(r.value),
+      hours: n(r.hours),
+      hoursPeriod: r.hours_period,
+      hoursDetails: r.hours_details,
+      paymentType: r.payment_type,
+      description: r.payment_description,
+      donated: r.donated,
+    };
+    p.jobs.get(r.parent_interest_id)!.payments.push(pay);
+    if (pay.kind === "Ad hoc") {
+      p.adHocTotal += pay.value ?? 0;
+      p.adHocHours += pay.hours ?? 0;
+    } else p.ongoing++;
+  }
+  return [...people.values()].map((p) => ({ ...p, jobs: [...p.jobs.values()].sort((a, b) => (a.payer ?? "").localeCompare(b.payer ?? "")) }));
+}

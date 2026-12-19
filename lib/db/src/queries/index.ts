@@ -122,3 +122,4 @@ export { listDepartments, getDepartment, matchDepartment, type DepartmentItem } 
 export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingDoor, lateRegistrations, aggregatedDonations, releaseGaps, interestsAndSpeeches } from "./crosschecks";
 export { getSummary } from "./summary";
 export { getOwnershipGroups, getOwnershipFor } from "./ownership";
+export { getTrail, getIndustries, getSecondJobs, industryOf } from "./insights";

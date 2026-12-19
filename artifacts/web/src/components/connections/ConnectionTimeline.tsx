@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ArrowRight, Download, Loader2, Minus } from "lucide-react";
 import { getRecordRoute } from "@/lib/routes";
+import { SwimLegend, SwimlaneTimeline, type SwimKind } from "@/components/SwimlaneTimeline";
 import { downloadCsv, fetchTimeline, formatAmount, type ConnectionNode, type TimelineEvent } from "@/lib/connections";
 import { InferredTag, NodeName } from "./LinkFacts";
 import { NodePicker } from "./NodePicker";
@@ -40,6 +41,14 @@ function Sentence({ e, centre }: { e: TimelineEvent; centre: ConnectionNode }) {
       </span>
     </>
   );
+}
+
+/** The four kinds the timeline picture uses, from the record's label. */
+function swimKind(label: string): SwimKind {
+  if (/^Donation/.test(label)) return "money";
+  if (label === "Public contract") return "contract";
+  if (label === "Ministerial meeting") return "contact";
+  return "declared";
 }
 
 /**
@@ -121,6 +130,18 @@ export function ConnectionTimeline({ start }: { start: ConnectionNode }) {
               </button>
             )}
           </div>
+          {events.length > 0 && (
+            <div className="border border-[#b1b4b6] bg-white p-3">
+              <div className="mb-3">
+                <SwimLegend />
+              </div>
+              <SwimlaneTimeline
+                caption={withNode ? `Records shared by ${start.name} and ${withNode.name}` : `Records of ${start.name}`}
+                lanes={[{ key: "one", label: withNode ? `${start.name} and ${withNode.name}` : start.name }]}
+                events={events.map((e) => ({ recordId: e.recordId, date: e.date, kind: swimKind(e.label), lane: "one", title: `${e.label}: ${e.title}`, amount: e.amount, inferred: e.inferred }))}
+              />
+            </div>
+          )}
           {events.length === 0 ? (
             <p className="text-sm text-[#505a5f]">No records{withNode ? " name both of these" : ""}.</p>
           ) : (

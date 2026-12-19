@@ -4,6 +4,10 @@ import { Container, Card, PageIntro, EmptyState } from "@/components/shared";
 import { Loader2, MapPin, Users, ChevronRight } from "lucide-react";
 import { PostcodeLookup } from "@/components/PostcodeLookup";
 import { getPersonRoute, getCouncilRoute } from "@/lib/routes";
+import { useQuery } from "@tanstack/react-query";
+import { ProfileSummary } from "@/components/ProfileSummary";
+import { SecondJobsCard, type SecondJobsPerson } from "@/pages/SecondJobs";
+import { SwimLegend, SwimlaneTimeline, type SwimKind } from "@/components/SwimlaneTimeline";
 
 type CouncilSummary = {
   id: number;
@@ -28,8 +32,62 @@ type CouncilDetail = {
   committees: Array<{ id: number; slug: string; name: string }>;
 };
 
+/** Everything we hold for the MP found from the postcode: In short, timeline, second jobs, trail. */
+function YourMp({ slug }: { slug: string }) {
+  const trail = useQuery({
+    queryKey: ["trail", "person", slug],
+    queryFn: async () => {
+      const r = await fetch(`/api/trail/person/${encodeURIComponent(slug)}`);
+      if (!r.ok) throw new Error("Could not load");
+      return (await r.json()).data as {
+        focus: { name: string };
+        lanes: { key: string; ref: { name: string } }[];
+        events: { recordId: number; date: string | null; kind: SwimKind; lane: string; title: string; amount: number | null; inferred: boolean }[];
+      };
+    },
+    staleTime: 5 * 60_000,
+  });
+  const jobs = useQuery({
+    queryKey: ["second-jobs", slug],
+    queryFn: async () => {
+      const r = await fetch(`/api/second-jobs?person=${encodeURIComponent(slug)}`);
+      if (!r.ok) throw new Error("Could not load");
+      return (await r.json()).data as SecondJobsPerson[];
+    },
+    staleTime: 5 * 60_000,
+  });
+  const t = trail.data;
+  const own = t ? t.events.filter((e) => e.lane === t.lanes[0]?.key) : [];
+  return (
+    <section aria-label="Your MP: everything we hold" className="mb-10 space-y-6">
+      <ProfileSummary type="person" slug={slug} bare />
+      {t && own.length > 0 && (
+        <div className="border border-[#b1b4b6] bg-white p-4">
+          <h2 className="mb-2 text-xl font-bold">Timeline of {t.focus.name}'s records</h2>
+          <div className="mb-3">
+            <SwimLegend />
+          </div>
+          <SwimlaneTimeline caption={`Records naming ${t.focus.name}`} lanes={[{ key: t.lanes[0].key, label: t.focus.name }]} events={own} />
+          <p className="mt-3 text-sm">
+            <Link href={`/trail/person/${slug}`} className="link font-bold">
+              See the full money trail, with the organisations in their records
+            </Link>
+          </p>
+        </div>
+      )}
+      {jobs.data && jobs.data.length > 0 && (
+        <div>
+          <h2 className="mb-2 text-xl font-bold">Second jobs they declared</h2>
+          <SecondJobsCard p={jobs.data[0]} headingLevel={3} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function WhoRepresentsMe() {
   const [councils, setCouncils] = React.useState<CouncilSummary[]>([]);
+  const [mpSlugs, setMpSlugs] = React.useState<string[]>([]);
   const [selectedCouncil, setSelectedCouncil] = React.useState<CouncilDetail | null>(null);
   const [loadingCouncils, setLoadingCouncils] = React.useState(true);
   const [loadingCouncil, setLoadingCouncil] = React.useState(false);
@@ -89,8 +147,12 @@ export default function WhoRepresentsMe() {
           <MapPin className="w-5 h-5 text-primary" />
           Find your MP
         </h2>
-        <PostcodeLookup headingLevel={3} />
+        <PostcodeLookup headingLevel={3} onFound={setMpSlugs} />
       </Card>
+
+      {mpSlugs.map((slug) => (
+        <YourMp key={slug} slug={slug} />
+      ))}
 
       <div className="mb-6">
         <h2 className="text-lg font-semibold mb-2">Or select your council</h2>

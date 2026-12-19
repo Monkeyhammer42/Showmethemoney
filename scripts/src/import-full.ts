@@ -31,6 +31,7 @@ const baseSteps: Step[] = [
   { id: "ministers-transparency", script: "import:ministers-transparency", required: false, notes: "Ministers' gifts, hospitality and meetings (GOV.UK)" },
   { id: "business-appointments", script: "import:business-appointments", required: false, notes: "Business appointment advice to former ministers (GOV.UK)" },
   { id: "contracts", script: "import:contracts", required: false, notes: "Contract awards to companies already on the site (Contracts Finder)" },
+  { id: "second-jobs", script: "import:second-jobs", required: false, notes: "MPs' second jobs: payments, hours and dates (Register of Members' Financial Interests)" },
   { id: "parliament-speeches", script: "import:parliament-speeches", required: false, notes: "Hansard: MPs' spoken words naming organisations they have records with" },
   { id: "local-councils", script: "import:local-councils", required: false, notes: "Local councils baseline" },
   { id: "local-members", script: "import:local-members", required: false, notes: "Local membership links" },

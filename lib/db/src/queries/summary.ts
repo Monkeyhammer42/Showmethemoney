@@ -109,6 +109,15 @@ export async function getSummary(type: "person" | "organisation", slug: string) 
     roles = (r.rows as { title: string }[]).map((x) => x.title);
   }
 
+  let secondJobs = 0;
+  if (type === "person") {
+    try {
+      const sj = await db.execute(sql`select count(*)::int as n from second_job_payments where person_id = ${id}`);
+      secondJobs = Number((sj.rows[0] as any)?.n ?? 0);
+    } catch {
+      secondJobs = 0; // table not created yet
+    }
+  }
   const lt = latest.rows[0] as any;
   return {
     name: ent.name,
@@ -122,5 +131,6 @@ export async function getSummary(type: "person" | "organisation", slug: string) 
     roles,
     latest: lt ? { recordId: Number(lt.id), title: String(lt.title), date: iso(lt.date) } : null,
     crossChecks: await crossCheckHits(type, id, slug),
+    secondJobs,
   };
 }
