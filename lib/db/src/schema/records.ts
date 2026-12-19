@@ -7,6 +7,7 @@ import {
   numeric,
   boolean,
   uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
@@ -61,6 +62,10 @@ export const records = pgTable("records", {
   uniqueIndex("records_source_external_uq")
     .on(t.sourceId, t.externalIdType, t.externalId)
     .where(sql`external_id is not null and external_id_type is not null`),
+  // Looking up a page's records (profiles, connections, combining pages) without reading the whole table.
+  index("records_person_idx").on(t.personId),
+  index("records_organisation_idx").on(t.organisationId),
+  index("records_recipient_org_idx").on(t.recipientOrganisationId),
 ]);
 
 export const insertRecordSchema = createInsertSchema(records).omit({ id: true, createdAt: true, updatedAt: true });

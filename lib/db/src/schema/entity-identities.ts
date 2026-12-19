@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, integer, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { entityTypeEnum, confidenceBandEnum } from "./enums";
@@ -18,7 +18,10 @@ export const entityIdentities = pgTable(
     confidenceBand: confidenceBandEnum("confidence_band").default("high").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (t) => [uniqueIndex("entity_identities_type_value_uq").on(t.identityType, t.identityValue)],
+  (t) => [
+    uniqueIndex("entity_identities_type_value_uq").on(t.identityType, t.identityValue),
+    index("entity_identities_entity_idx").on(t.entityType, t.entityId),
+  ],
 );
 
 export const insertEntityIdentitySchema = createInsertSchema(entityIdentities).omit({
