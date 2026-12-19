@@ -17,7 +17,7 @@ type Ref = { type: "person" | "organisation" | "appg"; id: number; name: string;
 
 // ---------- shared: one record as a timeline event ----------
 
-export type TrailKind = "money" | "contract" | "contact" | "declared";
+export type TrailKind = "money" | "contract" | "contact" | "work" | "gift" | "declared";
 export type TrailEvent = {
   recordId: number;
   date: string | null;
@@ -27,15 +27,40 @@ export type TrailEvent = {
   amount: number | null;
   other: Ref | null;
   inferred: boolean;
+  /** True when the record does not involve the person or organisation the trail is about (an organisation's own record with someone else). */
+  context?: boolean;
 };
 export type TrailLane = { key: string; ref: Ref; relation: string };
 /** Something that lasted: a post, a committee seat, a regular paid job, a directorship. */
 export type TrailSpan = { lane: string; label: string; start: string; end: string | null; kind: "role" | "job" | "company" };
 
+const money = (v: number) => `£${Math.round(v).toLocaleString("en-GB")}`;
+const KIND_WORDS: Record<TrailKind, [string, string]> = {
+  work: ["payment for work", "payments for work"],
+  money: ["donation or support", "donations or support"],
+  gift: ["gift, visit or hospitality", "gifts, visits or hospitality"],
+  contract: ["public contract", "public contracts"],
+  contact: ["contact as a minister", "contacts as a minister"],
+  declared: ["other interest or record", "other interests or records"],
+};
+/** e.g. ["14 payments for work, £373,130", "2 gifts, visits or hospitality, £25,000"] */
+function summariseKinds(evs: TrailEvent[]) {
+  const out: string[] = [];
+  for (const k of Object.keys(KIND_WORDS) as TrailKind[]) {
+    const list = evs.filter((e) => e.kind === k);
+    if (!list.length) continue;
+    const total = list.reduce((a, e) => a + (e.amount ?? 0), 0);
+    out.push(`${list.length} ${KIND_WORDS[k][list.length === 1 ? 0 : 1]}${total ? `, ${money(total)}` : ""}`);
+  }
+  return out;
+}
+
 const KIND_SQL = sql`case
-  when r.record_type = 'donation' or i.interest_type = 'Donations and other support (including loans) for activities as an MP' then 'money'
+  when r.record_type = 'donation' or i.interest_type in ('Donations and other support (including loans) for activities as an MP', 'NI Assembly interest: Donations and other support') then 'money'
   when r.record_type = 'contract' then 'contract'
-  when r.record_type = 'meeting' or s.name like 'Ministers'' gifts%' then 'contact'
+  when r.record_type = 'meeting' or s.name like 'Ministers'' gifts%' or i.interest_type like 'Ministerial%' then 'contact'
+  when i.interest_type in ('Employment and earnings', 'Lords interest: Remunerated employment etc.', 'Scottish Parliament interest: Remuneration and related undertaking', 'NI Assembly interest: Employment and Earnings') then 'work'
+  when r.record_type = 'travel' or i.interest_type ilike '%gift%' or i.interest_type ilike '%visit%' or i.interest_type ilike '%hospitality%' or i.interest_type = 'Lords interest: Sponsorship' then 'gift'
   else 'declared' end`;
 
 async function eventsFor(where: ReturnType<typeof sql>, limit = 2000) {
@@ -158,27 +183,82 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
     steps.push({ title: "People who declared an interest naming it", items: tally(declaredBy) });
   } else {
     const rows = await eventsFor(sql`r.person_id = ${focus.id}`);
+    // Payments declared for paid work (the register lists each one under the job it belongs to).
+    let payRows: any[] = [];
+    try {
+      payRows = (
+        await db.execute(sql`
+          select r.id as record_id, j.payer_name, j.job_title, j.payment_kind, j.received_date, j.start_date, j.end_date, j.value, j.regularity
+          from second_job_payments j
+          join records r on r.external_id = j.parent_interest_id::text and r.external_id_type = 'rmfi_interest_id'
+          where j.person_id = ${focus.id}
+          order by j.received_date nulls last, j.start_date nulls last`)
+      ).rows as any[];
+    } catch {
+      // second jobs table not created yet
+    }
+    const rowById = new Map(rows.map((r) => [Number(r.id), r]));
+    payRows = payRows.filter((p) => rowById.has(Number(p.record_id)));
     const fromOrgs: { ref: Ref | null; e: TrailEvent }[] = [];
     const contact: { ref: Ref | null; e: TrailEvent }[] = [];
-    const orgCounts = new Map<number, { ref: Ref; n: number }>();
+    const orgStats = new Map<number, { ref: Ref; n: number; total: number }>();
+    const stat = (ref: Ref) => {
+      if (!orgStats.has(ref.id)) orgStats.set(ref.id, { ref, n: 0, total: 0 });
+      return orgStats.get(ref.id)!;
+    };
     for (const r of rows)
       for (const ref of [orgRef(r), recRef(r)])
         if (ref) {
-          if (!orgCounts.has(ref.id)) orgCounts.set(ref.id, { ref, n: 0 });
-          orgCounts.get(ref.id)!.n++;
+          stat(ref).n++;
+          stat(ref).total += n(r.amount) ?? 0;
         }
-    const linkedAll = [...orgCounts.values()].sort((a, b) => b.n - a.n);
-    const chosenIds = new Set(linkedAll.slice(0, 10).map((c) => c.ref.id));
-    // A record naming one of the drawn organisations goes in that organisation's band.
+    for (const p of payRows) {
+      const r = rowById.get(Number(p.record_id));
+      const ref = orgRef(r) ?? recRef(r);
+      if (ref && p.payment_kind === "Ad hoc") stat(ref).total += n(p.value) ?? 0;
+    }
+    // Each organisation gets its own row, up to MAX_ROWS: those with the most money in their records first, then the most records.
+    const MAX_ROWS = 12;
+    const linkedAll = [...orgStats.values()].sort((x, y) => y.total - x.total || y.n - x.n || x.ref.name.localeCompare(y.ref.name));
+    const chosen = linkedAll.slice(0, MAX_ROWS);
+    const chosenIds = new Set(chosen.map((c) => c.ref.id));
+    const laneOf = (r: any) => {
+      const laneOrg = [Number(r.organisation_id), Number(r.recipient_organisation_id)].find((x) => chosenIds.has(x));
+      return laneOrg ? `organisation:${laneOrg}` : `person:${focus.id}`;
+    };
+    // A job with dated payments is drawn as its payments, not as the one declaration.
+    const paidRecords = new Set(payRows.filter((p) => p.payment_kind === "Ad hoc" && p.received_date).map((p) => Number(p.record_id)));
     for (const r of rows) {
       const other = orgRef(r) ?? recRef(r) ?? appgRef(r);
-      const laneOrg = [Number(r.organisation_id), Number(r.recipient_organisation_id)].find((x) => chosenIds.has(x));
-      const e = toEvent(r, laneOrg ? `organisation:${laneOrg}` : `person:${focus.id}`, other);
+      const e = toEvent(r, laneOf(r), other);
+      if (paidRecords.has(e.recordId)) continue;
       events.push(e);
-      if (e.kind === "money" || e.kind === "declared") fromOrgs.push({ ref: orgRef(r), e });
+      if (e.kind !== "contact" && e.kind !== "contract") fromOrgs.push({ ref: orgRef(r), e });
       if (e.kind === "contact") contact.push({ ref: other, e });
     }
-    lanes[0].relation = "Records not naming one of the organisations below";
+    for (const p of payRows) {
+      const r = rowById.get(Number(p.record_id));
+      const lane = laneOf(r);
+      const payer = String(p.payer_name || "payer not named");
+      const job = p.job_title ? ` (${p.job_title})` : "";
+      if (p.payment_kind === "Ad hoc" && p.received_date) {
+        const e: TrailEvent = {
+          recordId: Number(p.record_id),
+          date: iso(p.received_date),
+          kind: "work",
+          lane,
+          title: `Payment for work from ${payer}${job}`,
+          amount: n(p.value),
+          other: orgRef(r) ?? recRef(r),
+          inferred: r.directness === "inferred",
+        };
+        events.push(e);
+        fromOrgs.push({ ref: orgRef(r), e });
+      } else if (p.payment_kind === "Ongoing" && p.start_date) {
+        const pay = p.value ? `, ${money(Number(p.value))}${p.regularity ? ` ${String(p.regularity).toLowerCase()}` : ""}` : "";
+        spans.push({ lane, label: `Regular paid work: ${payer}${job}${pay}`, start: iso(p.start_date)!, end: iso(p.end_date), kind: "job" });
+      }
+    }
     const roleRows = await db.execute(sql`
       select title, role_kind, start_date, end_date from person_roles
       where person_id = ${focus.id} and start_date is not null
@@ -186,25 +266,14 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
       order by start_date`);
     for (const r of roleRows.rows as any[])
       spans.push({ lane: `person:${focus.id}`, label: String(r.title), start: iso(r.start_date)!, end: iso(r.end_date), kind: "role" });
-    try {
-      const jobRows = await db.execute(sql`
-        select coalesce(payer_name, 'Payer not named') as payer, job_title, start_date, end_date
-        from second_job_payments where person_id = ${focus.id} and payment_kind = 'Ongoing' and start_date is not null order by start_date`);
-      for (const r of jobRows.rows as any[])
-        spans.push({ lane: `person:${focus.id}`, label: `Paid role: ${r.payer}${r.job_title ? ` (${r.job_title})` : ""}`, start: iso(r.start_date)!, end: iso(r.end_date), kind: "job" });
-    } catch {
-      // second jobs table not created yet
-    }
     const roles = (await currentRoles([focus.id])).get(focus.id) ?? [];
     if (roles.length) steps.push({ title: "Parliament lists them as", items: [], note: roles.join("; ") });
     steps.push({ title: "Organisations in their donation and interest records", items: tally(fromOrgs) });
     steps.push({ title: "Contact recorded as a minister (meetings, gifts or hospitality)", items: tally(contact) });
 
-    // The organisations most often in their records get a lane, with what else those organisations did.
-    const linked = linkedAll;
-    const chosen = linked.slice(0, 10).sort((a, b) => a.ref.name.localeCompare(b.ref.name));
-    if (linked.length > 10) laneNote = `${linked.length} organisations appear in their records; the 10 that appear most often are drawn, A to Z.`;
-    for (const c of chosen) lanes.push({ key: `organisation:${c.ref.id}`, ref: c.ref, relation: `In ${c.n} of their records, and its own donations and contracts` });
+    if (linkedAll.length > MAX_ROWS)
+      laneNote = `${linkedAll.length} organisations appear in their records. The ${MAX_ROWS} with the most money in those records (then the most records) have a row each; records naming the others are in the top row.`;
+    for (const c of chosen) lanes.push({ key: `organisation:${c.ref.id}`, ref: c.ref, relation: "" });
     if (chosen.length) {
       const idList = sql.join(chosen.map((c) => sql`${c.ref.id}`), sql`, `);
       const orgRows = await eventsFor(
@@ -215,7 +284,7 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
       const contracts: { ref: Ref | null; e: TrailEvent }[] = [];
       for (const r of orgRows) {
         const other = r.kind === "contract" ? recRef(r) : (personRef(r) ?? recRef(r));
-        const e = toEvent(r, `organisation:${r.organisation_id}`, other);
+        const e = { ...toEvent(r, `organisation:${r.organisation_id}`, other), context: true };
         events.push(e);
         if (e.kind === "contract") contracts.push({ ref: recRef(r), e });
         else elseGiven.push({ ref: other, e });
@@ -224,6 +293,23 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
       steps.push({ title: "Those organisations hold public contracts from", items: tally(contracts) });
       for (const c of chosen) ownership.push(...(await getOwnershipFor(c.ref.id)));
     }
+    // Plain words for each row: what their records with it are, how many, and the amounts given.
+    for (const l of lanes) {
+      const own = events.filter((e) => e.lane === l.key && !e.context);
+      const others = events.filter((e) => e.lane === l.key && e.context).length;
+      const parts = summariseKinds(own);
+      if (l.key === lanes[0].key) {
+        l.relation = parts.length ? `Records not naming a row below: ${parts.join("; ")}` : "Posts and committees";
+      } else {
+        if (!parts.length && spans.some((sp) => sp.lane === l.key)) parts.push("regular paid work");
+        l.relation = parts.join("; ") + (others ? `; and ${others} of its own records with others (outlined)` : "");
+      }
+    }
+    // Rows in order of their first record or period, so the picture reads left to right, top to bottom.
+    const firstOf = (key: string) =>
+      [...events.filter((e) => e.lane === key && !e.context && e.date).map((e) => e.date!), ...spans.filter((sp) => sp.lane === key).map((sp) => sp.start)].sort()[0] ?? "9999";
+    const rest = lanes.slice(1).sort((x, y) => firstOf(x.key).localeCompare(firstOf(y.key)) || x.ref.name.localeCompare(y.ref.name));
+    lanes.splice(1, lanes.length - 1, ...rest);
   }
   if (type === "organisation") {
     const laneKeys = new Set(lanes.map((l) => l.key));

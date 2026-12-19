@@ -58,7 +58,8 @@ function YourMp({ slug }: { slug: string }) {
     staleTime: 5 * 60_000,
   });
   const t = trail.data;
-  const own = t ? t.events.filter((e) => e.lane === t.lanes[0]?.key) : [];
+  // All of their own records on one row (the full trail page splits them by organisation).
+  const own = t ? t.events.filter((e) => !(e as { context?: boolean }).context).map((e) => ({ ...e, lane: t.lanes[0].key })) : [];
   return (
     <section aria-label="Your MP: everything we hold" className="mb-10 space-y-6">
       <ProfileSummary type="person" slug={slug} bare />
@@ -66,9 +67,9 @@ function YourMp({ slug }: { slug: string }) {
         <div className="border border-[#b1b4b6] bg-white p-4">
           <h2 className="mb-2 text-xl font-bold">Timeline of {t.focus.name}'s records</h2>
           <div className="mb-3">
-            <SwimLegend />
+            <SwimLegend kinds={[...new Set(own.map((e) => e.kind))]} />
           </div>
-          <SwimlaneTimeline caption={`Records naming ${t.focus.name}`} lanes={[{ key: t.lanes[0].key, label: t.focus.name }]} events={own} spans={t.spans?.filter((sp) => sp.lane === t.lanes[0].key)} />
+          <SwimlaneTimeline caption={`Records naming ${t.focus.name}`} lanes={[{ key: t.lanes[0].key, label: t.focus.name }]} events={own} spans={t.spans?.map((sp) => ({ ...sp, lane: t.lanes[0].key }))} />
           <p className="mt-3 text-sm">
             <Link href={`/trail/person/${slug}`} className="link font-bold">
               See the full money trail, with the organisations in their records

@@ -11,7 +11,7 @@ import { ShareCardButton } from "@/components/ShareCard";
 
 type Ref = { type: "person" | "organisation" | "appg"; id: number; name: string; slug: string };
 type Tally = { ref: Ref; count: number; total: number; first: string | null; last: string | null; roles?: string[] };
-type Ev = { recordId: number; date: string | null; kind: SwimKind; lane: string; title: string; amount: number | null; other: Ref | null; inferred: boolean };
+type Ev = { recordId: number; date: string | null; kind: SwimKind; lane: string; title: string; amount: number | null; other: Ref | null; inferred: boolean; context?: boolean };
 type Group = { kind: "parent" | "director" | "psc"; key: string; name: string; people: string[]; verified: boolean; parentOrg: { name: string; slug: string } | null; companies: { org: { id: number; name: string; slug: string } }[] };
 type Trail = {
   focus: Ref;
@@ -152,11 +152,11 @@ export function TrailPage() {
           Timeline
         </h2>
         <div className="mb-3">
-          <SwimLegend />
+          <SwimLegend kinds={[...new Set(t.events.map((e) => e.kind))]} outlined={t.events.some((e) => e.context)} />
         </div>
         <SwimlaneTimeline
           caption={`Records on the trail of ${t.focus.name}, one row per name`}
-          lanes={t.lanes.map((l) => ({ key: l.key, label: l.ref.name, sublabel: l.relation }))}
+          lanes={t.lanes.map((l) => ({ key: l.key, label: l.ref.name, sublabel: l.relation, href: route(l.ref) }))}
           events={t.events.map((e) => ({ ...e, otherName: e.other?.name }))}
           spans={t.spans}
         />

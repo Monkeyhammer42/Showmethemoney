@@ -44,11 +44,13 @@ function Sentence({ e, centre }: { e: TimelineEvent; centre: ConnectionNode }) {
   );
 }
 
-/** The four kinds the timeline picture uses, from the record's label. */
+/** The kind of mark the timeline picture uses, from the record's label. */
 function swimKind(label: string): SwimKind {
   if (/^Donation/.test(label)) return "money";
   if (label === "Public contract") return "contract";
-  if (label === "Ministerial meeting") return "contact";
+  if (/^Ministerial/.test(label)) return "contact";
+  if (/^(Employment|Payments? for work|Regular payments)/.test(label)) return "work";
+  if (/^(Gift|Travel)/.test(label)) return "gift";
   return "declared";
 }
 
@@ -134,7 +136,7 @@ export function ConnectionTimeline({ start }: { start: ConnectionNode }) {
           {events.length > 0 && (
             <div className="border border-[#b1b4b6] bg-white p-3">
               <div className="mb-3">
-                <SwimLegend />
+                <SwimLegend kinds={[...new Set(events.map((e) => swimKind(e.label)))]} />
               </div>
               <SwimlaneTimeline
                 caption={withNode ? `Records shared by ${start.name} and ${withNode.name}` : `Records of ${start.name}`}
