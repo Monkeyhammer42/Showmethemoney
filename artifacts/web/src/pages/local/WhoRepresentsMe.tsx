@@ -7,7 +7,7 @@ import { getPersonRoute, getCouncilRoute } from "@/lib/routes";
 import { useQuery } from "@tanstack/react-query";
 import { ProfileSummary } from "@/components/ProfileSummary";
 import { SecondJobsCard, type SecondJobsPerson } from "@/pages/SecondJobs";
-import { SwimLegend, SwimlaneTimeline, type SwimKind } from "@/components/SwimlaneTimeline";
+import { SwimLegend, SwimlaneTimeline, type SwimKind, type SwimSpan } from "@/components/SwimlaneTimeline";
 
 type CouncilSummary = {
   id: number;
@@ -43,6 +43,7 @@ function YourMp({ slug }: { slug: string }) {
         focus: { name: string };
         lanes: { key: string; ref: { name: string } }[];
         events: { recordId: number; date: string | null; kind: SwimKind; lane: string; title: string; amount: number | null; inferred: boolean }[];
+        spans?: SwimSpan[];
       };
     },
     staleTime: 5 * 60_000,
@@ -61,13 +62,13 @@ function YourMp({ slug }: { slug: string }) {
   return (
     <section aria-label="Your MP: everything we hold" className="mb-10 space-y-6">
       <ProfileSummary type="person" slug={slug} bare />
-      {t && own.length > 0 && (
+      {t && (own.length > 0 || (t.spans?.length ?? 0) > 0) && (
         <div className="border border-[#b1b4b6] bg-white p-4">
           <h2 className="mb-2 text-xl font-bold">Timeline of {t.focus.name}'s records</h2>
           <div className="mb-3">
             <SwimLegend />
           </div>
-          <SwimlaneTimeline caption={`Records naming ${t.focus.name}`} lanes={[{ key: t.lanes[0].key, label: t.focus.name }]} events={own} />
+          <SwimlaneTimeline caption={`Records naming ${t.focus.name}`} lanes={[{ key: t.lanes[0].key, label: t.focus.name }]} events={own} spans={t.spans?.filter((sp) => sp.lane === t.lanes[0].key)} />
           <p className="mt-3 text-sm">
             <Link href={`/trail/person/${slug}`} className="link font-bold">
               See the full money trail, with the organisations in their records

@@ -29,6 +29,8 @@ export type TrailEvent = {
   inferred: boolean;
 };
 export type TrailLane = { key: string; ref: Ref; relation: string };
+/** Something that lasted: a post, a committee seat, a regular paid job, a directorship. */
+export type TrailSpan = { lane: string; label: string; start: string; end: string | null; kind: "role" | "job" | "company" };
 
 const KIND_SQL = sql`case
   when r.record_type = 'donation' or i.interest_type = 'Donations and other support (including loans) for activities as an MP' then 'money'
@@ -105,6 +107,7 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
   const steps: { title: string; items: Tally[]; note?: string }[] = [];
   let ownership: OwnershipGroup[] = [];
   let laneNote: string | null = null;
+  const spans: TrailSpan[] = [];
 
   const toEvent = (r: any, lane: string, other: Ref | null): TrailEvent => ({
     recordId: Number(r.id),
@@ -176,6 +179,22 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
       if (e.kind === "contact") contact.push({ ref: other, e });
     }
     lanes[0].relation = "Records not naming one of the organisations below";
+    const roleRows = await db.execute(sql`
+      select title, role_kind, start_date, end_date from person_roles
+      where person_id = ${focus.id} and start_date is not null
+        and role_kind in ('government_post', 'opposition_post', 'other_post', 'committee_membership')
+      order by start_date`);
+    for (const r of roleRows.rows as any[])
+      spans.push({ lane: `person:${focus.id}`, label: String(r.title), start: iso(r.start_date)!, end: iso(r.end_date), kind: "role" });
+    try {
+      const jobRows = await db.execute(sql`
+        select coalesce(payer_name, 'Payer not named') as payer, job_title, start_date, end_date
+        from second_job_payments where person_id = ${focus.id} and payment_kind = 'Ongoing' and start_date is not null order by start_date`);
+      for (const r of jobRows.rows as any[])
+        spans.push({ lane: `person:${focus.id}`, label: `Paid role: ${r.payer}${r.job_title ? ` (${r.job_title})` : ""}`, start: iso(r.start_date)!, end: iso(r.end_date), kind: "job" });
+    } catch {
+      // second jobs table not created yet
+    }
     const roles = (await currentRoles([focus.id])).get(focus.id) ?? [];
     if (roles.length) steps.push({ title: "Parliament lists them as", items: [], note: roles.join("; ") });
     steps.push({ title: "Organisations in their donation and interest records", items: tally(fromOrgs) });
@@ -206,6 +225,17 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
       for (const c of chosen) ownership.push(...(await getOwnershipFor(c.ref.id)));
     }
   }
+  if (type === "organisation") {
+    const laneKeys = new Set(lanes.map((l) => l.key));
+    for (const g of ownership)
+      for (const c of g.companies) {
+        const lane = `organisation:${c.org.id}`;
+        if (!laneKeys.has(lane) || !c.from) continue;
+        const who = g.kind === "director" ? g.people.join("; ") : g.name;
+        const what = g.kind === "parent" ? "Controlled by" : g.kind === "director" ? "Director" : "Person with significant control";
+        spans.push({ lane, label: `${what}: ${who}`, start: c.from, end: c.to, kind: "company" });
+      }
+  }
   const seen = new Set<string>();
   ownership = ownership.filter((g) => {
     const k = `${g.kind}|${g.key}`;
@@ -213,7 +243,7 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
     seen.add(k);
     return true;
   });
-  return { focus, lanes, laneNote, events, steps: steps.filter((s) => s.items.length || s.note), ownership };
+  return { focus, lanes, laneNote, events, spans, steps: steps.filter((s) => s.items.length || s.note), ownership };
 }
 
 // ---------- industries (Companies House industry codes) ----------

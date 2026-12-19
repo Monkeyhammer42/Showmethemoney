@@ -5,7 +5,7 @@ import { Download, Loader2 } from "lucide-react";
 import { Container, PageIntro } from "@/components/shared";
 import { downloadCsv, formatAmount } from "@/lib/connections";
 import { getOrganisationRoute, getPersonRoute, getRecordRoute, getAppgRoute } from "@/lib/routes";
-import { SwimLegend, SwimlaneTimeline, SWIM_KINDS, type SwimKind } from "@/components/SwimlaneTimeline";
+import { SwimLegend, SwimlaneTimeline, SWIM_KINDS, type SwimKind, type SwimSpan } from "@/components/SwimlaneTimeline";
 import { ShareCardButton } from "@/components/ShareCard";
 
 type Ref = { type: "person" | "organisation" | "appg"; id: number; name: string; slug: string };
@@ -17,6 +17,7 @@ type Trail = {
   lanes: { key: string; ref: Ref; relation: string }[];
   laneNote: string | null;
   events: Ev[];
+  spans?: SwimSpan[];
   steps: { title: string; items: Tally[]; note?: string }[];
   ownership: Group[];
 };
@@ -153,9 +154,10 @@ export function TrailPage() {
           <SwimLegend />
         </div>
         <SwimlaneTimeline
-          caption={`Records on the trail of ${t.focus.name}, one band per name`}
+          caption={`Records on the trail of ${t.focus.name}, one row per name`}
           lanes={t.lanes.map((l) => ({ key: l.key, label: l.ref.name, sublabel: l.relation }))}
           events={t.events.map((e) => ({ ...e, otherName: e.other?.name }))}
+          spans={t.spans}
         />
         {t.laneNote && <p className="mt-2 text-sm">{t.laneNote}</p>}
       </section>
