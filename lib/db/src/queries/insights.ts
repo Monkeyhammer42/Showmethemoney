@@ -1,6 +1,7 @@
 import { db } from "../index";
 import { sql } from "drizzle-orm";
 import { getOwnershipFor, type OwnershipGroup } from "./ownership";
+import { hasArchivedInterests } from "./archived";
 
 /**
  * Money trails, industries and second jobs. Facts and dates from the records only;
@@ -29,6 +30,8 @@ export type TrailEvent = {
   inferred: boolean;
   /** True when the record does not involve the person or organisation the trail is about (an organisation's own record with someone else). */
   context?: boolean;
+  /** An older register entry (archived_interests), which has no record page; recordId is then that entry's id. */
+  archived?: boolean;
 };
 export type TrailLane = { key: string; ref: Ref; relation: string };
 /** Something that lasted: a post, a committee seat, a regular paid job, a directorship. */
@@ -44,14 +47,17 @@ const KIND_WORDS: Record<TrailKind, [string, string]> = {
   declared: ["other interest or record", "other interests or records"],
 };
 /** e.g. ["14 payments for work, £373,130", "2 gifts, visits or hospitality, £25,000"] */
-function summariseKinds(evs: TrailEvent[]) {
+function summariseKinds(all: TrailEvent[]) {
   const out: string[] = [];
+  const older = all.filter((e) => e.archived).length;
+  const evs = all.filter((e) => !e.archived);
   for (const k of Object.keys(KIND_WORDS) as TrailKind[]) {
     const list = evs.filter((e) => e.kind === k);
     if (!list.length) continue;
     const total = list.reduce((a, e) => a + (e.amount ?? 0), 0);
     out.push(`${list.length} ${KIND_WORDS[k][list.length === 1 ? 0 : 1]}${total ? `, ${money(total)}` : ""}`);
   }
+  if (older) out.push(`${older} older register ${older === 1 ? "entry" : "entries"}`);
   return out;
 }
 
@@ -197,6 +203,15 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
     } catch {
       // second jobs table not created yet
     }
+    // Older register entries (2000 onwards) that are no longer on the current register.
+    const archRows = (await hasArchivedInterests())
+      ? ((
+          await db.execute(sql`
+            select a.id, a.first_seen, a.kind, a.category, a.text, a.amount, a.organisation_id, o.name as o_name, o.slug as o_slug
+            from archived_interests a left join organisations o on o.id = a.organisation_id
+            where a.person_id = ${focus.id}`)
+        ).rows as any[])
+      : [];
     const rowById = new Map(rows.map((r) => [Number(r.id), r]));
     payRows = payRows.filter((p) => rowById.has(Number(p.record_id)));
     const fromOrgs: { ref: Ref | null; e: TrailEvent }[] = [];
@@ -217,6 +232,9 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
       const ref = orgRef(r) ?? recRef(r);
       if (ref && p.payment_kind === "Ad hoc") stat(ref).total += n(p.value) ?? 0;
     }
+    // Older entries count towards which organisations get a row, but their amounts are not added up
+    // (the same arrangement is often re-entered in each edition of the register).
+    for (const a of archRows) if (a.organisation_id) stat(orgRef(a)!).n++;
     // Each organisation gets its own row, up to MAX_ROWS: those with the most money in their records first, then the most records.
     const MAX_ROWS = 12;
     const linkedAll = [...orgStats.values()].sort((x, y) => y.total - x.total || y.n - x.n || x.ref.name.localeCompare(y.ref.name));
@@ -258,6 +276,25 @@ export async function getTrail(type: "person" | "organisation", slug: string) {
         const pay = p.value ? `, ${money(Number(p.value))}${p.regularity ? ` ${String(p.regularity).toLowerCase()}` : ""}` : "";
         spans.push({ lane, label: `Regular paid work: ${payer}${job}${pay}`, start: iso(p.start_date)!, end: iso(p.end_date), kind: "job" });
       }
+    }
+    for (const a of archRows) {
+      const org = orgRef(a);
+      const lane = org && chosenIds.has(org.id) ? `organisation:${org.id}` : `person:${focus.id}`;
+      const said = a.amount != null ? ` (the entry states £${Number(a.amount).toLocaleString("en-GB")})` : "";
+      const text = String(a.text);
+      const e: TrailEvent = {
+        recordId: Number(a.id),
+        date: iso(a.first_seen),
+        kind: a.kind as TrailKind,
+        lane,
+        title: `Older register entry, ${String(a.category).toLowerCase()}: ${text.length > 220 ? text.slice(0, 219) + "…" : text}${said}`,
+        amount: null,
+        other: org,
+        inferred: !!org,
+        archived: true,
+      };
+      events.push(e);
+      if (e.kind !== "contact" && e.kind !== "contract") fromOrgs.push({ ref: org, e });
     }
     const roleRows = await db.execute(sql`
       select title, role_kind, start_date, end_date from person_roles

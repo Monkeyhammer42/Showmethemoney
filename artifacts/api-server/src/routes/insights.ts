@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getTrail, getIndustries, getSecondJobs, getSuggestedLinks, getMoneyOverTime, getOrgVotes } from "@workspace/db/queries";
+import { getTrail, getIndustries, getSecondJobs, getSuggestedLinks, getMoneyOverTime, getOrgVotes, getArchivedInterests } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 
@@ -38,6 +38,11 @@ router.get("/votes/organisation/:slug", async (req, res) =>
     }),
   ),
 );
+router.get("/archived-interests/:type/:slug", async (req, res) => {
+  const t = req.params.type;
+  if (t !== "person" && t !== "organisation") return void res.status(404).json({ error: "Not found" });
+  return send(res, "archived-interests")(getArchivedInterests(t, req.params.slug));
+});
 router.get("/money-over-time", async (_req, res) => send(res, "money-over-time")(getMoneyOverTime()));
 
 export default router;

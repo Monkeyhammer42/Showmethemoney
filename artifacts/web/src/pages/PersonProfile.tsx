@@ -1,4 +1,5 @@
 import * as React from "react";
+import { OlderRegisterEntries } from "@/components/OlderRegisterEntries";
 import { ProfileSummary } from "@/components/ProfileSummary";
 import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
@@ -835,6 +836,7 @@ export default function PersonProfile() {
         />
         </ProfileCollapsibleSection>
         </section>
+        <OlderRegisterEntries type="person" slug={slug} />
       </Container>
     </>
   );

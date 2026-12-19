@@ -1,6 +1,7 @@
 import { db } from "../index";
 import { sql } from "drizzle-orm";
 import { KIND_SQL } from "./insights";
+import { hasArchivedInterests } from "./archived";
 
 /**
  * How MPs who have records linked to an organisation voted in House of Commons divisions,
@@ -70,6 +71,16 @@ export async function getOrgVotes(slug: string, opts: { division?: number; q?: s
       where r.is_active and p.parliament_member_id is not null
         and (r.organisation_id = ${org.id} or r.recipient_organisation_id = ${org.id})`)
   ).rows as any[];
+  // Older register entries naming the organisation: the organisation is matched by name only.
+  if (await hasArchivedInterests())
+    recs.push(
+      ...((
+        await db.execute(sql`
+          select p.id as person_id, p.name, p.slug, p.parliament_member_id, a.first_seen as date, null as amount, 'inferred' as directness, a.kind
+          from archived_interests a join people p on p.id = a.person_id
+          where a.organisation_id = ${org.id} and p.parliament_member_id is not null`)
+      ).rows as any[]),
+    );
   const byPerson = new Map<number, { mp: VoteLinkedMp; kinds: Map<string, { n: number; total: number }>; dates: string[] }>();
   for (const r of recs) {
     const id = Number(r.person_id);

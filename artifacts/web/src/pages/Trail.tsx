@@ -11,7 +11,7 @@ import { ShareCardButton } from "@/components/ShareCard";
 
 type Ref = { type: "person" | "organisation" | "appg"; id: number; name: string; slug: string };
 type Tally = { ref: Ref; count: number; total: number; first: string | null; last: string | null; roles?: string[] };
-type Ev = { recordId: number; date: string | null; kind: SwimKind; lane: string; title: string; amount: number | null; other: Ref | null; inferred: boolean; context?: boolean };
+type Ev = { recordId: number; date: string | null; kind: SwimKind; lane: string; title: string; amount: number | null; other: Ref | null; inferred: boolean; context?: boolean; archived?: boolean };
 type Group = { kind: "parent" | "director" | "psc"; key: string; name: string; people: string[]; verified: boolean; parentOrg: { name: string; slug: string } | null; companies: { org: { id: number; name: string; slug: string } }[] };
 type Trail = {
   focus: Ref;
@@ -174,7 +174,7 @@ export function TrailPage() {
               downloadCsv(
                 `trail-${t.focus.slug}.csv`,
                 ["Date", "Name", "Kind", "Record", "Other side", "Amount stated", "Matched by name only", "Link"],
-                csvRows.map((e) => [e.date, laneName.get(e.lane) ?? "", KIND_LABEL[e.kind], e.title, e.other?.name ?? "", e.amount, e.inferred ? "Yes" : "No", `${location.origin}${getRecordRoute(e.recordId)}`]),
+                csvRows.map((e) => [e.date, laneName.get(e.lane) ?? "", KIND_LABEL[e.kind], e.title, e.other?.name ?? "", e.amount, e.inferred ? "Yes" : "No", e.archived ? "Older register entry (mySociety all-time register)" : `${location.origin}${getRecordRoute(e.recordId)}`]),
               )
             }
             className="inline-flex items-center gap-2 border border-[#0b0c0c] bg-white px-3 py-2 text-sm font-bold hover:bg-[#f3f2f1]"
@@ -183,14 +183,18 @@ export function TrailPage() {
           </button>
         </div>
         <ul className="divide-y divide-[#b1b4b6] border border-[#b1b4b6] bg-white">
-          {csvRows.slice(-300).reverse().map((e) => (
-            <li key={`${e.lane}|${e.recordId}`} className="p-3 text-sm leading-relaxed">
-              <Link href={getRecordRoute(e.recordId)} className="link font-bold">
-                {day(e.date)}
-              </Link>{" "}
+          {csvRows.slice(-300).reverse().map((e, i) => (
+            <li key={i} className="p-3 text-sm leading-relaxed">
+              {e.archived ? (
+                <strong>{day(e.date)}</strong>
+              ) : (
+                <Link href={getRecordRoute(e.recordId)} className="link font-bold">
+                  {day(e.date)}
+                </Link>
+              )}{" "}
               – <span className="text-[#3f474b]">{laneName.get(e.lane)}:</span> {e.title}
               {e.amount ? ` (${formatAmount(e.amount)})` : ""}
-              {e.inferred && <span className="ml-2 border border-[#b58800] bg-[#fff7d6] px-1 text-xs font-bold">Matched by name only</span>}
+              {e.inferred && <span className="ml-2 border border-[#b58800] bg-[#fff7d6] px-1 text-xs font-bold">{e.archived ? "Organisation matched by name only" : "Matched by name only"}</span>}
             </li>
           ))}
         </ul>

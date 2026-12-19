@@ -26,3 +26,4 @@ export * from "./import-log";
 export * from "./speech-mentions";
 export * from "./second-jobs";
 export * from "./commons-votes";
+export * from "./archived-interests";

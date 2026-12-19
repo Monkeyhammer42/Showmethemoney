@@ -30,6 +30,7 @@
     "import:parliament-speeches": "tsx ./src/importers/parliament-speeches.ts",
     "import:second-jobs": "tsx ./src/importers/parliament-earnings.ts",
     "import:commons-votes": "tsx ./src/importers/commons-votes.ts",
+    "import:archived-interests": "tsx ./src/importers/archived-interests.ts",
     "import:full": "tsx ./src/import-full.ts",
     "import:report": "tsx ./src/import-report.ts",
     "validate:data": "tsx ./src/validate-data.ts",
@@ -51,7 +52,8 @@
   },
   "dependencies": {
     "@workspace/db": "workspace:*",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "hyparquet": "1.35.2"
   },
   "devDependencies": {
     "@types/node": "catalog:",

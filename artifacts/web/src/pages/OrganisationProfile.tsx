@@ -1,4 +1,5 @@
 import * as React from "react";
+import { OlderRegisterEntries } from "@/components/OlderRegisterEntries";
 import { ProfileSummary } from "@/components/ProfileSummary";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -1061,6 +1062,7 @@ export default function OrganisationProfile() {
         />
         </ProfileCollapsibleSection>
         </section>
+        <OlderRegisterEntries type="organisation" slug={slug} />
       </Container>
     </>
   );

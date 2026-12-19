@@ -32,6 +32,7 @@ const baseSteps: Step[] = [
   { id: "business-appointments", script: "import:business-appointments", required: false, notes: "Business appointment advice to former ministers (GOV.UK)" },
   { id: "contracts", script: "import:contracts", required: false, notes: "Contract awards to companies already on the site (Contracts Finder)" },
   { id: "second-jobs", script: "import:second-jobs", required: false, notes: "MPs' second jobs: payments, hours and dates (Register of Members' Financial Interests)" },
+  { id: "archived-interests", script: "import:archived-interests", required: false, notes: "Older Commons register entries, 2000 onwards (mySociety all-time register, CC BY 4.0)" },
   { id: "commons-votes", script: "import:commons-votes", required: false, notes: "House of Commons votes (divisions) since VOTES_FROM, default 2024-07-04" },
   { id: "parliament-speeches", script: "import:parliament-speeches", required: false, notes: "Hansard: MPs' spoken words naming organisations they have records with" },
   { id: "local-councils", script: "import:local-councils", required: false, notes: "Local councils baseline" },

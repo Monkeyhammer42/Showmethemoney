@@ -24,6 +24,8 @@ export type SwimEvent = {
   inferred?: boolean;
   /** Drawn as an outline: the record does not involve the person or organisation the page is about. */
   context?: boolean;
+  /** An older register entry with no record page of its own. */
+  archived?: boolean;
 };
 
 export const SWIM_KINDS: { kind: SwimKind; label: string; color: string }[] = [
@@ -393,11 +395,11 @@ export function SwimlaneTimeline({ lanes, events, spans = [], caption }: { lanes
                 <br />
                 {e.title}
                 {e.amount ? ` (${formatAmount(e.amount)})` : ""}
-                {e.inferred ? " – matched by name only" : ""}
+                {e.inferred ? (e.archived ? " – organisation matched by name only" : " – matched by name only") : ""}
               </p>
             ))}
             {hover.items && hover.items.length > 4 && <p>and {hover.items.length - 4} more. Click to list them.</p>}
-            {hover.items && hover.items.length <= 4 && <p className="text-[#505a5f]">Click to open.</p>}
+            {hover.items && hover.items.length <= 4 && <p className="text-[#505a5f]">Click to list {hover.items.length === 1 ? "it" : "them"}.</p>}
           </div>
         )}
       </div>
@@ -430,12 +432,16 @@ export function SwimlaneTimeline({ lanes, events, spans = [], caption }: { lanes
           <ul className="mt-2 space-y-1 text-sm">
             {picked.map((e, i) => (
               <li key={i}>
-                <Link href={getRecordRoute(e.recordId)} className="link">
-                  {day(e.date)}
-                </Link>{" "}
+                {e.archived ? (
+                  <strong>{day(e.date)}</strong>
+                ) : (
+                  <Link href={getRecordRoute(e.recordId)} className="link">
+                    {day(e.date)}
+                  </Link>
+                )}{" "}
                 – {kindLabel[e.kind]}: {e.title}
                 {e.amount ? ` (${formatAmount(e.amount)})` : ""}
-                {e.inferred && " – matched by name only"}
+                {e.inferred && (e.archived ? " – organisation matched by name only" : " – matched by name only")}
               </li>
             ))}
           </ul>
