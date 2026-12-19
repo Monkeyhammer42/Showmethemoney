@@ -46,6 +46,7 @@ jobs:
       CONTRACTS_FROM: ${{ github.event.inputs.contracts_from }}
       # Each run spends at most this long on the Electoral Commission; the next run carries on.
       EC_TIME_BUDGET_MIN: "120"
+      CONTRACTS_TIME_BUDGET_MIN: "60"
       FULL_IMPORT_SKIP: local-councils,local-members,local-planning-api
       FULL_IMPORT_ONLY: ${{ github.event.inputs.only }}
     steps:

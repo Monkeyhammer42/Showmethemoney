@@ -28,3 +28,4 @@ export * from "./second-jobs";
 export * from "./commons-votes";
 export * from "./archived-interests";
 export * from "./organisation-combines";
+export * from "./import-progress";

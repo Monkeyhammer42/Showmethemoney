@@ -58,13 +58,22 @@ async function main() {
   const lastOk: Date | null = last.rows[0]?.last_success_at ?? null;
   const oldVersion = await pool.query(`select count(*)::int as n from records where record_type = 'contract' and parse_version in ('cf_v1', 'cf_v2')`);
   const reread = oldVersion.rows[0].n > 0;
+  // If the last run stopped for time, carry on from where it got to.
+  const saved = await pool.query(`select done_until from import_progress where key = 'contracts_finder'`);
+  const resumeFrom: string | null = saved.rows[0]?.done_until ?? null;
   const from = process.env.CONTRACTS_FROM
     ? new Date(process.env.CONTRACTS_FROM)
+    : resumeFrom
+      ? new Date(resumeFrom + "T00:00:00Z")
     : lastOk && !reread
       ? new Date(lastOk.getTime() - 8 * 86400000)
       : new Date(Date.now() - 730 * 86400000);
   const to = process.env.CONTRACTS_TO ? new Date(process.env.CONTRACTS_TO) : new Date();
-  console.log(`Awards published ${ymd(from)} to ${ymd(to)}`);
+  console.log(`Awards published ${ymd(from)} to ${ymd(to)}${resumeFrom && !process.env.CONTRACTS_FROM ? " (carrying on from the last run)" : ""}`);
+  // Stop cleanly after this many minutes; the next run carries on from the last month finished.
+  const budgetMs = Number(process.env.CONTRACTS_TIME_BUDGET_MIN || 60) * 60000;
+  const startedAtMs = Date.now();
+  let stoppedAt: Date | null = null;
 
   const orgs = await pool.query(`select id, companies_house_id from organisations where companies_house_id is not null`);
   const byCh = new Map<string, number>(orgs.rows.map((r) => [String(r.companies_house_id).toUpperCase(), r.id]));
@@ -110,6 +119,10 @@ async function main() {
   try {
     // One month at a time keeps each cursor walk short.
     for (let start = new Date(from); start < to; start = new Date(start.getTime() + 30 * 86400000)) {
+      if (Date.now() - startedAtMs > budgetMs) {
+        stoppedAt = start;
+        break;
+      }
       const end = new Date(Math.min(start.getTime() + 30 * 86400000, to.getTime()));
       let url: string | undefined = `${API}?publishedFrom=${ymd(start)}&publishedTo=${ymd(end)}&stages=award&limit=100`;
       while (url) {
@@ -212,7 +225,18 @@ async function main() {
       console.log(`  to ${ymd(end)}: ${scanned} notices read, ${created + updated} matched`);
     }
     await updateIngestionRunStatus(run.id, { status: "completed", completedAt: new Date(), recordsCreated: created, recordsUpdated: updated, recordsErrored: 0 });
-    await touchSourceSuccess(source.id);
+    if (stoppedAt) {
+      // Not finished: keep the place, and do not mark the source as up to date.
+      await pool.query(
+        `insert into import_progress (key, done_until, updated_at) values ('contracts_finder', $1, now())
+         on conflict (key) do update set done_until = excluded.done_until, updated_at = now()`,
+        [ymd(stoppedAt)],
+      );
+      console.log(`Stopped after ${Math.round(budgetMs / 60000)} minutes (time limit). Read up to ${ymd(stoppedAt)}; the next run carries on from there.`);
+    } else {
+      await pool.query(`delete from import_progress where key = 'contracts_finder'`);
+      await touchSourceSuccess(source.id);
+    }
     console.log(`Done. ${scanned} notices read; new ${created}, updated ${updated}; ${addedSuppliers} suppliers added for awards of £${LARGE_AWARD.toLocaleString("en-GB")} or more`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

@@ -84,21 +84,25 @@ const MOVES: { key: string; table: string; col: string; where?: string; unique?:
 ];
 
 async function moveRows(tx: Ex, fromId: number, toId: number) {
-  const moved: Record<string, number[]> = {};
-  for (const m of MOVES) {
-    const extra = m.where ? sql.raw(` and ${m.where}`) : sql.raw("");
+  fromId = Math.trunc(Number(fromId));
+  toId = Math.trunc(Number(toId));
+  // Every column is moved in one statement (one trip to the database instead of one per column).
+  const parts = MOVES.map((m, i) => {
+    const extra = m.where ? ` and ${m.where}` : "";
     // Rows that would clash with a row the kept page already has stay where they are.
     const clash = m.unique?.length
-      ? sql.raw(
-          ` and not exists (select 1 from ${m.table} x where x.${m.col} = ${toId} and ${m.unique.map((u) => `x.${u} is not distinct from t.${u}`).join(" and ")})`,
-        )
-      : sql.raw("");
-    const r = await tx.execute(
-      sql`update ${sql.raw(m.table)} t set ${sql.raw(m.col)} = ${toId} where t.${sql.raw(m.col)} = ${fromId}${extra}${clash} returning t.id`,
-    );
-    const ids = (r.rows as { id: number }[]).map((x) => Number(x.id));
+      ? ` and not exists (select 1 from ${m.table} x where x.${m.col} = ${toId} and ${m.unique.map((u) => `x.${u} is not distinct from t.${u}`).join(" and ")})`
+      : "";
+    return `m${i} as (update ${m.table} t set ${m.col} = ${toId} where t.${m.col} = ${fromId}${extra}${clash} returning t.id)`;
+  });
+  const cols = MOVES.map((_, i) => `(select coalesce(array_agg(id order by id), '{}') from m${i}) as m${i}`);
+  const r = await tx.execute(sql.raw(`with ${parts.join(", ")} select ${cols.join(", ")}`));
+  const row = (r.rows[0] ?? {}) as Record<string, unknown>;
+  const moved: Record<string, number[]> = {};
+  MOVES.forEach((m, i) => {
+    const ids = ((row[`m${i}`] as unknown[] | null) ?? []).map((x) => Number(x));
     if (ids.length) moved[m.key] = ids;
-  }
+  });
   return moved;
 }
 
