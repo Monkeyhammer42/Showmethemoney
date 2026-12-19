@@ -30,6 +30,10 @@ export type GetRecordsParams = {
    * Filter by linked organisation sector
    */
   sector?: string;
+  /**
+   * Slug of the political party a donation went to
+   */
+  party?: string;
   page?: number;
   limit?: number;
 };

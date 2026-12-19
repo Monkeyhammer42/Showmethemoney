@@ -56,11 +56,20 @@ export interface RecordSummary {
   linksAppg: boolean;
 }
 
+export type RecordsIndexResponseAmountTotalsItem = {
+  recordType: string;
+  total: number;
+  withAmount: number;
+  records: number;
+};
+
 export interface RecordsIndexResponse {
   records: RecordSummary[];
   total: number;
   page: number;
   limit: number;
+  /** Sum of stated amounts across ALL records matching the filters (not just this page), per record type */
+  amountTotals?: RecordsIndexResponseAmountTotalsItem[];
 }
 
 export interface LinkedEntity {
@@ -125,6 +134,10 @@ export interface RecordDetailResponse {
   ecRef: string | null;
   /** Note when amount or value is withheld or not applicable */
   disclosureNote?: string | null;
+  /** Link to this record (or the page listing it) at the original source */
+  sourceRecordUrl?: string | null;
+  /** What the source link opens, in plain words */
+  sourceRecordUrlNote?: string | null;
   source: SourceInfo;
   linkedEntities: LinkedEntity[];
   donationDetail?: RecordDetailResponseDonationDetail;
@@ -405,6 +418,10 @@ export type GetRecordsParams = {
    * Filter by linked organisation sector
    */
   sector?: string;
+  /**
+   * Slug of the political party a donation went to
+   */
+  party?: string;
   page?: number;
   limit?: number;
 };

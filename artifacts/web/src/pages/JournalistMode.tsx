@@ -1,6 +1,9 @@
 import React from "react";
 import { useSearch, useLocation, Link } from "wouter";
 import { useGetRecords } from "@workspace/api-client-react";
+import { useQuery } from "@tanstack/react-query";
+import { AmountTotals } from "@/components/AmountTotals";
+import { FilterDetails } from "@/components/FilterDetails";
 import { Container, PageIntro, Card, ReviewStatusBadge, EmptyState, Badge } from "@/components/shared";
 import { formatRecordTypeLabel, formatDate, formatDirectnessLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
@@ -21,7 +24,7 @@ export default function JournalistMode() {
   const amountMax = searchParams.get("amountMax") ? parseInt(searchParams.get("amountMax")!, 10) : undefined;
   const dateFrom = searchParams.get("dateFrom") || undefined;
   const dateTo = searchParams.get("dateTo") || undefined;
-  const sector = searchParams.get("sector") || undefined;
+  const party = searchParams.get("party") || undefined;
   const page = parseInt(searchParams.get("page") || "1", 10);
 
   const [preset, setPreset] = React.useState<JournalistPreset>("none");
@@ -36,8 +39,18 @@ export default function JournalistMode() {
     recordType,
     reviewStatus,
     directness,
+    amountMin: Number.isFinite(amountMin) ? amountMin : undefined,
+    amountMax: Number.isFinite(amountMax) ? amountMax : undefined,
+    dateFrom,
+    dateTo,
+    party,
     page,
     limit,
+  });
+  const parties = useQuery({
+    queryKey: ["records-parties"],
+    queryFn: async () => ((await (await fetch("/api/records-parties")).json()).data ?? []) as { slug: string; name: string }[],
+    staleTime: 60 * 60_000,
   });
 
   const handleFilterChange = (key: string, value: string) => {
@@ -97,18 +110,20 @@ export default function JournalistMode() {
     <Container className="py-12">
       <PageIntro
         title="Research workspace"
-        description="Filter donations, interests, and travel by amount, sector, date, and more. Save queries, share links. All data from verifiable public records."
+        description="Filter donations, interests, and travel by amount, party, date and more. Save queries, share links. All data from verifiable public records."
       />
 
-      <div className="grid lg:grid-cols-[18rem,minmax(0,1fr)] gap-8 items-start">
+      <div className="grid lg:grid-cols-[18rem_minmax(0,1fr)] gap-8 items-start">
         {/* Sticky only on lg+ (side-by-side). On narrow screens sticky covered the list when scrolling. */}
-        <div
-          className="space-y-8 rounded-xl border border-border bg-card p-4 shadow-sm lg:sticky lg:top-24 lg:self-start lg:z-0 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+        <FilterDetails
+          className="lg:sticky lg:top-24 lg:self-start lg:z-0 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+          innerClassName="space-y-8 rounded-xl border border-border bg-card p-4 shadow-sm"
+          active={[recordType, reviewStatus, directness, amountMin, amountMax, dateFrom, dateTo, party].filter((v) => v != null && v !== "").length}
         >
           <div className="flex items-center justify-between gap-2 pb-4 border-b border-border">
             <div className="flex items-center gap-2">
               <Filter className="w-5 h-5 text-muted-foreground" />
-              <h3 className="font-semibold text-lg">Filters</h3>
+              <h2 className="font-semibold text-lg">Filters</h2>
             </div>
             <button
               type="button"
@@ -214,22 +229,18 @@ export default function JournalistMode() {
           </div>
 
           <div className="space-y-3">
-            <label htmlFor="jou-organisation-sector" className="text-sm font-medium text-foreground block">Organisation sector</label>
-            <select id="jou-organisation-sector"
+            <label htmlFor="jou-party" className="text-sm font-medium text-foreground block">Party the donation went to</label>
+            <select id="jou-party"
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
-              value={sector || ""}
-              onChange={(e) => handleFilterChange("sector", e.target.value)}
+              value={party || ""}
+              onChange={(e) => handleFilterChange("party", e.target.value)}
             >
-              <option value="">All sectors</option>
-              <option value="Energy">Energy</option>
-              <option value="Finance">Finance</option>
-              <option value="Defence">Defence</option>
-              <option value="Property">Property</option>
-              <option value="Healthcare">Healthcare</option>
-              <option value="Technology">Technology</option>
-              <option value="Media">Media</option>
-              <option value="Other">Other</option>
+              <option value="">All parties</option>
+              {(parties.data ?? []).map((p) => (
+                <option key={p.slug} value={p.slug}>{p.name}</option>
+              ))}
             </select>
+            <p className="text-xs text-muted-foreground">Only donations name a party, so choosing one shows donations only.</p>
           </div>
 
           <div className="space-y-3 pt-4 border-t border-border">
@@ -313,9 +324,10 @@ export default function JournalistMode() {
               </button>
             </div>
           </div>
-        </div>
+        </FilterDetails>
 
         <div className="flex-1 min-w-0">
+          <h2 className="sr-only">Results</h2>
           {isLoading && (
             <div className="py-16 flex flex-col items-center justify-center text-muted-foreground">
               <Loader2 className="w-8 h-8 animate-spin mb-3 text-primary" />
@@ -341,45 +353,15 @@ export default function JournalistMode() {
 
           {data && filteredRecords.length > 0 && (
             <div className="space-y-4">
-              {(() => {
-                const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = filteredRecords.reduce(
-                  (acc, r) => {
-                    const amt = r.amount ? parseFloat(String(r.amount).replace(/[^0-9.-]+/g, "")) : 0;
-                    if (!Number.isFinite(amt)) return acc;
-                    if (r.recordType === "donation") acc.totalDonationAmount += amt;
-                    else if (r.recordType === "interest") acc.totalInterestAmount += amt;
-                    else if (r.recordType === "travel") acc.totalTravelAmount += amt;
-                    acc.totalFinancialAmount += amt;
-                    return acc;
-                  },
-                  { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
-                );
-                return (
-                  <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
-                    <div className="text-sm text-muted-foreground">
-                      Showing {filteredRecords.length} of {data.records.length} records on this page
-                      {preset !== "none" && (
-                        <span className="ml-1 text-xs text-amber-700">
-                          (preset and entity focus applied client-side)
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-4 text-sm">
-                      <span className="text-muted-foreground">Page {data.page} · total approx. {data.total}</span>
-                      {(totalDonationAmount > 0 || totalInterestAmount > 0 || totalTravelAmount > 0) && (
-                        <span className="font-medium text-foreground">
-                          Donations: {formatMoney(totalDonationAmount.toFixed(2))}
-                          {" · "}
-                          Interests: {formatMoney(totalInterestAmount.toFixed(2))}
-                          {" · "}
-                          Travel: {formatMoney(totalTravelAmount.toFixed(2))}
-                          {totalFinancialAmount > 0 && <> · Total: {formatMoney(totalFinancialAmount.toFixed(2))}</>}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
+              <div className="space-y-2 pb-4 border-b border-border">
+                <p className="text-sm text-muted-foreground">
+                  {preset !== "none" || entityFilter !== "all"
+                    ? `${filteredRecords.length} of the ${data.records.length} records on this page fit the preset or focus you chose`
+                    : `Showing ${data.records.length} of ${data.total.toLocaleString("en-GB")} ${data.total === 1 ? "record" : "records"}`}
+                  {" "}(page {data.page} of {Math.ceil(data.total / limit) || 1})
+                </p>
+                {preset === "none" && entityFilter === "all" && <AmountTotals totals={data.amountTotals} matching={data.total} />}
+              </div>
 
               {filteredRecords.map((record) => (
                 <Card

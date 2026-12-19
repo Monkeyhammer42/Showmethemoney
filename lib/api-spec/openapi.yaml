@@ -159,6 +159,12 @@ paths:
           schema:
             type: string
           description: Filter by linked organisation sector
+        - name: party
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Slug of the political party a donation went to
         - name: page
           in: query
           schema:
@@ -619,6 +625,21 @@ components:
           type: integer
         limit:
           type: integer
+        amountTotals:
+          type: array
+          description: Sum of stated amounts across ALL records matching the filters (not just this page), per record type
+          items:
+            type: object
+            properties:
+              recordType:
+                type: string
+              total:
+                type: number
+              withAmount:
+                type: integer
+              records:
+                type: integer
+            required: [recordType, total, withAmount, records]
       required:
         - records
         - total
@@ -694,6 +715,14 @@ components:
           type: string
           nullable: true
           description: Note when amount or value is withheld or not applicable
+        sourceRecordUrl:
+          type: string
+          nullable: true
+          description: Link to this record (or the page listing it) at the original source
+        sourceRecordUrlNote:
+          type: string
+          nullable: true
+          description: What the source link opens, in plain words
         source:
           $ref: "#/components/schemas/SourceInfo"
         linkedEntities:

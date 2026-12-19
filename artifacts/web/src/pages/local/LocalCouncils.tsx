@@ -80,7 +80,7 @@ export default function LocalCouncils() {
         <EmptyState
           icon={Building2}
           title="No councils found"
-          description={q.trim() ? "Try a different search term, or clear the search to see all councils." : "No council data has been loaded yet. Run the local-demo seed to add Riversdale."}
+          description={q.trim() ? "Try a different search term, or clear the search to see all councils." : "The list of councils has not been imported yet."}
         />
       ) : (
         <ul className="space-y-3">

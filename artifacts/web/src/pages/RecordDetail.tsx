@@ -286,6 +286,31 @@ export default function RecordDetail() {
           </div>
 
           <div className="space-y-8">
+            <section className="border-2 border-[#0b0c0c] bg-white p-4" aria-labelledby="at-source">
+              <h3 id="at-source" className="font-bold">Check it at the source</h3>
+              {record.sourceRecordUrl ? (
+                <>
+                  <p className="mt-2">
+                    <a href={record.sourceRecordUrl} target="_blank" rel="noopener noreferrer" className="link font-bold">
+                      Open on {record.source.name} (opens in a new tab)
+                    </a>
+                  </p>
+                  {record.sourceRecordUrlNote && <p className="mt-1 text-sm">{record.sourceRecordUrlNote}</p>}
+                </>
+              ) : (
+                <p className="mt-2 text-sm">
+                  This source has no page for single records. The record came from{" "}
+                  {record.source.url ? (
+                    <a href={record.source.url} target="_blank" rel="noopener noreferrer" className="link">
+                      {record.source.name}
+                    </a>
+                  ) : (
+                    record.source.name
+                  )}
+                  ; the source data block on this page shows the row as we received it.
+                </p>
+              )}
+            </section>
             <RecordListingAndCite id={record.id} title={record.title} sourceName={record.source.name} />
             <section>
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Metadata</h3>
@@ -297,7 +322,7 @@ export default function RecordDetail() {
                 {
                   id: record.source.id,
                   name: record.source.name,
-                  url: record.source.url,
+                  url: record.sourceRecordUrl ?? record.source.url,
                 },
               ]}
               note="This specific record is derived from the source below. You can follow the link to inspect the original context."

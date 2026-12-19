@@ -105,6 +105,10 @@ export const GetRecordsQueryParams = zod.object({
     .string()
     .optional()
     .describe("Filter by linked organisation sector"),
+  party: zod.coerce
+    .string()
+    .optional()
+    .describe("Slug of the political party a donation went to"),
   page: zod.coerce.number().default(getRecordsQueryPageDefault),
   limit: zod.coerce.number().default(getRecordsQueryLimitDefault),
 });
@@ -136,6 +140,19 @@ export const GetRecordsResponse = zod.object({
   total: zod.number(),
   page: zod.number(),
   limit: zod.number(),
+  amountTotals: zod
+    .array(
+      zod.object({
+        recordType: zod.string(),
+        total: zod.number(),
+        withAmount: zod.number(),
+        records: zod.number(),
+      }),
+    )
+    .optional()
+    .describe(
+      "Sum of stated amounts across ALL records matching the filters (not just this page), per record type",
+    ),
 });
 
 /**
@@ -267,6 +284,16 @@ export const GetRecordResponse = zod.object({
     .string()
     .nullish()
     .describe("Note when amount or value is withheld or not applicable"),
+  sourceRecordUrl: zod
+    .string()
+    .nullish()
+    .describe(
+      "Link to this record (or the page listing it) at the original source",
+    ),
+  sourceRecordUrlNote: zod
+    .string()
+    .nullish()
+    .describe("What the source link opens, in plain words"),
   source: zod.object({
     id: zod.number(),
     name: zod.string(),

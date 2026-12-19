@@ -47,7 +47,7 @@ async function main() {
         title: `Business appointment advice: ${p!.name} – ${l.role}${l.employer ? `, ${l.employer}` : ""}`,
         date: new Date(h.public_timestamp),
         org: l.employer ? { name: l.employer, nameScope: "business-appointments" } : null,
-        raw: { publication: `https://www.gov.uk${h.link}`, letter: a.url ? `https://www.gov.uk${a.url}` : null, title: h.title, letterTitle: a.title },
+        raw: { publication: `https://www.gov.uk${h.link}`, letter: a.url ? (/^https?:\/\//.test(a.url) ? a.url : `https://www.gov.uk${a.url}`) : null, title: h.title, letterTitle: a.title },
       });
     }
     await sleep(Number(process.env.GOVUK_DELAY_MS ?? 120));

@@ -20,6 +20,7 @@ import {
 } from "../pipeline.js";
 import { createIngestionRun, updateIngestionRunStatus } from "@workspace/db/queries";
 import { fetchText, sleep } from "../lib/declarations.js";
+import { contractValueNote } from "../lib/contract-value.js";
 
 const API = "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search";
 
@@ -27,7 +28,7 @@ type Party = { id: string; name: string; identifier?: { scheme?: string; id?: st
 type Release = {
   ocid: string;
   date: string;
-  tender?: { title?: string; description?: string; value?: { amount?: number } };
+  tender?: { title?: string; description?: string; value?: { amount?: number }; procurementMethodDetails?: string };
   parties?: Party[];
   buyer?: { id: string; name: string };
   awards?: {
@@ -42,6 +43,7 @@ type Release = {
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
+
 async function main() {
   console.log("Contracts Finder awards");
   const source = await getOrCreateSource({
@@ -51,9 +53,11 @@ async function main() {
   });
   const last = await pool.query(`select last_success_at from sources where id = $1`, [source.id]);
   const lastOk: Date | null = last.rows[0]?.last_success_at ?? null;
+  const oldVersion = await pool.query(`select count(*)::int as n from records where record_type = 'contract' and parse_version = 'cf_v1'`);
+  const reread = oldVersion.rows[0].n > 0;
   const from = process.env.CONTRACTS_FROM
     ? new Date(process.env.CONTRACTS_FROM)
-    : lastOk
+    : lastOk && !reread
       ? new Date(lastOk.getTime() - 8 * 86400000)
       : new Date(Date.now() - 730 * 86400000);
   const to = process.env.CONTRACTS_TO ? new Date(process.env.CONTRACTS_TO) : new Date();
@@ -73,6 +77,25 @@ async function main() {
         (case when jsonb_typeof(s.raw_data::jsonb) = 'string' then (s.raw_data::jsonb #>> '{}')::jsonb else s.raw_data::jsonb end) ->> 'companyNumber')
       and r.organisation_id is distinct from o.id`);
   if (fixed.rowCount) console.log(`${fixed.rowCount} contracts had their supplier put back`);
+
+  // Repair: values that are framework ceilings, shared by several suppliers, or token amounts
+  // (see contractValueNote). Uses what is already stored; the full re-read below fills the rest.
+  const stored = await pool.query(`
+    select r.id, r.amount::float8 as amount, r.title, r.summary,
+      (select count(*) from records r2 join source_records_raw s2 on s2.id = r2.raw_source_row_id
+        where r2.record_type = 'contract' and r2.amount = r.amount
+          and (case when jsonb_typeof(s2.raw_data::jsonb) = 'string' then (s2.raw_data::jsonb #>> '{}')::jsonb else s2.raw_data::jsonb end) ->> 'awardId'
+            = (case when jsonb_typeof(s.raw_data::jsonb) = 'string' then (s.raw_data::jsonb #>> '{}')::jsonb else s.raw_data::jsonb end) ->> 'awardId') as same_award
+    from records r left join source_records_raw s on s.id = r.raw_source_row_id
+    where r.record_type = 'contract' and r.amount is not null`);
+  let noted = 0;
+  for (const row of stored.rows) {
+    const note = contractValueNote({ amount: row.amount, text: `${row.title} ${row.summary ?? ""}`, suppliers: Number(row.same_award) });
+    if (!note) continue;
+    await pool.query(`update records set amount = null, disclosure_note = $2, updated_at = now() where id = $1`, [row.id, note]);
+    noted++;
+  }
+  if (noted) console.log(`${noted} contract values marked as not money paid to the supplier (framework, shared or token)`);
 
   const run = await createIngestionRun({});
   await updateIngestionRunStatus(run.id, { status: "running", startedAt: new Date() });
@@ -102,7 +125,14 @@ async function main() {
               const buyer = buyerName
                 ? await findOrCreateOrganisation({ name: buyerName, orgType: "Public body", nameScope: "contracts:buyer", sourceId: source.id })
                 : null;
-              const amount = aw.value?.amount ?? rel.tender?.value?.amount;
+              const stated = aw.value?.amount ?? rel.tender?.value?.amount;
+              const valueNote = contractValueNote({
+                amount: stated,
+                method: rel.tender?.procurementMethodDetails,
+                text: `${rel.tender?.title ?? ""} ${rel.tender?.description ?? ""}`,
+                suppliers: aw.suppliers?.length ?? 1,
+              });
+              const amount = valueNote ? undefined : stated;
               const notice = aw.documents?.find((d) => d.documentType === "awardNotice")?.url ?? null;
               const raw = {
                 ocid: rel.ocid,
@@ -112,6 +142,8 @@ async function main() {
                 supplier: party.identifier.legalName ?? s.name,
                 companyNumber: ch,
                 value: aw.value,
+                method: rel.tender?.procurementMethodDetails ?? null,
+                suppliers: aw.suppliers?.length ?? 1,
                 awardDate: aw.date,
                 published: aw.datePublished,
                 notice,
@@ -130,13 +162,14 @@ async function main() {
                 rawSourceRowId: rawRowIds[0],
                 externalIdType: "contracts_finder_award",
                 externalId: `${aw.id}:${ch}`,
-                parseVersion: "cf_v1",
+                parseVersion: "cf_v2",
                 organisationId: supplierId,
                 recipientOrganisationId: buyer?.id ?? null,
               });
               // The buyer is kept in recipientOrganisationId. linkEntity sets organisationId, so it is
               // only ever called for the supplier (calling it for the buyer would replace the supplier).
               await linkEntity(rec.id, { type: "organisation", id: supplierId });
+              await pool.query(`update records set disclosure_note = $2 where id = $1 and disclosure_note is distinct from $2`, [rec.id, valueNote]);
               if (rec.isNew) created++;
               else updated++;
             }

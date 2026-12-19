@@ -2,6 +2,9 @@ import React from "react";
 import { useSearch, useLocation } from "wouter";
 import { Container, PageIntro, Card, ReviewStatusBadge, EmptyState } from "@/components/shared";
 import { useGetRecords } from "@workspace/api-client-react";
+import { useQuery } from "@tanstack/react-query";
+import { AmountTotals } from "@/components/AmountTotals";
+import { FilterDetails } from "@/components/FilterDetails";
 import { formatRecordTypeLabel, formatDate, formatDirectnessLabel, formatMoney } from "@/lib/format";
 import { getRecordRoute, getEntityRouteFromParts } from "@/lib/routes";
 import { Link } from "wouter";
@@ -95,7 +98,7 @@ export default function RecordsIndex() {
   const amountMax = searchParams.get("amountMax") ? parseInt(searchParams.get("amountMax")!, 10) : undefined;
   const dateFrom = searchParams.get("dateFrom") || undefined;
   const dateTo = searchParams.get("dateTo") || undefined;
-  const sector = searchParams.get("sector") || undefined;
+  const party = searchParams.get("party") || undefined;
   const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
   const limit = 20;
 
@@ -107,9 +110,14 @@ export default function RecordsIndex() {
     amountMax: Number.isFinite(amountMax) ? amountMax : undefined,
     dateFrom,
     dateTo,
-    sector,
+    party,
     page,
     limit,
+  });
+  const parties = useQuery({
+    queryKey: ["records-parties"],
+    queryFn: async () => ((await (await fetch("/api/records-parties")).json()).data ?? []) as { slug: string; name: string }[],
+    staleTime: 60 * 60_000,
   });
 
   const handleFilterChange = (key: string, value: string) => {
@@ -147,7 +155,7 @@ export default function RecordsIndex() {
   };
 
   const hasActiveFilters =
-    !!(recordType || reviewStatus || directness || amountMin != null || amountMax != null || dateFrom || dateTo || sector);
+    !!(recordType || reviewStatus || directness || amountMin != null || amountMax != null || dateFrom || dateTo || party);
 
   const [expandedId, setExpandedId] = React.useState<number | null>(null);
 
@@ -160,11 +168,11 @@ export default function RecordsIndex() {
 
       <div className="flex flex-col lg:flex-row gap-8 items-start">
         {/* Sidebar Filters */}
-        <div className="w-full lg:w-64 shrink-0 space-y-6 sticky top-24">
+        <FilterDetails className="w-full lg:w-64 shrink-0 lg:sticky lg:top-24" innerClassName="space-y-6" active={[recordType, reviewStatus, directness, amountMin, amountMax, dateFrom, dateTo, party].filter((v) => v != null && v !== "").length}>
           <div className="flex items-center justify-between gap-2 pb-4 border-b border-border">
             <div className="flex items-center gap-2">
               <Filter className="w-5 h-5 text-muted-foreground" />
-              <h3 className="font-semibold text-lg">Filters</h3>
+              <h2 className="font-semibold text-lg">Filters</h2>
             </div>
             {hasActiveFilters && (
               <button
@@ -255,21 +263,16 @@ export default function RecordsIndex() {
           </div>
 
           <div className="space-y-3">
-            <label htmlFor="f-organisation-sector" className="text-sm font-medium text-foreground block">Organisation sector</label>
-            <select id="f-organisation-sector"
+            <label htmlFor="f-party" className="text-sm font-medium text-foreground block">Party the donation went to</label>
+            <select id="f-party"
               className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
-              value={sector || ""}
-              onChange={(e) => handleFilterChange("sector", e.target.value)}
+              value={party || ""}
+              onChange={(e) => handleFilterChange("party", e.target.value)}
             >
-              <option value="">All sectors</option>
-              <option value="Energy">Energy</option>
-              <option value="Finance">Finance</option>
-              <option value="Defence">Defence</option>
-              <option value="Property">Property</option>
-              <option value="Healthcare">Healthcare</option>
-              <option value="Technology">Technology</option>
-              <option value="Media">Media</option>
-              <option value="Other">Other</option>
+              <option value="">All parties</option>
+              {(parties.data ?? []).map((p) => (
+                <option key={p.slug} value={p.slug}>{p.name}</option>
+              ))}
             </select>
           </div>
 
@@ -285,10 +288,11 @@ export default function RecordsIndex() {
               <option value="inferred">Inferred</option>
             </select>
           </div>
-        </div>
+        </FilterDetails>
 
         {/* Results List */}
         <div className="flex-1 w-full min-w-0">
+          <h2 className="sr-only">Results</h2>
           {isLoading && (
             <div className="py-20 flex flex-col items-center justify-center text-muted-foreground">
               <Loader2 className="w-10 h-10 animate-spin mb-4 text-primary" />
@@ -309,8 +313,8 @@ export default function RecordsIndex() {
               icon={Filter}
               title="No records match" 
               description={
-                sector
-                  ? "No rows with an organisation in this sector and your other filters. Try “All sectors”, or note that person-only records have no organisation sector."
+                party
+                  ? "No donations to this party match your other filters. Only donations name a party."
                   : "Try relaxing or clearing filters."
               }
             />
@@ -318,37 +322,12 @@ export default function RecordsIndex() {
 
           {data && data.records.length > 0 && (
             <div className="space-y-4">
-              {(() => {
-                const { totalDonationAmount, totalInterestAmount, totalTravelAmount, totalFinancialAmount } = data.records.reduce(
-                  (acc, r) => {
-                    const amt = r.amount ? parseFloat(String(r.amount).replace(/[^0-9.-]+/g, "")) : 0;
-                    if (!Number.isFinite(amt)) return acc;
-                    if (r.recordType === "donation") acc.totalDonationAmount += amt;
-                    else if (r.recordType === "interest") acc.totalInterestAmount += amt;
-                    else if (r.recordType === "travel") acc.totalTravelAmount += amt;
-                    acc.totalFinancialAmount += amt;
-                    return acc;
-                  },
-                  { totalDonationAmount: 0, totalInterestAmount: 0, totalTravelAmount: 0, totalFinancialAmount: 0 }
-                );
-                return (
-                  <div className="flex flex-wrap items-center gap-4 pb-4 border-b border-border">
-                    <span className="text-sm text-muted-foreground">
-                      Showing {data.records.length} of {data.total} records (page {clampedPage} of {totalPages})
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      Donations: {formatMoney(totalDonationAmount.toFixed(2))}
-                      {" · "}
-                      Interests: {formatMoney(totalInterestAmount.toFixed(2))}
-                      {" · "}
-                      Travel: {formatMoney(totalTravelAmount.toFixed(2))}
-                      {totalFinancialAmount > 0 && (
-                        <> · Total: {formatMoney(totalFinancialAmount.toFixed(2))}</>
-                      )}
-                    </span>
-                  </div>
-                );
-              })()}
+              <div className="space-y-2 pb-4 border-b border-border">
+                <p className="text-sm text-muted-foreground">
+                  Showing {data.records.length} of {data.total.toLocaleString("en-GB")} {data.total === 1 ? "record" : "records"} (page {clampedPage} of {totalPages})
+                </p>
+                <AmountTotals totals={data.amountTotals} matching={data.total} />
+              </div>
 
               <RecordsPaginationBar clampedPage={clampedPage} totalPages={totalPages} onPageChange={handlePageChange} />
               

@@ -27,6 +27,10 @@ export interface RecordDetailResponse {
   ecRef: string | null;
   /** Note when amount or value is withheld or not applicable */
   disclosureNote?: string | null;
+  /** Link to this record (or the page listing it) at the original source */
+  sourceRecordUrl?: string | null;
+  /** What the source link opens, in plain words */
+  sourceRecordUrlNote?: string | null;
   source: SourceInfo;
   linkedEntities: LinkedEntity[];
   donationDetail?: RecordDetailResponseDonationDetail;

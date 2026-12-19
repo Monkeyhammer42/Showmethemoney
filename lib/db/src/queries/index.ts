@@ -20,6 +20,7 @@ export { getSourcePageData, listSourcesBrief } from "./sources";
 export {
   getRecordPageData,
   getRecordsIndex,
+  getDonationParties,
   getReviewQueueRecords,
   updateRecordReviewStatus,
   bulkApproveRecords,

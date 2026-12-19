@@ -171,11 +171,15 @@ export default function WhoRepresentsMe() {
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
       ) : councils.length === 0 ? (
-        <EmptyState
-          icon={MapPin}
-          title="No councils found"
-          description="Try a different search or check back later."
-        />
+        councilSearch.trim() ? (
+          <EmptyState icon={MapPin} title="No councils match that name" description="Check the spelling, or try part of the name, for example “Leeds”." />
+        ) : (
+          <EmptyState
+            icon={MapPin}
+            title="Council data is not loaded yet"
+            description="The list of councils has not been imported. Your MP's details above are not affected."
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">
           {councils.map((c) => (

@@ -44,6 +44,7 @@ export * from "./recordDetailResponseDonationDetail";
 export * from "./recordDetailResponseInterestDetail";
 export * from "./recordDetailResponseTravelDetail";
 export * from "./recordsIndexResponse";
+export * from "./recordsIndexResponseAmountTotalsItem";
 export * from "./recordSummary";
 export * from "./searchResponse";
 export * from "./searchResultItem";

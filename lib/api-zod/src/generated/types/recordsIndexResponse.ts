@@ -5,6 +5,7 @@
  * UK Political Influence Tracker API
  * OpenAPI spec version: 0.1.0
  */
+import type { RecordsIndexResponseAmountTotalsItem } from "./recordsIndexResponseAmountTotalsItem";
 import type { RecordSummary } from "./recordSummary";
 
 export interface RecordsIndexResponse {
@@ -12,4 +13,6 @@ export interface RecordsIndexResponse {
   total: number;
   page: number;
   limit: number;
+  /** Sum of stated amounts across ALL records matching the filters (not just this page), per record type */
+  amountTotals?: RecordsIndexResponseAmountTotalsItem[];
 }

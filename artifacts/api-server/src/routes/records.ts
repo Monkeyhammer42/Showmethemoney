@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { GetRecordsQueryParams, GetRecordParams, GetRecordResponse } from "@workspace/api-zod";
-import { getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawSnippetData, getRecordRawFullData } from "@workspace/db/queries";
+import { getDonationParties, getRecordsIndex, getRecordPageData, getRecordLineageData, getRecordRawSnippetData, getRecordRawFullData } from "@workspace/db/queries";
 import { pool } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -24,6 +24,7 @@ router.get("/records", async (req, res) => {
       dateFrom: normalizeQueryDate(params.dateFrom),
       dateTo: normalizeQueryDate(params.dateTo),
       sector: params.sector,
+      party: params.party,
       page: params.page,
       limit: params.limit,
     });
@@ -32,6 +33,14 @@ router.get("/records", async (req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(400).json({ error: message });
+  }
+});
+
+router.get("/records-parties", async (_req, res) => {
+  try {
+    res.json({ data: await getDonationParties() });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
   }
 });
 

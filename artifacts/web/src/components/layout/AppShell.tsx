@@ -8,8 +8,26 @@ import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, Message
 import { cn } from "@/lib/utils";
 import { useReportIssue } from "@/contexts/ReportIssueContext";
 
+/** Each page's tab title follows its main heading, e.g. "Sir Keir Starmer – UK Political Interests Tracker". */
+function usePageTitle() {
+  const [location] = useLocation();
+  React.useEffect(() => {
+    const set = () => {
+      const h1 = document.querySelector("main h1, h1");
+      const text = h1?.textContent?.replace(/\s+/g, " ").trim();
+      const next = text && text !== SITE_NAME ? `${text} – ${SITE_NAME}` : SITE_NAME;
+      if (document.title !== next) document.title = next;
+    };
+    set();
+    const mo = new MutationObserver(set);
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [location]);
+}
+
 export function SiteHeader() {
   const [location] = useLocation();
+  usePageTitle();
   
   const navItems = [
     { href: "/search", label: "Search", icon: Search },

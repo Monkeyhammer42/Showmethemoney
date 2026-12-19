@@ -40,6 +40,8 @@ export function PostcodeLookup({
     e.preventDefault();
     const value = postcode.trim().toUpperCase().replace(/\s+/g, " ");
     setResults(null);
+    // Clear the previous MP's details straight away, so they never sit under a new error.
+    onFound?.([]);
     if (!POSTCODE_RE.test(value)) {
       setError("Enter a full UK postcode, like SW1A 2AA");
       return;

@@ -42,6 +42,7 @@ export type RecordsIndexResult = {
   total: number;
   page: number;
   limit: number;
+  amountTotals?: { recordType: string; total: number; withAmount: number; records: number }[];
 };
 
 export async function getRecordsIndex(opts: {
@@ -53,6 +54,7 @@ export async function getRecordsIndex(opts: {
   dateFrom?: string;
   dateTo?: string;
   sector?: string;
+  party?: string;
   page?: number;
   limit?: number;
 }): Promise<RecordsIndexResult> {
@@ -71,6 +73,8 @@ export async function getRecordsIndex(opts: {
   if (opts.dateFrom) conditions.push(gte(records.date, new Date(opts.dateFrom)));
   if (opts.dateTo) conditions.push(lte(records.date, new Date(opts.dateTo)));
   if (opts.sector) conditions.push(eq(organisations.sector, opts.sector));
+  if (opts.party)
+    conditions.push(sql`${records.recipientOrganisationId} = (select id from organisations where slug = ${opts.party} limit 1)`);
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -116,11 +120,16 @@ export async function getRecordsIndex(opts: {
     .limit(limit)
     .offset(offset);
 
-  const [totalResult, rows] = await Promise.all([
+  const totalsQuery = (opts.sector
+    ? db.select({ recordType: records.recordType, total: sql<string>`coalesce(sum(${records.amount}), 0)`, withAmount: sql<number>`count(${records.amount})::int`, n: count() }).from(records).innerJoin(organisations, eq(records.organisationId, organisations.id))
+    : db.select({ recordType: records.recordType, total: sql<string>`coalesce(sum(${records.amount}), 0)`, withAmount: sql<number>`count(${records.amount})::int`, n: count() }).from(records)
+  ).where(where ?? sql`1=1`).groupBy(records.recordType);
+  const [totalResult, rows, totalsRows] = await Promise.all([
     opts.sector
       ? db.select({ count: count() }).from(records).innerJoin(organisations, eq(records.organisationId, organisations.id)).where(where ?? sql`1=1`)
       : db.select({ count: count() }).from(records).where(where ?? sql`1=1`),
     opts.sector ? rowsQueryWithSector : rowsQueryNoSector,
+    totalsQuery,
   ]);
 
   const formattedRecords: RecordSummary[] = [];
@@ -175,6 +184,10 @@ export async function getRecordsIndex(opts: {
     total: totalResult[0].count,
     page,
     limit,
+    amountTotals: totalsRows
+      .map((t) => ({ recordType: String(t.recordType), total: Number(t.total), withAmount: Number(t.withAmount), records: Number(t.n) }))
+      .filter((t) => t.withAmount > 0)
+      .sort((a, b) => a.recordType.localeCompare(b.recordType)),
   };
 }
 
@@ -313,6 +326,8 @@ export type RecordDetail = {
   date: string | null;
   amount: string | null;
   disclosureNote: string | null;
+  sourceRecordUrl: string | null;
+  sourceRecordUrlNote: string | null;
   reviewStatus: string;
   directness: string;
   confidenceBand: string;
@@ -462,6 +477,7 @@ async function buildRecordDetail(
     date: r.date ? r.date.toISOString() : null,
     amount: r.amount,
     disclosureNote: r.disclosureNote,
+    ...(await sourceRecordLink(r)),
     reviewStatus: r.reviewStatus,
     directness: r.directness,
     confidenceBand: r.confidenceBand,
@@ -1174,4 +1190,57 @@ export async function bulkApproveRecords(opts: BulkApproveOptions = {}): Promise
   }
 
   return { updated: totalUpdated };
+}
+
+
+/** Parties that donations in the records went to, A to Z (for the party filter). */
+export async function getDonationParties(): Promise<{ slug: string; name: string }[]> {
+  const r = await db.execute(sql`
+    select distinct o.slug, o.name from records r join organisations o on o.id = r.recipient_organisation_id
+    where r.record_type = 'donation' and o.org_type ilike '%political party%'
+    order by o.name`);
+  return r.rows as { slug: string; name: string }[];
+}
+
+
+/**
+ * The most exact link we can give to this record at its source: the record itself where the
+ * source has a page per record, otherwise the page that lists it (and we say which).
+ */
+async function sourceRecordLink(r: typeof records.$inferSelect): Promise<{ sourceRecordUrl: string | null; sourceRecordUrlNote: string | null }> {
+  let raw: Record<string, unknown> = {};
+  if (r.rawSourceRowId) {
+    const q = await db.execute(sql`select raw_data from source_records_raw where id = ${r.rawSourceRowId}`);
+    let v: unknown = (q.rows[0] as { raw_data?: unknown } | undefined)?.raw_data;
+    for (let i = 0; i < 2 && typeof v === "string"; i++) {
+      try {
+        v = JSON.parse(v);
+      } catch {
+        break;
+      }
+    }
+    if (v && typeof v === "object") raw = v as Record<string, unknown>;
+  }
+  // An earlier import put "https://www.gov.uk" in front of addresses that were already full.
+  const str = (k: string) =>
+    typeof raw[k] === "string" && /^https?:\/\//.test(raw[k] as string) ? (raw[k] as string).replace(/^https?:\/\/[^/]+(?=https?:\/\/)/, "") : null;
+  const t = r.externalIdType;
+  const exact = (url: string | null) => ({ sourceRecordUrl: url, sourceRecordUrlNote: url ? "Opens this record at the source." : null });
+  const listing = (url: string | null, what: string) => ({ sourceRecordUrl: url, sourceRecordUrlNote: url ? what : null });
+
+  if (r.ecRef && (r.recordType === "donation" || t === "electoral_commission_ref"))
+    return exact(`https://search.electoralcommission.org.uk/English/Donations/${encodeURIComponent(r.ecRef)}`);
+  if (t === "business_appointment_letter") return exact(str("letter") ?? str("publication"));
+  if (t === "contracts_finder_award") return exact(str("notice"));
+  if (t === "ministers_interest") return listing(str("url"), "Opens the published list this entry appears in.");
+  if (t === "ministers_transparency") return listing(str("file"), "Opens the department's published data file (a spreadsheet) that this row comes from.");
+  if (t === "scottish_parliament_interest") return listing(str("page"), "Opens the member's register page this entry appears on.");
+  if (t === "rmfi_interest_id" || t === "lords_interest_id") {
+    const member = raw.member as { id?: number } | undefined;
+    const id = member?.id ?? (raw.memberId as number | undefined);
+    return listing(id ? `https://members.parliament.uk/member/${id}/registeredinterests` : null, "Opens the member's register of interests on the Parliament website, where this entry is listed.");
+  }
+  if (t === "ni_assembly_interest" && raw.PersonId)
+    return listing(`https://aims.niassembly.gov.uk/mlas/details.aspx?&per=${encodeURIComponent(String(raw.PersonId))}&sel=1&ind=0&prv=0`, "Opens the member's page on the Northern Ireland Assembly website, where the register of interests is listed.");
+  return { sourceRecordUrl: null, sourceRecordUrlNote: null };
 }
