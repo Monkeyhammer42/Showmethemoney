@@ -195,9 +195,6 @@ export function CrossChecksIndex() {
           </Box>
         ))}
       </ul>
-      <p className="mt-6 text-sm text-[#3f474b] max-w-3xl">
-        Still to come: lobbying register clients set against who they met. The lobbying registers cannot be read from here yet.
-      </p>
     </Container>
   );
 }
