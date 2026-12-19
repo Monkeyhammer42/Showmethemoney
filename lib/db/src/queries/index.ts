@@ -120,3 +120,4 @@ export {
 export { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, type ConnectionNode, type ConnectionLink, type ConnectionChain, type TimelineEvent } from "./connections";
 export { listDepartments, getDepartment, matchDepartment, type DepartmentItem } from "./departments";
 export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingDoor, lateRegistrations, aggregatedDonations, releaseGaps, interestsAndSpeeches } from "./crosschecks";
+export { getSummary } from "./summary";

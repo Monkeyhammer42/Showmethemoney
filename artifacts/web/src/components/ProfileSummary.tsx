@@ -1,0 +1,119 @@
+import { Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { Container } from "@/components/shared";
+import { CHECKS } from "@/pages/CrossChecks";
+import { getRecordRoute } from "@/lib/routes";
+
+type Summary = {
+  name: string;
+  type: "person" | "organisation";
+  registers: { source: string; count: number; first: string | null; last: string | null; inferred: number }[];
+  linked: { organisations: number; people: number; appgs: number };
+  roles: string[];
+  latest: { recordId: number; title: string; date: string | null } | null;
+  crossChecks: { id: string; count: number }[];
+};
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+const year = (d: string | null) => d?.slice(0, 4) ?? null;
+function span(a: string | null, b: string | null) {
+  const x = year(a);
+  const y = year(b);
+  if (!x && !y) return "no dates given";
+  if (x === y || !y) return `in ${x}`;
+  return `${x} to ${y}`;
+}
+function day(d: string | null) {
+  if (!d) return "";
+  const dt = new Date(d);
+  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+function listText(parts: string[]) {
+  return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** "In short": the facts on this page in a few plain sentences. Shown at the top of person and organisation pages. */
+export function ProfileSummary({ type, slug }: { type: "person" | "organisation"; slug: string }) {
+  const q = useQuery({
+    queryKey: ["summary", type, slug],
+    queryFn: async () => {
+      const r = await fetch(`/api/summary/${type}/${encodeURIComponent(slug)}`);
+      if (!r.ok) throw new Error("Could not load");
+      return (await r.json()) as Summary;
+    },
+    staleTime: 5 * 60_000,
+  });
+  const s = q.data;
+  if (!s) return null;
+  const they = type === "person" ? "them" : "it";
+  const total = s.registers.reduce((n, r) => n + r.count, 0);
+  const inferred = s.registers.reduce((n, r) => n + r.inferred, 0);
+  const links = [
+    s.linked.organisations ? plural(s.linked.organisations, type === "person" ? "organisation" : "other organisation") : null,
+    s.linked.people ? plural(s.linked.people, "person", "people") : null,
+    s.linked.appgs ? plural(s.linked.appgs, "all-party group") : null,
+  ].filter(Boolean) as string[];
+
+  return (
+    <Container className="mb-6">
+      <section aria-labelledby="in-short" className="border-2 border-[#0b0c0c] bg-white p-4 sm:p-5">
+        <h2 id="in-short" className="text-xl font-bold">
+          In short
+        </h2>
+        <div className="mt-2 space-y-3 text-base leading-relaxed max-w-4xl">
+          {s.roles.length > 0 && <p>Parliament lists {s.name} as: {s.roles.join("; ")}.</p>}
+          {total === 0 ? (
+            <p>We hold no records for {s.name} yet.</p>
+          ) : (
+            <>
+              <p>
+                {s.name} appears in {plural(total, "record")} from {plural(s.registers.length, "official source")}
+                {links.length ? `, linking ${they} to ${listText(links)}` : ""}.
+                {inferred > 0 && ` ${plural(inferred, "record")} ${inferred === 1 ? "is" : "are"} matched by name only, and marked as such.`}
+              </p>
+              <ul className="list-disc pl-6 text-sm">
+                {s.registers.map((r) => (
+                  <li key={r.source}>
+                    {r.source}: {plural(r.count, "record")}, {span(r.first, r.last)}
+                  </li>
+                ))}
+              </ul>
+              {s.latest && (
+                <p className="text-sm">
+                  Most recent record:{" "}
+                  <Link href={getRecordRoute(s.latest.recordId)} className="link">
+                    {day(s.latest.date)}
+                  </Link>{" "}
+                  – {s.latest.title}
+                </p>
+              )}
+            </>
+          )}
+          {s.crossChecks.length > 0 ? (
+            <div>
+              <p className="font-bold">
+                {type === "person" ? "They appear" : "It appears"} in {plural(s.crossChecks.length, "cross-check")}:
+              </p>
+              <ul className="list-disc pl-6 text-sm">
+                {s.crossChecks.map((c) => {
+                  const check = CHECKS.find((x) => x.id === c.id);
+                  return (
+                    <li key={c.id}>
+                      <Link href={`/cross-checks/${c.id}`} className="link">
+                        {check?.title ?? c.id}
+                      </Link>{" "}
+                      ({plural(c.count, "entry", "entries")})
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : (
+            total > 0 && <p className="text-sm">{type === "person" ? "They do" : "It does"} not appear in any cross-check in our data.</p>
+          )}
+          <p className="text-xs text-[#505a5f]">Facts counted from the records on this page. Not a judgement, score or suggestion of wrongdoing.</p>
+        </div>
+      </section>
+    </Container>
+  );
+}

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { ProfileSummary } from "@/components/ProfileSummary";
 import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
 import { Container, ProfileHeader, TimelineList, EmptyState, Card, Badge } from "@/components/shared";
@@ -255,6 +256,7 @@ export default function PersonProfile() {
         subtitle={subtitle}
         stats={stats}
       />
+      <ProfileSummary type="person" slug={person.slug} />
 
       {showOneConnectedGraph && (
         <Container className="-mt-4 mb-6">
