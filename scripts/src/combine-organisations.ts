@@ -17,7 +17,7 @@ async function main() {
     k.basis.add(p.basis);
     kept.set(p.keptId, k);
   }
-  console.log(`${dryRun ? "Would combine" : "Combined"}: ${summary.companies_house} pages by Companies House number (verified), ${summary.same_name} by same name (inferred), into ${kept.size} pages. Failed: ${summary.failed}.`);
+  console.log(`${dryRun ? "Would combine" : "Combined"}: ${summary.companies_house} pages by Companies House number (verified), ${summary.same_name} by same name (inferred), into ${kept.size} pages. Failed: ${summary.failed}. Groups taken apart to keep a better page: ${summary.regrouped}.`);
   // Examples, A to Z, so the result can be checked by eye.
   const ex = [...kept.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
   for (const [id, k] of ex.slice(0, Number(process.env.SHOW ?? 40))) console.log(`  ${k.name} (${id}): +${k.n} pages [${[...k.basis].join(", ")}]`);

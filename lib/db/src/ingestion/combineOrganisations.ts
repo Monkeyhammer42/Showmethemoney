@@ -17,8 +17,13 @@
  * marked as different are never combined again.
  *
  * Nothing is deleted. The folded-in page's row stays; every row moved to the kept page is listed
- * in organisation_combines.moved so the combine can be undone exactly. The kept page is the one
- * with a Companies House number, else the oldest (lowest id): never chosen by size.
+ * in organisation_combines.moved so the combine can be undone exactly.
+ *
+ * Which page keeps everything: the one with a Companies House number, then one with an Electoral
+ * Commission registered-body number, then the one that already holds the most records, then the
+ * oldest. Records moved by a same-name combine count as inferred links, so keeping the page that
+ * already holds most records keeps the fewest records depending on a name match. This choice is
+ * internal; nothing is shown in that order.
  */
 import { db } from "../index";
 import { sql } from "drizzle-orm";
@@ -136,7 +141,7 @@ export async function combineOrganisationInto(keptId: number, mergedId: number, 
 }
 
 /** Undo a combine exactly: rows moved by it and still on the kept page go back; the pair is blocked from now on. */
-export async function undoOrganisationCombine(combineId: number, by: string, note?: string) {
+export async function undoOrganisationCombine(combineId: number, by: string, note?: string, opts: { block?: boolean } = {}) {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Ex;
     const c = (await t.execute(sql`select * from organisation_combines where id = ${combineId} and undone_at is null`)).rows[0] as
@@ -161,21 +166,32 @@ export async function undoOrganisationCombine(combineId: number, by: string, not
       if ("companies_house_id" in fill) await t.execute(sql`update organisations set companies_house_id = ${fill.companies_house_id} where id = ${keptId}`);
     }
     await t.execute(sql`update organisation_combines set undone_at = now(), undone_by = ${by} where id = ${combineId}`);
-    await t.execute(
-      sql`insert into organisation_combine_blocks (org_id_low, org_id_high, note, created_by) values (${Math.min(keptId, mergedId)}, ${Math.max(keptId, mergedId)}, ${note ?? null}, ${by})
-          on conflict do nothing`,
-    );
+    if (opts.block !== false) {
+      await t.execute(
+        sql`insert into organisation_combine_blocks (org_id_low, org_id_high, note, created_by) values (${Math.min(keptId, mergedId)}, ${Math.max(keptId, mergedId)}, ${note ?? null}, ${by})
+            on conflict do nothing`,
+      );
+    }
     return { keptId, mergedId };
   });
 }
 
-type Org = { id: number; name: string; org_type: string | null; ch: string | null };
+type Org = { id: number; name: string; org_type: string | null; ch: string | null; official: boolean; recs: number };
+
+/** Order for choosing the page that keeps everything (see the note at the top). */
+const keepOrder = (a: Org, b: Org) =>
+  (a.ch ? 0 : 1) - (b.ch ? 0 : 1) ||
+  (a.official ? 0 : 1) - (b.official ? 0 : 1) ||
+  Number(b.recs) - Number(a.recs) ||
+  Number(a.id) - Number(b.id);
 export type CombinePlan = { keptId: number; mergedId: number; basis: "companies_house" | "same_name"; nameKey: string | null; keptName: string; mergedName: string };
 
 /** Work out which pages to combine. Pure planning: changes nothing. */
 export async function planOrganisationCombines(): Promise<CombinePlan[]> {
   const rows = (await db.execute(sql`
-    select o.id, o.name, o.org_type, nullif(upper(trim(o.companies_house_id)), '') as ch
+    select o.id, o.name, o.org_type, nullif(upper(trim(o.companies_house_id)), '') as ch,
+      exists (select 1 from entity_identities ei where ei.entity_type = 'organisation' and ei.entity_id = o.id and ei.identity_type = 'ec_regulated_entity_id') as official,
+      (select count(*) from records r where r.organisation_id = o.id) + (select count(*) from records r where r.recipient_organisation_id = o.id) as recs
     from organisations o
     where not exists (select 1 from organisation_combines c where c.merged_id = o.id and c.undone_at is null)
     order by o.id`)).rows as Org[];
@@ -193,7 +209,7 @@ export async function planOrganisationCombines(): Promise<CombinePlan[]> {
   const fold = (group: Org[], basis: CombinePlan["basis"], nameKey: string | null) => {
     const live = group.filter((o) => !gone.has(Number(o.id)));
     if (live.length < 2) return;
-    const kept = [...live].sort((a, b) => (a.ch ? 0 : 1) - (b.ch ? 0 : 1) || Number(a.id) - Number(b.id))[0];
+    const kept = [...live].sort(keepOrder)[0];
     for (const o of live) {
       if (o === kept || blocked(Number(kept.id), Number(o.id))) continue;
       plans.push({ keptId: Number(kept.id), mergedId: Number(o.id), basis, nameKey, keptName: kept.name, mergedName: o.name });
@@ -232,10 +248,70 @@ export async function planOrganisationCombines(): Promise<CombinePlan[]> {
 }
 
 /** Plan and carry out every combine. With dryRun, only reports. */
+/**
+ * Where an earlier run kept the wrong page of a group (by the order above), take that group's
+ * combines apart again (without blocking them) so this run combines it around the right page.
+ */
+export async function reselectKeptPages(opts: { dryRun?: boolean; log?: (s: string) => void } = {}) {
+  const log = opts.log ?? (() => {});
+  const rows = (await db.execute(sql`
+    select c.id, c.kept_id, c.merged_id, c.moved,
+      k.companies_house_id k_ch, m.companies_house_id m_ch,
+      exists (select 1 from entity_identities ei where ei.entity_type = 'organisation' and ei.entity_id = c.kept_id and ei.identity_type = 'ec_regulated_entity_id'
+              and not ei.id::text in (select jsonb_array_elements_text(coalesce(c2.moved->'entity_identities.entity_id', '[]'::jsonb)) from organisation_combines c2 where c2.kept_id = c.kept_id and c2.undone_at is null)) k_official
+    from organisation_combines c join organisations k on k.id = c.kept_id join organisations m on m.id = c.merged_id
+    where c.undone_at is null
+      and not exists (select 1 from organisation_combines x where x.merged_id = c.kept_id and x.undone_at is null)
+    order by c.kept_id, c.id`)).rows as any[];
+  const identityIds = rows.flatMap((r) => ((r.moved?.["entity_identities.entity_id"] as number[]) ?? []).map(Number));
+  const officialIds = new Set<number>();
+  for (let i = 0; i < identityIds.length; i += 5000) {
+    const part = identityIds.slice(i, i + 5000);
+    const r = (await db.execute(sql`select id from entity_identities where identity_type = 'ec_regulated_entity_id' and id in (${sql.join(part.map((x) => sql`${x}`), sql`, `)})`)).rows as { id: number }[];
+    for (const x of r) officialIds.add(Number(x.id));
+  }
+  const groups = new Map<number, any[]>();
+  for (const r of rows) (groups.get(Number(r.kept_id)) ?? groups.set(Number(r.kept_id), []).get(Number(r.kept_id))!).push(r);
+  let regrouped = 0;
+  for (const [keptId, cs] of groups) {
+    const movedRecs = (c: any) => ((c.moved?.["records.organisation_id"] ?? []).length + (c.moved?.["records.recipient_organisation_id"] ?? []).length) as number;
+    const keptNow = Number(
+      ((await db.execute(sql`select (select count(*) from records where organisation_id = ${keptId}) + (select count(*) from records where recipient_organisation_id = ${keptId}) n`)).rows[0] as any).n,
+    );
+    const members: Org[] = [
+      {
+        id: keptId,
+        name: "",
+        org_type: null,
+        ch: cs[0].k_ch || null,
+        official: !!cs[0].k_official,
+        recs: keptNow - cs.reduce((t, c) => t + movedRecs(c), 0),
+      },
+      ...cs.map((c) => ({
+        id: Number(c.merged_id),
+        name: "",
+        org_type: null,
+        ch: c.m_ch || null,
+        official: ((c.moved?.["entity_identities.entity_id"] as number[]) ?? []).some((i) => officialIds.has(Number(i))),
+        recs: movedRecs(c),
+      })),
+    ];
+    const best = [...members].sort(keepOrder)[0];
+    if (best.id === keptId) continue;
+    regrouped++;
+    if (opts.dryRun) continue;
+    // Newest first, so each undo finds its rows where it left them.
+    for (const c of [...cs].reverse()) await undoOrganisationCombine(Number(c.id), "reselect", "Taken apart to keep a better page", { block: false });
+  }
+  if (regrouped) log(`  ${regrouped} groups taken apart to be combined around a better page`);
+  return regrouped;
+}
+
 export async function runOrganisationCombines(opts: { dryRun?: boolean; log?: (s: string) => void } = {}) {
   const log = opts.log ?? (() => {});
+  const regrouped = await reselectKeptPages(opts);
   const plans = await planOrganisationCombines();
-  const summary = { companies_house: 0, same_name: 0, failed: 0 };
+  const summary = { companies_house: 0, same_name: 0, failed: 0, regrouped };
   for (const p of plans) {
     if (opts.dryRun) {
       summary[p.basis]++;
