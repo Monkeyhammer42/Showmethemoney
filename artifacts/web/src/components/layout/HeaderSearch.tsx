@@ -47,7 +47,7 @@ export function HeaderSearch() {
 
   return (
     <div ref={wrapperRef} className="relative w-full max-w-md">
-      <form onSubmit={handleSubmit} className="relative" role="search">
+      <form onSubmit={handleSubmit} className="relative" role="search" aria-label="Site search">
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
           <Search className="h-4 w-4 text-[#505a5f]" aria-hidden="true" />
         </div>

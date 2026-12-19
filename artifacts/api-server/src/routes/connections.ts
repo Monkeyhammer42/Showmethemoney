@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks } from "@workspace/db/queries";
+import { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, getMapData } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 const one = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
@@ -88,6 +88,22 @@ router.get("/connections/common", async (req, res) => {
   } catch (err) {
     console.error("[connections/common]", err);
     res.status(500).json({ error: "Could not work out what these names have in common" });
+  }
+});
+
+router.get("/connections/map", async (req, res) => {
+  try {
+    const linkRef = one(req.query.link);
+    const linkKey = linkRef ? await keyFrom(linkRef) : null;
+    if (linkRef && !linkKey) {
+      res.status(404).json({ error: "That name could not be found" });
+      return;
+    }
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(await getMapData({ linkKey, kind: one(req.query.kind) ?? null }));
+  } catch (err) {
+    console.error("[connections/map]", err);
+    res.status(500).json({ error: "Could not load the map" });
   }
 });
 

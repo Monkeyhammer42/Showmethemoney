@@ -9,6 +9,7 @@ import { getOrganisationRoute, getPersonRoute } from "@/lib/routes";
 import ExplainDataPanel from "@/components/ExplainDataPanel";
 import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 import { ProfileEgoGraph } from "@/components/ProfileEgoGraph";
+import { AppgFundersOfficers } from "@/components/AppgFundersOfficers";
 
 type AppgProfileResponse = {
   id: number;
@@ -147,6 +148,9 @@ export default function AppgProfile() {
       />
 
       <Container className="pb-24">
+        <div className="mb-10">
+          <AppgFundersOfficers appgId={appg.id} name={appg.name} />
+        </div>
         <div className="mb-10">
           <ProfileEgoGraph entityType="appg" entityId={appg.id} name={appg.name} slug={appg.slug} />
         </div>

@@ -57,7 +57,7 @@ export default function Home() {
               <span>Search public records</span>
             </div>
             <div className="win-body bg-[#f7f6f0]">
-              <form onSubmit={handleSearch} role="search">
+              <form onSubmit={handleSearch} role="search" aria-label="Search the records">
                 <label htmlFor="home-search" className="block font-bold mb-1">
                   Name, constituency or organisation
                 </label>
@@ -233,28 +233,28 @@ export default function Home() {
               <Link href="/records?recordType=donation">
                 <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">💰</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Donations</h4>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-primary transition-colors">Donations</h3>
                   <p className="text-sm text-slate-500 mt-1">Financial contributions</p>
                 </Card>
               </Link>
               <Link href="/records?recordType=travel">
                 <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">✈️</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Travel</h4>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-primary transition-colors">Travel</h3>
                   <p className="text-sm text-slate-500 mt-1">Sponsored trips</p>
                 </Card>
               </Link>
               <Link href="/records?recordType=interest">
                 <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">🏢</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">Interests</h4>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-primary transition-colors">Interests</h3>
                   <p className="text-sm text-slate-500 mt-1">Declared directorships</p>
                 </Card>
               </Link>
               <Link href="/records?recordType=appg_officer">
                 <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group">
                   <div className="text-3xl mb-2">🏛️</div>
-                  <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">APPGs</h4>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-primary transition-colors">APPGs</h3>
                   <p className="text-sm text-slate-500 mt-1">Parliamentary groups</p>
                 </Card>
               </Link>
@@ -262,9 +262,9 @@ export default function Home() {
                 <Card className="p-6 hover:border-purple-200 transition-colors cursor-pointer group col-span-2 md:col-span-2">
                   <div className="flex items-center gap-3 mb-2">
                     <Newspaper className="w-5 h-5 text-purple-600" />
-                    <h4 className="font-bold text-slate-900 group-hover:text-purple-700 transition-colors">
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-purple-700 transition-colors">
                       Journalist / research mode
-                    </h4>
+                    </h3>
                   </div>
                   <p className="text-sm text-slate-500">
                     Filters for amount, sector, party, and date. Share your view with a copyable link. Built for research.
@@ -276,9 +276,9 @@ export default function Home() {
                 <Card className="p-6 hover:border-primary/30 transition-colors cursor-pointer group col-span-2 md:col-span-2">
                   <div className="flex items-center gap-3 mb-2">
                     <Network className="w-5 h-5 text-primary" />
-                    <h4 className="font-bold text-slate-900 group-hover:text-primary transition-colors">
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-primary transition-colors">
                       Connections
-                    </h4>
+                    </h3>
                   </div>
                   <p className="text-sm text-slate-500">
                     Follow links step by step, see them as a picture, or ask how two names are connected. Every step links to its records.
@@ -290,9 +290,9 @@ export default function Home() {
                 <Card className="p-6 hover:border-emerald-200 transition-colors cursor-pointer group col-span-2 md:col-span-2">
                   <div className="flex items-center gap-3 mb-2">
                     <MapPin className="w-5 h-5 text-emerald-600" />
-                    <h4 className="font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
                       Local councils & planning
-                    </h4>
+                    </h3>
                   </div>
                   <p className="text-sm text-slate-500">
                     Councils, councillors, committees, and planning applications—all linked to the same people and organisations.

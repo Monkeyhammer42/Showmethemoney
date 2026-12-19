@@ -33,6 +33,23 @@ export default function Methodology() {
           <strong>Not yet included:</strong> the Welsh Senedd register and the Register of Consultant Lobbyists.
         </p>
         <p>
+          <strong>Which way a link goes:</strong> fixed by the kind of record, never guessed. A gift, hospitality,
+          travel, donation or payment on a register goes from the organisation to the person. A shareholding goes from
+          the person to the company. A contract goes from the buyer to the supplier. Support on the APPG register goes
+          from the organisation to the group. Meetings and names in common have no direction.
+        </p>
+        <p>
+          <strong>Departments:</strong> the ministers' releases spell department names in many ways (for example "DBT"
+          and "Department for Business &amp; Trade"). Each is matched to one standard name from a fixed list. Contracts
+          are listed under a department only when the buyer's name is exactly that department's name.
+        </p>
+        <p>
+          <strong>Map:</strong> seats use 2024 boundaries, laid out as hexagons by Open Innovations (MIT licence). A seat
+          is matched to MPs by the constituency name in Parliament's records, and lists former MPs for the seat too. A
+          highlight means yes or no only. Nothing on the site is scored or ranked; where you can sort a table, the
+          order is your choice.
+        </p>
+        <p>
           <strong>History:</strong> when a declaration disappears from a register it is not deleted. Its record says
           it is no longer listed, with the dates it was seen.
         </p>

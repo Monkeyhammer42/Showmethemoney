@@ -91,7 +91,13 @@ async function main() {
     `select last_success_at from sources where url = $1 and last_success_at is not null limit 1`,
     [SOURCE_URL],
   );
-  const months = Number(process.env.MINISTERS_MONTHS ?? (prev.rows.length ? 4 : 24));
+  // Earlier imports read some Windows-1252 files as UTF-8 ("£" became "\uFFFD"); if any remain, read two years again to correct them.
+  const garbled = await pool.query(
+    `select 1 from records r join sources s on s.id = r.source_id left join interest_details i on i.record_id = r.id
+     where s.url = $1 and (r.summary like '%' || chr(65533) || '%' or i.description like '%' || chr(65533) || '%') limit 1`,
+    [SOURCE_URL],
+  );
+  const months = Number(process.env.MINISTERS_MONTHS ?? (prev.rows.length && !garbled.rows.length ? 4 : 24));
   console.log(`Ministers' gifts, hospitality and meetings (last ${months} months)`);
   const files: { kind: Kind; dept: string; url: string }[] = [];
 

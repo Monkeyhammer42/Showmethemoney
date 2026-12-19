@@ -74,6 +74,8 @@ async function main() {
       const end = new Date(Math.min(start.getTime() + 30 * 86400000, to.getTime()));
       let url: string | undefined = `${API}?publishedFrom=${ymd(start)}&publishedTo=${ymd(end)}&stages=award&limit=100`;
       while (url) {
+        // Contracts Finder limits how fast it can be asked; one page a second stays under it.
+        await sleep(1000);
         const page = JSON.parse(await fetchText(url, "application/json")) as { releases?: Release[]; links?: { next?: string } };
         const releases = page.releases ?? [];
         scanned += releases.length;

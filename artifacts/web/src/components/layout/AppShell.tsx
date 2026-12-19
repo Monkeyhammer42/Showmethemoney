@@ -4,7 +4,7 @@ import { SITE_NAME } from "@/lib/site";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X, Hexagon, Landmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReportIssue } from "@/contexts/ReportIssueContext";
 
@@ -15,6 +15,8 @@ export function SiteHeader() {
     { href: "/search", label: "Search", icon: Search },
     { href: "/records", label: "Records", icon: BookOpen },
     { href: "/connections", label: "Connections", icon: Network },
+    { href: "/map", label: "Map", icon: Hexagon },
+    { href: "/departments", label: "Departments", icon: Landmark },
     { href: "/local", label: "Local", icon: MapPin },
     { href: "/my-investigations", label: "My investigations", icon: Bookmark },
     { href: "/my-watchlist", label: "My watchlist", icon: Star },
@@ -129,6 +131,8 @@ export function SiteFooter() {
               <li><Link href="/whats-new" className={linkCls}>What&apos;s new</Link></li>
               <li><Link href="/local/who-represents-me" className={linkCls}>Find your MP</Link></li>
               <li><Link href="/connections" className={linkCls}>Connections</Link></li>
+              <li><Link href="/map" className={linkCls}>Map</Link></li>
+              <li><Link href="/departments" className={linkCls}>Departments</Link></li>
               <li><Link href="/local" className={linkCls}>Local</Link></li>
             </ul>
           </div>

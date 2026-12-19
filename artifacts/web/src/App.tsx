@@ -14,6 +14,8 @@ import OrganisationProfile from "@/pages/OrganisationProfile";
 import CompanyRedirect from "@/pages/CompanyRedirect";
 import AppgProfile from "@/pages/AppgProfile";
 import Connections from "@/pages/Connections";
+import { DepartmentsIndex, DepartmentPage } from "@/pages/Departments";
+import ConstituencyMap from "@/pages/ConstituencyMap";
 import CompareEntities from "@/pages/CompareEntities";
 import MyInvestigations from "@/pages/MyInvestigations";
 import MyWatchlist from "@/pages/MyWatchlist";
@@ -81,6 +83,9 @@ function Router() {
         <Route path="/appg/:slug" component={AppgProfile} />
         <Route path="/graph-explorer" component={Connections} />
         <Route path="/connections" component={Connections} />
+        <Route path="/departments" component={DepartmentsIndex} />
+        <Route path="/departments/:slug" component={DepartmentPage} />
+        <Route path="/map" component={ConstituencyMap} />
         <Route path="/compare" component={CompareEntities} />
         <Route path="/my-investigations" component={MyInvestigations} />
         <Route path="/my-watchlist" component={MyWatchlist} />

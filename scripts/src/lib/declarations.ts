@@ -230,9 +230,25 @@ export async function loadDeclarations(opts: LoadOptions, items: Declaration[]) 
 }
 
 /** fetch with retries for slow or busy public sites. */
+/**
+ * Some departments publish CSV files in the old Windows-1252 encoding, where "£" is a
+ * single byte that is not valid UTF-8. Read as UTF-8 when the bytes allow it, otherwise as Windows-1252.
+ */
+export function decodeText(bytes: Uint8Array): string {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder("windows-1252").decode(bytes);
+  }
+  return text.replace(/^\uFEFF/, "");
+}
+
 export async function fetchText(url: string, accept = "*/*"): Promise<string> {
   let last = "";
-  for (let attempt = 1; attempt <= 5; attempt++) {
+  let wait = 0;
+  for (let attempt = 1; attempt <= 8; attempt++) {
+    wait = 1500 * attempt * attempt;
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 45000);
@@ -241,15 +257,20 @@ export async function fetchText(url: string, accept = "*/*"): Promise<string> {
         headers: { Accept: accept, "User-Agent": "UK-Political-Interests-Tracker/1.0 (public records import)" },
       });
       clearTimeout(t);
-      if (res.ok) return await res.text();
+      if (res.ok) return decodeText(new Uint8Array(await res.arrayBuffer()));
       last = `${res.status} ${res.statusText}`;
+      if (res.status === 429) {
+        // Asked to slow down: wait as long as the site says, or longer each time.
+        const ra = Number(res.headers.get("retry-after"));
+        wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 30000 * attempt;
+      }
       if (res.status === 404) throw new Error(`Not found: ${url}`);
       if (res.status < 500 && res.status !== 429) throw new Error(`${last} for ${url}`);
     } catch (err) {
       last = err instanceof Error ? err.message : String(err);
       if (last.startsWith("Not found") || /^\d{3} /.test(last)) throw err;
     }
-    await new Promise((r) => setTimeout(r, 1500 * attempt * attempt));
+    if (attempt < 8) await new Promise((r) => setTimeout(r, Math.min(wait, 300000)));
   }
   throw new Error(`Kept failing: ${url} (${last})`);
 }

@@ -117,4 +117,5 @@ export {
   type ExportRow,
   type WhatsNewItem,
 } from "./exports";
-export { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, type ConnectionNode, type ConnectionLink, type ConnectionChain, type TimelineEvent } from "./connections";
+export { getConnections, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, type ConnectionNode, type ConnectionLink, type ConnectionChain, type TimelineEvent } from "./connections";
+export { listDepartments, getDepartment, matchDepartment, type DepartmentItem } from "./departments";

@@ -25,6 +25,7 @@ import trendingRouter from "./trending";
 import extrasRouter from "./extras";
 import connectionsRouter from "./connections";
 import feedsRouter from "./feeds";
+import departmentsRouter from "./departments";
 
 const router: IRouter = Router();
 
@@ -46,6 +47,7 @@ router.use(healthRouter);
 router.use(extrasRouter);
 router.use(connectionsRouter);
 router.use(feedsRouter);
+router.use(departmentsRouter);
 router.use(autocompleteRouter);
 router.use(searchRouter);
 router.use(recordsRouter);

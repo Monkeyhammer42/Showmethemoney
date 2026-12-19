@@ -133,6 +133,8 @@ function flowOf(kind: string, at: string, bt: string): [string, "a" | "b"] | nul
   }
   // Organisation named with an APPG and no person: the APPG register lists the organisation as giving support.
   if (at === "organisation" && bt === "appg") return ["gave support to", "a"];
+  // The APPG register lists the person as an officer of the group.
+  if (at === "person" && bt === "appg" && kind === "appg_officer") return ["is listed as an officer of", "a"];
   if (at === "person" && bt === "organisation") return FLOW[kind] ?? null;
   return null;
 }
@@ -149,6 +151,7 @@ function addFlow(e: Edge, direction: "out" | "in" | "none", lbl: string, verb: s
 }
 
 function label(kind: string, appgLink: boolean, at = "person"): string {
+  if (appgLink && kind.startsWith("appg_") && KIND_LABELS[kind]) return KIND_LABELS[kind];
   if (appgLink && at === "organisation") return KIND_LABELS[kind] ?? "APPG support";
   if (appgLink) return "APPG named on a declaration";
   return KIND_LABELS[kind] ?? kind.replace(/_/g, " ");
@@ -619,4 +622,44 @@ export async function getCommonLinks(keys: string[]) {
     }),
   );
   return { nodes: nodes as ConnectionNode[], common, between };
+}
+
+export type MapPerson = { key: string; name: string; slug: string | null; party: string | null; match: boolean; detail: string[] };
+
+/**
+ * People who have sat for each Commons seat in our records, keyed by constituency name.
+ * With linkKey, marks those linked to that name (and how). With kind, marks those with
+ * at least one link of that kind. Yes or no only: nothing is scored or ranked.
+ */
+export async function getMapData(opts: { linkKey?: string | null; kind?: string | null } = {}) {
+  const g = await getConnectionsGraph();
+  const people = await db.execute(sql`select id, name, slug, party, constituency from people where chamber = 'House of Commons' and constituency is not null`);
+  const seats: Record<string, MapPerson[]> = {};
+  const kinds = new Set<string>();
+  const link = opts.linkKey ? g.nodes.get(opts.linkKey) ?? null : null;
+  for (const r of people.rows as any[]) {
+    const key = `person:${r.id}`;
+    const adj = g.adj.get(key);
+    if (adj) for (const e of adj.values()) for (const h of e.how) kinds.add(h);
+    let match = false;
+    const detail: string[] = [];
+    if (link && adj?.has(link.key)) {
+      match = true;
+      const e = adj.get(link.key)!;
+      for (const f of e.flows.values()) {
+        if (f.direction === "in" && f.verb) detail.push(`${link.name} ${f.verb} ${r.name}`);
+        else if (f.direction === "out" && f.verb) detail.push(`${r.name} ${f.verb} ${link.name}`);
+        else detail.push(`${f.label}: named together`);
+      }
+    } else if (!link && opts.kind && adj) {
+      for (const [other, e] of adj) {
+        if (e.how.has(opts.kind)) {
+          match = true;
+          if (detail.length < 5) detail.push(`${opts.kind}: ${g.nodes.get(other)?.name ?? ""}`);
+        }
+      }
+    }
+    (seats[String(r.constituency)] ??= []).push({ key, name: r.name, slug: r.slug, party: r.party ?? null, match, detail });
+  }
+  return { link, kinds: [...kinds].sort(), seats };
 }
