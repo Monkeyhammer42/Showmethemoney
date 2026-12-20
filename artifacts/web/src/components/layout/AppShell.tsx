@@ -4,7 +4,7 @@ import { SITE_NAME } from "@/lib/site";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X, Hexagon, Landmark, ListChecks, Factory, Briefcase, Lightbulb, BarChart3, Vote } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X, Hexagon, Landmark, ListChecks, Factory, Briefcase, Lightbulb, BarChart3, Vote, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReportIssue } from "@/contexts/ReportIssueContext";
 
@@ -30,26 +30,39 @@ export function SiteHeader() {
   usePageTitle();
   
   const navItems = [
-    { href: "/search", label: "Search", icon: Search },
-    { href: "/records", label: "Records", icon: BookOpen },
-    { href: "/connections", label: "Connections", icon: Network },
-    { href: "/map", label: "Map", icon: Hexagon },
-    { href: "/departments", label: "Departments", icon: Landmark },
-    { href: "/cross-checks", label: "Cross-checks", icon: ListChecks },
-    { href: "/industries", label: "Industries", icon: Factory },
-    { href: "/second-jobs", label: "Second jobs", icon: Briefcase },
-    { href: "/suggested-links", label: "Suggested links", icon: Lightbulb },
-    { href: "/money-over-time", label: "Money over time", icon: BarChart3 },
-    { href: "/votes", label: "Votes and links", icon: Vote },
-    { href: "/local", label: "Local", icon: MapPin },
-    { href: "/my-investigations", label: "My investigations", icon: Bookmark },
-    { href: "/my-watchlist", label: "My watchlist", icon: Star },
-    { href: "/methodology", label: "Methodology", icon: Scale },
+    { href: "/search", label: "Search", icon: Search, main: true },
+    { href: "/records", label: "Records", icon: BookOpen, main: true },
+    { href: "/connections", label: "Connections", icon: Network, main: true },
+    { href: "/cross-checks", label: "Cross-checks", icon: ListChecks, main: true },
+    { href: "/map", label: "Map", icon: Hexagon, main: true },
+    { href: "/departments", label: "Departments", icon: Landmark, main: false },
+    { href: "/industries", label: "Industries", icon: Factory, main: false },
+    { href: "/second-jobs", label: "Second jobs", icon: Briefcase, main: false },
+    { href: "/suggested-links", label: "Suggested links", icon: Lightbulb, main: false },
+    { href: "/money-over-time", label: "Money over time", icon: BarChart3, main: false },
+    { href: "/votes", label: "Votes and links", icon: Vote, main: false },
+    { href: "/local", label: "Local", icon: MapPin, main: true },
+    { href: "/my-investigations", label: "My investigations", icon: Bookmark, main: false },
+    { href: "/my-watchlist", label: "My watchlist", icon: Star, main: false },
+    { href: "/methodology", label: "Methodology", icon: Scale, main: true },
   ];
 
   const isCurrent = (href: string) => location === href || location.startsWith(href + "/");
   const [menuOpen, setMenuOpen] = React.useState(false);
-  React.useEffect(() => setMenuOpen(false), [location]);
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  React.useEffect(() => {
+    setMenuOpen(false);
+    setMoreOpen(false);
+  }, [location]);
+  const more = navItems.filter((i) => !i.main);
+  const moreCurrent = more.some((i) => isCurrent(i.href));
+  const linkCls = (current: boolean) =>
+    cn(
+      "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-sm font-bold text-[#0b0c0c] border no-underline",
+      current
+        ? "bg-[#d8d4c4] border-[#7f7b6d] shadow-[inset_1px_1px_2px_rgba(0,0,0,.3)]"
+        : "border-transparent hover:border-[#7a5a00] hover:bg-gradient-to-b hover:from-[#fff8e0] hover:to-[#fbe7b0]",
+    );
 
   return (
     <header className="w-full">
@@ -93,24 +106,67 @@ export function SiteHeader() {
             {menuOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Menu className="w-4 h-4" aria-hidden="true" />}
             Menu
           </button>
-          <ul id="main-nav-list" className={cn("md:flex flex-wrap items-center gap-1", menuOpen ? "flex flex-col items-stretch mt-1" : "hidden")}>
+          {/* Phone: every page in one list. */}
+          <ul id="main-nav-list" className={cn("md:hidden", menuOpen ? "flex flex-col items-stretch mt-1" : "hidden")}>
             {navItems.map((item) => (
               <li key={item.href}>
-                <Link
-                  href={item.href}
-                  aria-current={isCurrent(item.href) ? "page" : undefined}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-sm font-bold text-[#0b0c0c] border no-underline",
-                    isCurrent(item.href)
-                      ? "bg-[#d8d4c4] border-[#7f7b6d] shadow-[inset_1px_1px_2px_rgba(0,0,0,.3)]"
-                      : "border-transparent hover:border-[#7a5a00] hover:bg-gradient-to-b hover:from-[#fff8e0] hover:to-[#fbe7b0]"
-                  )}
-                >
+                <Link href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined} className={linkCls(isCurrent(item.href))}>
                   <item.icon className="w-4 h-4" aria-hidden="true" />
                   {item.label}
                 </Link>
               </li>
             ))}
+          </ul>
+          {/* Larger screens: the main pages in one row, the rest under "More". */}
+          <ul className="hidden md:flex flex-wrap items-center gap-1">
+            {navItems
+              .filter((i) => i.main)
+              .map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined} className={linkCls(isCurrent(item.href))}>
+                    <item.icon className="w-4 h-4" aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            <li
+              className="relative"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMoreOpen(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && moreOpen) {
+                  setMoreOpen(false);
+                  (e.currentTarget.querySelector("button") as HTMLButtonElement | null)?.focus();
+                }
+              }}
+            >
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                aria-controls="main-nav-more"
+                onClick={() => setMoreOpen((o) => !o)}
+                className={cn(linkCls(moreCurrent), "cursor-pointer")}
+              >
+                More
+                <ChevronDown className={cn("w-4 h-4 transition-transform", moreOpen && "rotate-180")} aria-hidden="true" />
+                {moreCurrent ? <span className="sr-only"> (current page is in this list)</span> : null}
+              </button>
+              <ul
+                id="main-nav-more"
+                hidden={!moreOpen}
+                className="absolute right-0 z-30 mt-1 min-w-[14rem] border border-[#7f7b6d] bg-[#f7f6f0] p-1 shadow-lg"
+              >
+                {more.map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined} className={cn(linkCls(isCurrent(item.href)), "flex w-full")}>
+                      <item.icon className="w-4 h-4" aria-hidden="true" />
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </li>
           </ul>
         </Container>
       </nav>
