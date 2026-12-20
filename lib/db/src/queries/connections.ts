@@ -14,7 +14,7 @@
  */
 import { db } from "../index";
 import { sql } from "drizzle-orm";
-import { notFolded, recordIdsCombinedByName } from "./combines";
+import { notFolded, recordIdsCombinedByName, recordIdsCombinedIntoPeople } from "./combines";
 
 export type NodeType = "person" | "organisation" | "appg" | "officer";
 
@@ -85,6 +85,8 @@ type Graph = {
   parties: Set<string>;
   /** Folded-in organisation pages (by id and by slug) → the page they were folded into. */
   folded: Map<string, number>;
+  /** The same for person pages combined by the duplicate checker. */
+  foldedPeople: Map<string, number>;
   builtAt: number;
 };
 
@@ -210,9 +212,17 @@ const PARTY_PAGES: Record<string, string> = {
 };
 
 async function buildGraph(): Promise<Graph> {
-  const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), parties: new Set(), folded: new Map(), builtAt: Date.now() };
+  const g: Graph = { nodes: new Map(), adj: new Map(), dups: new Map(), parties: new Set(), folded: new Map(), foldedPeople: new Map(), builtAt: Date.now() };
 
-  const people = await db.execute(sql`select id, name, slug, party, chamber from people`);
+  let people;
+  try {
+    people = await db.execute(sql`select id, name, slug, party, chamber from people p where not exists (select 1 from person_combines pc where pc.merged_id = p.id and pc.undone_at is null)`);
+    // Folded-in person pages: their old addresses lead to the page they were folded into.
+    const pf = await db.execute(sql`select p.id, p.slug, c.kept_id from person_combines c join people p on p.id = c.merged_id where c.undone_at is null`);
+    for (const r of pf.rows as any[]) g.foldedPeople.set(String(r.id), Number(r.kept_id)), g.foldedPeople.set(String(r.slug), Number(r.kept_id));
+  } catch {
+    people = await db.execute(sql`select id, name, slug, party, chamber from people`);
+  }
   for (const r of people.rows as any[]) {
     const sub = [r.party, r.chamber].filter(Boolean).join(" · ") || null;
     g.nodes.set(`person:${r.id}`, { key: `person:${r.id}`, type: "person", id: String(r.id), name: r.name, slug: r.slug, subtitle: sub });
@@ -226,6 +236,7 @@ async function buildGraph(): Promise<Graph> {
     // Table missing on an old database.
   }
   const nameCombined = await recordIdsCombinedByName();
+  for (const id of await recordIdsCombinedIntoPeople()) nameCombined.add(id);
   for (const r of orgs.rows as any[]) {
     const sub = [r.org_type, r.companies_house_id ? `Company ${r.companies_house_id}` : null].filter(Boolean).join(" · ") || null;
     g.nodes.set(`organisation:${r.id}`, { key: `organisation:${r.id}`, type: "organisation", id: String(r.id), name: r.name, slug: r.slug, subtitle: sub });
@@ -603,6 +614,11 @@ export async function resolveConnectionKey(type: string, idOrSlug: string): Prom
     let k = g.folded.get(idOrSlug);
     for (let i = 0; k != null && i < 10 && !g.nodes.has(`organisation:${k}`); i++) k = g.folded.get(String(k));
     if (k != null && g.nodes.has(`organisation:${k}`)) return `organisation:${k}`;
+  }
+  if (t === "person") {
+    let k = g.foldedPeople.get(idOrSlug);
+    for (let i = 0; k != null && i < 10 && !g.nodes.has(`person:${k}`); i++) k = g.foldedPeople.get(String(k));
+    if (k != null && g.nodes.has(`person:${k}`)) return `person:${k}`;
   }
   for (const n of g.nodes.values()) if (n.type === t && n.slug === idOrSlug) return n.key;
   return null;

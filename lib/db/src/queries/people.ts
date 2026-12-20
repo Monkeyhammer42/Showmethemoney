@@ -7,6 +7,7 @@ import { eq, sql, and, desc, inArray, count, ilike, or } from "drizzle-orm";
 import { APPROVED_STATUSES } from "./records";
 import { organisations } from "../schema/organisations";
 import { extractAmountFromText } from "../extract-amount";
+import { notFoldedPersonId } from "./combines";
 
 export type PersonRecord = {
   id: number;
@@ -85,7 +86,7 @@ export async function listPeople(opts: { q?: string; limit?: number }) {
   const rows = await db
     .select({ id: people.id, name: people.name, slug: people.slug, party: people.party, chamber: people.chamber })
     .from(people)
-    .where(where ?? sql`1=1`)
+    .where(and(where ?? sql`1=1`, notFoldedPersonId(people.id)))
     .orderBy(people.name)
     .limit(limit);
   return rows;

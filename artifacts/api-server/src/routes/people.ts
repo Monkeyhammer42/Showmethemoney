@@ -7,10 +7,39 @@ import {
   getPersonCommitteeRoles,
   getPersonRoles,
   getPersonCompanyAppointments,
+  keptPersonSlug,
+  getCombinedPersonPages,
 } from "@workspace/db/queries";
+import { db } from "@workspace/db";
+import { sql } from "drizzle-orm";
 import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
 const router: IRouter = Router();
+
+// A page folded into another by the duplicate checker: its address shows the page it was folded into.
+router.param("slug", async (req, _res, next, slug) => {
+  try {
+    const kept = await keptPersonSlug(String(slug));
+    if (kept && kept !== slug) req.params.slug = kept;
+  } catch {
+    // keep the address as given
+  }
+  next();
+});
+
+/** Person pages folded into this one by the duplicate checker, with the reasons. */
+router.get("/people/:slug/combined", async (req, res) => {
+  try {
+    const p = (await db.execute(sql`select id from people where slug = ${String(req.params.slug)} limit 1`)).rows[0] as { id: number } | undefined;
+    if (!p) {
+      res.status(404).json({ error: "Person not found" });
+      return;
+    }
+    res.json({ slug: req.params.slug, pages: await getCombinedPersonPages(Number(p.id)) });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
+  }
+});
 
 
 /** Roles (posts, committees, party, House) — optional ?from=YYYY-MM-DD&to=YYYY-MM-DD keeps overlapping roles. */

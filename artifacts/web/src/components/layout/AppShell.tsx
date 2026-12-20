@@ -4,7 +4,7 @@ import { SITE_NAME } from "@/lib/site";
 import { Link, useLocation } from "wouter";
 import { Container } from "../shared";
 import { HeaderSearch } from "./HeaderSearch";
-import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X, Hexagon, Landmark, ListChecks, Factory, Briefcase, Lightbulb, BarChart3, Vote, ChevronDown } from "lucide-react";
+import { Scale, BookOpen, Search, Info, MapPin, Network, Bookmark, Star, MessageSquareWarning, Menu, X, Hexagon, Landmark, ListChecks, Factory, Briefcase, Lightbulb, BarChart3, Vote, ChevronDown, CopyCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReportIssue } from "@/contexts/ReportIssueContext";
 
@@ -41,6 +41,7 @@ export function SiteHeader() {
     { href: "/suggested-links", label: "Suggested links", icon: Lightbulb, main: false },
     { href: "/money-over-time", label: "Money over time", icon: BarChart3, main: false },
     { href: "/votes", label: "Votes and links", icon: Vote, main: false },
+    { href: "/duplicate-checks", label: "Duplicate checks", icon: CopyCheck, main: false },
     { href: "/local", label: "Local", icon: MapPin, main: true },
     { href: "/my-investigations", label: "My investigations", icon: Bookmark, main: false },
     { href: "/my-watchlist", label: "My watchlist", icon: Star, main: false },
@@ -228,6 +229,7 @@ export function SiteFooter() {
             <ul className="space-y-2 text-sm">
               <li><Link href="/methodology" className={linkCls}>Methodology</Link></li>
               <li><Link href="/corrections" className={linkCls}>Corrections and review</Link></li>
+              <li><Link href="/duplicate-checks" className={linkCls}>Duplicate checks</Link></li>
               <li>
                 <button type="button" onClick={openDialog} className={cn(linkCls, "text-left min-h-[24px]")}>
                   Report an issue

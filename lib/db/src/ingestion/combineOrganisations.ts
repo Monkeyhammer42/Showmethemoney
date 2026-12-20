@@ -107,7 +107,13 @@ async function moveRows(tx: Ex, fromId: number, toId: number) {
 }
 
 /** Fold one page into another, inside a transaction, and log it. */
-export async function combineOrganisationInto(keptId: number, mergedId: number, basis: "companies_house" | "same_name", nameKey: string | null) {
+export async function combineOrganisationInto(
+  keptId: number,
+  mergedId: number,
+  basis: "companies_house" | "same_name" | "name_variant",
+  nameKey: string | null,
+  reasons?: string[],
+) {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Ex;
     const orgs = (await t.execute(sql`select id, org_type, companies_house_id from organisations where id in (${keptId}, ${mergedId})`)).rows as {
@@ -133,7 +139,8 @@ export async function combineOrganisationInto(keptId: number, mergedId: number, 
       );
     }
     await t.execute(
-      sql`insert into organisation_combines (merged_id, kept_id, basis, name_key, moved) values (${mergedId}, ${keptId}, ${basis}, ${nameKey}, ${JSON.stringify(moved)}::jsonb)`,
+      sql`insert into organisation_combines (merged_id, kept_id, basis, name_key, moved, reasons)
+          values (${mergedId}, ${keptId}, ${basis}, ${nameKey}, ${JSON.stringify(moved)}::jsonb, ${reasons ? JSON.stringify(reasons) : null}::jsonb)`,
     );
     // Open "possible duplicate" suggestions for this pair are settled by the combine.
     await t.execute(

@@ -14,6 +14,7 @@ import {
   listOrganisationCombines,
 } from "@workspace/db/queries";
 import { undoOrganisationCombine, runOrganisationCombines } from "@workspace/db/ingestion/combineOrganisations";
+import { undoPersonCombine } from "@workspace/db/ingestion/combinePeople";
 
 const router: IRouter = Router();
 
@@ -112,6 +113,20 @@ router.post("/admin/verification/organisation-combines/:id/undo", async (req, re
     }
     const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : undefined;
     res.json({ ok: true, ...(await undoOrganisationCombine(id, "admin", note)) });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Unknown error" });
+  }
+});
+
+/** "These are different": undo one person combine made by the duplicate checker; the checker keeps them apart from then on. */
+router.post("/admin/verification/person-combines/:id/undo", async (req, res) => {
+  try {
+    const id = parseNumber(req.params.id, NaN);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    res.json({ ok: true, ...(await undoPersonCombine(id, "admin")) });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : "Unknown error" });
   }

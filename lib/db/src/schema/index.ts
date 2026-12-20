@@ -29,3 +29,4 @@ export * from "./commons-votes";
 export * from "./archived-interests";
 export * from "./organisation-combines";
 export * from "./import-progress";
+export * from "./person-combines";

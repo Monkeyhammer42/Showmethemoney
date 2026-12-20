@@ -1,6 +1,7 @@
 import * as React from "react";
 import { OlderRegisterEntries } from "@/components/OlderRegisterEntries";
 import { ProfileSummary, CrossCheckLine } from "@/components/ProfileSummary";
+import { CombinedPages } from "@/components/CombinedPages";
 import { MoneyGlance } from "@/components/MoneyGlance";
 import { useParams } from "wouter";
 import { useGetPersonBySlug, getGetPersonBySlugQueryKey } from "@workspace/api-client-react";
@@ -259,6 +260,7 @@ export default function PersonProfile() {
         stats={stats}
       />
       <CrossCheckLine type="person" slug={person.slug} />
+      <CombinedPages kind="person" slug={person.slug} name={person.name} />
       <MoneyGlance type="person" slug={person.slug} />
       <ProfileSummary type="person" slug={person.slug} />
 

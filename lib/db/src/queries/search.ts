@@ -1,7 +1,7 @@
 import { db } from "../index";
 import { people } from "../schema/people";
 import { organisations } from "../schema/organisations";
-import { notFoldedId } from "./combines";
+import { notFoldedId, notFoldedPersonId } from "./combines";
 import { appgs } from "../schema/appgs";
 import { councils } from "../schema/local-government";
 import { records } from "../schema/records";
@@ -90,7 +90,7 @@ export async function globalSearch(query: string, opts?: GlobalSearchOpts): Prom
       subtitle: sql<string | null>`${people.party}`.as("subtitle"),
     })
     .from(people)
-    .where(peopleWhere ?? sql`1=0`)
+    .where(peopleWhere ? and(peopleWhere, notFoldedPersonId(people.id)) : sql`1=0`)
     .orderBy(matchOrder(people.name, query))
     .limit(25);
 
@@ -248,7 +248,7 @@ export async function getAutocompleteSuggestions(query: string): Promise<Autocom
       subtitle: sql<string | null>`${people.party}`.as("subtitle"),
     })
     .from(people)
-    .where(nameMatches(people.name, query))
+    .where(and(nameMatches(people.name, query), notFoldedPersonId(people.id)))
     .orderBy(matchOrder(people.name, query))
     .limit(5);
 

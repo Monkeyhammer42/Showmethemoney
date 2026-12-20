@@ -47,6 +47,7 @@
     "dedupe:ec-ref": "tsx ./src/dedupe-ec-refs.ts",
     "compact-storage": "tsx ./src/compact-storage.ts",
     "combine-organisations": "tsx ./src/combine-organisations.ts",
+    "check-duplicates": "tsx ./src/check-duplicates.ts",
     "backfill:external-ids": "tsx ./src/backfill-external-ids.ts",
     "test:importers": "node --import tsx --test src/lib/*.test.ts",
     "scout": "tsx ./src/scout.ts",

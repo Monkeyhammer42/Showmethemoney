@@ -7,6 +7,7 @@ import {
   keptOrganisationSlug,
   getOrganisationIdBySlug,
   getCombinedPages,
+  listDuplicateChecks,
 } from "@workspace/db/queries";
 import { fetchParliamentMemberSummary, fetchParliamentMemberActivity } from "../services/parliament-members-api";
 
@@ -185,6 +186,26 @@ router.get("/organisations/:slug", async (req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });
+  }
+});
+
+/** What the duplicate checker decided about each pair of pages it looked at, with its reasons. */
+router.get("/duplicate-checks", async (req, res) => {
+  try {
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+    const decision = str(req.query.decision);
+    const entityType = str(req.query.type);
+    res.json(
+      await listDuplicateChecks({
+        decision: decision && ["same", "different", "unsure"].includes(decision) ? decision : undefined,
+        entityType: entityType && ["person", "organisation"].includes(entityType) ? entityType : undefined,
+        q: str(req.query.q)?.slice(0, 100),
+        limit: Number(req.query.limit ?? 50),
+        offset: Number(req.query.offset ?? 0),
+      }),
+    );
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
   }
 });
 
