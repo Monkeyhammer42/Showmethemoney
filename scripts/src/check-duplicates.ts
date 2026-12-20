@@ -12,10 +12,10 @@ async function main() {
   const { results, summary } = await runDuplicateCheck({ dryRun, log: (s) => console.log(s) });
   const p = summary.people;
   const o = summary.organisations;
-  console.log(`People: ${p.same} same, ${p.different} different, ${p.unsure} not settled by the records.${dryRun ? "" : ` Combined ${p.combined}, failed ${p.failed}.`}`);
-  console.log(`Organisations: ${o.same} same, ${o.different} different, ${o.unsure} not settled by the records.${dryRun ? "" : ` Combined ${o.combined}, failed ${o.failed}.`}`);
+  console.log(`People: ${p.same} same, ${p.different} different, ${p.unsure} not settled by the records, ${p.grouped} linked (individual donors).${dryRun ? "" : ` Combined ${p.combined}, failed ${p.failed}.`}`);
+  console.log(`Organisations: ${o.same} same, ${o.different} different, ${o.unsure} not settled by the records, ${o.grouped} linked (individual donors).${dryRun ? "" : ` Combined ${o.combined}, failed ${o.failed}.`}`);
   const show = Number(process.env.SHOW ?? 60);
-  for (const d of ["same", "unsure", "different"] as const) {
+  for (const d of ["same", "unsure", "grouped", "different"] as const) {
     const list = results.filter((r) => r.decision === d);
     if (!list.length) continue;
     console.log(`\n${d.toUpperCase()} (${list.length}), first ${Math.min(show, list.length)}:`);

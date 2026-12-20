@@ -35,7 +35,7 @@ import { sql } from "drizzle-orm";
 import { combinePersonInto } from "./combinePeople";
 import { combineOrganisationInto, orgNameKey } from "./combineOrganisations";
 
-export type Decision = "same" | "different" | "unsure";
+export type Decision = "same" | "different" | "unsure" | "grouped";
 export type CheckResult = {
   entityType: "person" | "organisation";
   a: { id: number; name: string };
@@ -181,6 +181,8 @@ type Facts = {
   /** Electoral Commission donations to this page, by office named. */
   ec: Map<Body, { first: string; last: string; n: number }>;
   ecOther: string[];
+  /** Every role the Electoral Commission names for donations to this page, with first and last dates. */
+  ecRoles: Map<string, { first: string; last: string; n: number }>;
   recs: number;
 };
 
@@ -216,6 +218,17 @@ function overlapDays(a: Term[], b: Term[]): number {
   return most;
 }
 const SWITCH_DAYS = 90;
+/** The last day two lists of terms both cover, or null when they never overlap. */
+function latestOverlapEnd(a: Term[], b: Term[]): string | null {
+  let best: string | null = null;
+  for (const x of a)
+    for (const y of b) {
+      const s1 = [x.from ?? "0000", y.from ?? "0000"].sort()[1];
+      const e1 = [x.to ?? "9999", y.to ?? "9999"].sort()[0];
+      if (s1 < e1 && (!best || e1 > best)) best = e1;
+    }
+  return best === "9999" ? new Date().toISOString().slice(0, 10) : best;
+}
 
 // ---------------------------------------------------------------- official lookups
 
@@ -239,6 +252,45 @@ class Lookups {
     }
     this.west.set(mid, out);
     return out;
+  }
+
+  private westByName = new Map<string, { id: number; name: string }[] | null>();
+  /** Every UK Parliament member, past or present, whose name (titles ignored) is exactly this. */
+  async westminsterNamed(name: string) {
+    const k = personKey(name);
+    if (this.westByName.has(k)) return this.westByName.get(k)!;
+    const out: { id: number; name: string }[] = [];
+    let ok = true;
+    for (let skip = 0; skip < 100; skip += 20) {
+      const r = await this.fetchJson(`https://members-api.parliament.uk/api/Members/Search?Name=${encodeURIComponent(k)}&skip=${skip}&take=20`);
+      if (!r) {
+        ok = false;
+        break;
+      }
+      for (const it of (r.items ?? []) as any[]) {
+        const v = it.value;
+        if (v && personKey(String(v.nameDisplayAs ?? "")) === k) out.push({ id: Number(v.id), name: String(v.nameDisplayAs) });
+      }
+      if (skip + 20 >= Number(r.totalResults ?? 0)) break;
+    }
+    this.westByName.set(k, ok ? out : null);
+    return ok ? out : null;
+  }
+
+  private scotNames: Map<string, string[]> | null = null;
+  /** Every MSP, past or present, whose name (titles ignored) is exactly this: their Scottish Parliament person numbers. */
+  async scottishNamed(name: string) {
+    if (!this.scotNames) {
+      const r = await this.fetchJson("https://data.parliament.scot/api/members");
+      if (!r) return null;
+      this.scotNames = new Map();
+      for (const m of r as any[]) {
+        const [sur, first] = String(m.ParliamentaryName ?? "").split(",").map((x: string) => x.trim());
+        const full = personKey(`${m.PreferredName || first || ""} ${sur ?? ""}`);
+        this.scotNames.set(full, [...(this.scotNames.get(full) ?? []), String(m.PersonID)]);
+      }
+    }
+    return this.scotNames.get(personKey(name)) ?? [];
   }
 
   async scottish(personId: string) {
@@ -285,6 +337,7 @@ async function loadPeople(): Promise<Facts[]> {
     terms: null,
     ec: new Map(),
     ecOther: [],
+    ecRoles: new Map(),
     recs: Number(r.recs),
   }));
 }
@@ -304,6 +357,11 @@ async function loadEcFacts(people: Facts[]) {
       if (!p || !r.t || !r.date) continue;
       const b = bodyFromDoneeType(String(r.t));
       const d = new Date(r.date).toISOString().slice(0, 10);
+      const role = p.ecRoles.get(String(r.t)) ?? { first: d, last: d, n: 0 };
+      if (d < role.first) role.first = d;
+      if (d > role.last) role.last = d;
+      role.n++;
+      p.ecRoles.set(String(r.t), role);
       if (!b) {
         if (!p.ecOther.includes(String(r.t))) p.ecOther.push(String(r.t));
         continue;
@@ -370,9 +428,7 @@ async function decidePeople(a: Facts, b: Facts, all: Facts[], L: Lookups): Promi
     const reasons = [
       `The Electoral Commission lists ${ec.n} donation${ec.n === 1 ? "" : "s"} to “${donee.name}” as ${/^[aeiou]/i.test(w.member) || w.member === "MP" || w.member === "MSP" ? "an" : "a"} ${w.member}, from ${fmt(ec.first)} to ${fmt(ec.last)}.`,
     ];
-    if (donee.ec.size > 1 || donee.ecOther.length) {
-      return { decision: "unsure", strength: null, reasons: [...reasons, `The same page also has donations for another role (${[...donee.ecOther, ...[...donee.ec.keys()].filter((x) => x !== holder.body).map((x) => BODY_WORDS[x].member)].join(", ")}), so it may cover more than one person.`] };
-    }
+    if (donee.ec.size > 1 || donee.ecOther.length) continue; // several roles: rule 3 weighs them all
     if (!holder.terms?.length) {
       if (holder.body === "stormont" && holder.niId) {
         reasons.push(`The Northern Ireland Assembly lists “${holder.name}” as a current member (person ${holder.niId}). Its open data does not give start dates, so the dates could not be compared.`);
@@ -404,11 +460,22 @@ async function decidePeople(a: Facts, b: Facts, all: Facts[], L: Lookups): Promi
     const sideText = (p: Facts) =>
       `${p.mid != null ? `UK Parliament lists “${p.name}” (member ${p.mid})` : p.scotId ? `The Scottish Parliament lists “${p.name}” (person ${p.scotId})` : `The Northern Ireland Assembly lists “${p.name}” (person ${p.niId})`} in ${BODY_WORDS[p.body!].house}${p.terms?.length ? `, ${termText(p.terms)}` : ""}${partiesOf(p).length ? `, party: ${partiesOf(p).join(", then ")}` : ""}.`;
     reasons.push(sideText(a), sideText(b));
-    if (a.key !== b.key) return { decision: "unsure", strength: null, reasons: [...reasons, "The names are not written the same way."] };
     const fa = new Set(partiesOf(a).map(partyFamily).filter(Boolean));
     const fb = new Set(partiesOf(b).map(partyFamily).filter(Boolean));
     if (!fa.size || !fb.size) return { decision: "unsure", strength: null, reasons: [...reasons, "The party of one of them could not be found."] };
-    if (![...fa].some((x) => fb.has(x))) return { decision: "unsure", strength: null, reasons: [...reasons, "They are listed under different parties."] };
+    const sameParty = [...fa].some((x) => fb.has(x));
+    if (sameParty && a.key !== b.key) return { decision: "unsure", strength: null, reasons: [...reasons, "The names are not written the same way."] };
+    if (![...fa].some((x) => fb.has(x))) {
+      const now = (p: Facts) => !!p.terms?.some((t) => !t.to) || (p.body === "stormont" && !!p.niId);
+      if (a.key !== b.key || (now(a) && now(b))) {
+        return {
+          decision: "different",
+          strength: "inferred",
+          reasons: [...reasons, a.key !== b.key ? "The names are written differently and they are listed under different parties, so the records point to two people." : "They are listed under different parties and both sit now, so the records point to two people."],
+        };
+      }
+      return { decision: "unsure", strength: null, reasons: [...reasons, "They are listed under different parties."] };
+    }
     let timing: string;
     const ni = [a, b].find((p) => p.body === "stormont" && !p.terms?.length && p.niId);
     const other = ni === a ? b : a;
@@ -419,8 +486,11 @@ async function decidePeople(a: Facts, b: Facts, all: Facts[], L: Lookups): Promi
     } else {
       if (!a.terms?.length || !b.terms?.length) return { decision: "unsure", strength: null, reasons: [...reasons, "The dates one of them sat could not be found."] };
       const days = overlapDays(a.terms, b.terms);
-      if (days > SWITCH_DAYS) return { decision: "unsure", strength: null, reasons: [...reasons, "They sat at the same time for more than a few weeks, so the dates do not help tell them apart."] };
-      timing = days > 0 ? `The two terms overlap by only ${Math.round(days)} days, as happens when someone moves from one body to the other.` : "One term ended before the other began.";
+      const lastShared = latestOverlapEnd(a.terms, b.terms);
+      if (days > SWITCH_DAYS && lastShared && lastShared < "2017-01-01") {
+        timing = `Their terms overlap until ${fmt(lastShared)}; before 2017 a member could hold a Westminster and a devolved seat at the same time.`;
+      } else if (days > SWITCH_DAYS) return { decision: "unsure", strength: null, reasons: [...reasons, "They sat at the same time for more than a few weeks, so the dates do not help tell them apart."] };
+      else timing = days > 0 ? `The two terms overlap by only ${Math.round(days)} days, as happens when someone moves from one body to the other.` : "One term ended before the other began.";
     }
     for (const p of [a, b]) {
       const others = all.filter((o) => o.id !== a.id && o.id !== b.id && o.body === p.body && o.key === p.key);
@@ -429,6 +499,16 @@ async function decidePeople(a: Facts, b: Facts, all: Facts[], L: Lookups): Promi
     reasons.push(`The names and parties match. ${timing} Each body has only one member with this name.`);
     const kept = a.mid != null ? a : b.mid != null ? b : a.recs >= b.recs ? a : b;
     return { decision: "same", strength: "inferred", reasons, keptId: kept.id };
+  }
+
+  // Rule 3: Electoral Commission donations to a named person, and the one member who fits.
+  for (const [donee, holder] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    if (officeHolder(donee) || !donee.ecRoles.size || !officeHolder(holder) || !holder.body) continue;
+    const r3 = await ruleNameRoleDates(donee, holder, all, L);
+    if (r3) return r3;
   }
 
   // Two pages in the same body without numbers to compare, or two donation pages.
@@ -446,6 +526,121 @@ async function decidePeople(a: Facts, b: Facts, all: Facts[], L: Lookups): Promi
     }
   }
   return { decision: "unsure", strength: null, reasons: why.length ? why : ["The records do not settle it."] };
+}
+
+/** Roles the Electoral Commission names that do not need a seat in a parliament. */
+const SEAT_ROLE = (role: string) => bodyFromDoneeType(role);
+
+function roleText(role: string, r: { first: string; last: string; n: number }) {
+  const b = SEAT_ROLE(role);
+  const what = b ? BODY_WORDS[b].member : `“${role}”`;
+  return `${r.n} as ${b && /^(MP|MSP|a|e|i|o|u)/i.test(what) ? "an" : "a"} ${what} (${r.first === r.last ? fmt(r.first) : `${fmt(r.first)} to ${fmt(r.last)}`})`;
+}
+
+/**
+ * Rule 3. A page made only from Electoral Commission donations to a named person. The Commission
+ * gives no member number, but it gives the role (MP, MSP, party member, mayor, candidate…) and dates.
+ * Every member past or present of UK Parliament (and of the Scottish Parliament) with that name is
+ * looked up. The page is combined with one of them only when exactly one fits every role and date:
+ * a role that needs a seat (MP, MSP…) needs them to have sat in that body on those dates; any other
+ * role needs the dates to fall no more than five years before they first sat.
+ */
+async function ruleNameRoleDates(donee: Facts, holder: Facts, all: Facts[], L: Lookups): Promise<Omit<CheckResult, "entityType" | "a" | "b"> | null> {
+  if (donee.variant !== holder.variant) return null;
+  const roles = [...donee.ecRoles.entries()];
+  const reasons = [`The Electoral Commission lists donations to “${donee.name}”: ${roles.map(([k, v]) => roleText(k, v)).join("; ")}. It gives no member number.`];
+
+  // Everyone who could be this person: members on this site with the same name, and every UK
+  // Parliament or Scottish Parliament member past or present with that name.
+  const cands = new Map<string, Facts>();
+  for (const o of all) if (o.id !== donee.id && officeHolder(o) && o.variant === donee.variant) cands.set(`p${o.id}`, o);
+  const names = [...new Set([donee.name, holder.name])];
+  for (const n of names) {
+    const w = await L.westminsterNamed(n);
+    if (w == null) return { decision: "unsure", strength: null, reasons: [...reasons, "UK Parliament's member list could not be searched this time."] };
+    for (const m of w) {
+      if ([...cands.values()].some((c) => c.mid === m.id)) continue;
+      // A member not on this site: looked up so their dates can be compared.
+      cands.set(`w${m.id}`, { ...blankFacts(m.name), mid: m.id, body: null });
+    }
+    const sc = await L.scottishNamed(n);
+    for (const id of sc ?? []) if (![...cands.values()].some((c) => c.scotId === id)) cands.set(`s${id}`, { ...blankFacts(n), scotId: id, body: "holyrood" });
+  }
+  for (const c of cands.values()) await fillTerms(c, L);
+
+  const firstStart = (c: Facts) => (c.terms ?? []).map((t) => t.from).filter(Boolean).sort()[0] ?? null;
+  const fits = (c: Facts): string | null => {
+    for (const [role, r] of roles) {
+      const b = SEAT_ROLE(role);
+      if (b) {
+        if (c.body !== b) return `is not listed as ${b === "commons" ? "an MP" : `a ${BODY_WORDS[b].member}`}`;
+        if (c.body === "stormont" && !c.terms?.length) continue; // current members only, no dates
+        if (!c.terms?.length || !satOn(c.terms, r.first) || !satOn(c.terms, r.last)) return `did not sit in ${BODY_WORDS[b].house} on those dates`;
+      } else {
+        const f = firstStart(c);
+        if (f && Date.parse(r.first) < Date.parse(f) - 5 * 365 * 864e5) return `first sat in ${f.slice(0, 4)}, more than five years after the first donation`;
+      }
+    }
+    return null;
+  };
+  const ok: Facts[] = [];
+  const not: string[] = [];
+  for (const c of cands.values()) {
+    const why = fits(c);
+    const label = c.mid != null ? `UK Parliament member ${c.mid}` : c.scotId ? `Scottish Parliament person ${c.scotId}` : `Northern Ireland Assembly person ${c.niId}`;
+    if (why) not.push(`${label} ${why}`);
+    else ok.push(c);
+  }
+  const labelOf = (c: Facts) => (c.mid != null ? `UK Parliament member ${c.mid}` : c.scotId ? `Scottish Parliament person ${c.scotId}` : `Northern Ireland Assembly person ${c.niId}`);
+  if (ok.length === 1 && ok[0] !== holder) {
+    if (ok[0].id > 0) return null; // another page on this site fits: decided with that page
+    return {
+      decision: "different",
+      strength: "inferred",
+      reasons: [...reasons, `Only ${labelOf(ok[0])}, who has no page here yet, fits every role and date. This page (${labelOf(holder)}) ${fits(holder) ?? "does not"}.`],
+    };
+  }
+  if (ok.length !== 1) {
+    const n = cands.size;
+    return {
+      decision: "unsure",
+      strength: null,
+      reasons: [
+        ...reasons,
+        ok.length > 1
+          ? `${ok.length} members with that name fit those roles and dates, so the records do not say which one it is.`
+          : `None of the ${n} member${n === 1 ? "" : "s"} with that name fits every role and date${not.length ? ` (${not.join("; ")})` : ""}.`,
+      ],
+    };
+  }
+  const label = holder.mid != null ? `UK Parliament member ${holder.mid}` : holder.scotId ? `Scottish Parliament person ${holder.scotId}` : `Northern Ireland Assembly person ${holder.niId}`;
+  reasons.push(
+    cands.size === 1
+      ? `UK Parliament and the Scottish Parliament list only one member, past or present, named “${holder.name}”: ${label}${holder.terms?.length ? `, who sat ${termText(holder.terms)}` : ""}.`
+      : `Of the ${cands.size} members, past or present, with that name, only ${label} fits every role and date${holder.terms?.length ? ` (sat ${termText(holder.terms)})` : ""}. The others: ${not.join("; ")}.`,
+  );
+  if (donee.key !== holder.key) reasons.push(`The names are written differently (“${donee.name}” / “${holder.name}”).`);
+  reasons.push("This rests on the name, the roles and the dates, not on a shared number.");
+  return { decision: "same", strength: "inferred", reasons, keptId: holder.id };
+}
+
+function blankFacts(name: string): Facts {
+  return {
+    id: -1,
+    name,
+    key: personKey(name),
+    variant: personVariantKey(name),
+    party: null,
+    body: null,
+    mid: null,
+    scotId: null,
+    niId: null,
+    terms: null,
+    ec: new Map(),
+    ecOther: [],
+    ecRoles: new Map(),
+    recs: 0,
+  };
 }
 
 // ---------------------------------------------------------------- deciding (organisations)
@@ -475,10 +670,22 @@ function decideOrgs(a: Org, b: Org): Omit<CheckResult, "entityType" | "a" | "b">
   }
   const types = [a.org_type, b.org_type].map((t) => t ?? "");
   if (types.some((t) => INDIVIDUAL.test(t))) {
-    return { decision: "unsure", strength: null, reasons: ["At least one page is an individual donor. Individuals are grouped by name, never combined."] };
+    if (types.every((t) => INDIVIDUAL.test(t)) && orgCompactKey(a.name) === orgCompactKey(b.name)) {
+      return {
+        decision: "grouped",
+        strength: "inferred",
+        reasons: [
+          `Both are individual donors and the names differ only in spacing or punctuation (“${a.name}” / “${b.name}”).`,
+          "Individual donors are never combined: the two pages are linked as possibly the same person (inferred), and that link shows when links matched by name are switched on.",
+        ],
+      };
+    }
+    return { decision: "unsure", strength: null, reasons: ["One page is an individual donor and the other is not, so they are kept apart."] };
   }
   const companyWord = /\b(ltd|limited|plc|llp|lp|group|holdings|services|council|association|trust|foundation|union|party|society)\b/i;
-  if (orgCompactKey(a.name) === orgCompactKey(b.name) && (types.some((t) => BODY.test(t)) || companyWord.test(a.name) || companyWord.test(b.name))) {
+  // Capitals or full stops in a short form ("J.P. Morgan", "Make UK") mark a body's name, not a person's.
+  const bodyMark = (n: string) => companyWord.test(n) || /\b[A-Z]{2,}\b|\b[A-Z]\.[A-Z]\.|[a-z][A-Z]{2}/.test(n);
+  if (orgCompactKey(a.name) === orgCompactKey(b.name) && (types.some((t) => BODY.test(t)) || bodyMark(a.name) || bodyMark(b.name))) {
     const kept = a.ch ? a : b.ch ? b : a.recs >= b.recs ? a : b;
     return {
       decision: "same",
@@ -525,8 +732,8 @@ export async function runDuplicateCheck(opts: { dryRun?: boolean; log?: (s: stri
   const L = new Lookups(opts.fetchJson ?? defaultFetchJson);
   const results: CheckResult[] = [];
   const summary: DuplicateCheckSummary = {
-    people: { same: 0, different: 0, unsure: 0, combined: 0, failed: 0 },
-    organisations: { same: 0, different: 0, unsure: 0, combined: 0, failed: 0 },
+    people: { same: 0, different: 0, unsure: 0, grouped: 0, combined: 0, failed: 0 },
+    organisations: { same: 0, different: 0, unsure: 0, grouped: 0, combined: 0, failed: 0 },
   };
   const undone = new Set(
     ((await db.execute(sql`
@@ -557,6 +764,29 @@ export async function runDuplicateCheck(opts: { dryRun?: boolean; log?: (s: stri
           summary.people[d.decision]++;
           if (d.decision === "same" && d.keptId) gone.add(d.keptId === a.id ? b.id : a.id);
         }
+    }
+  }
+
+  // A page combined with one member is not the same as another member it was first compared with.
+  const keptOf = new Map<number, { id: number; name: string }>();
+  for (const r of results) if (r.entityType === "person" && r.decision === "same" && r.keptId) {
+    const kept = r.keptId === r.a.id ? r.a : r.b;
+    keptOf.set(r.keptId === r.a.id ? r.b.id : r.a.id, kept);
+  }
+  for (const r of results) {
+    if (r.entityType !== "person" || r.decision !== "unsure") continue;
+    for (const [m, o] of [
+      [r.a, r.b],
+      [r.b, r.a],
+    ] as const) {
+      const k = keptOf.get(m.id);
+      if (!k || k.id === o.id) continue;
+      summary.people.unsure--;
+      summary.people.different++;
+      r.decision = "different";
+      r.strength = "inferred";
+      r.reasons = [`“${m.name}” was matched to “${k.name}” (see that check), so it is not this page.`];
+      break;
     }
   }
 

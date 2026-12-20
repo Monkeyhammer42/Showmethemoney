@@ -197,7 +197,7 @@ router.get("/duplicate-checks", async (req, res) => {
     const entityType = str(req.query.type);
     res.json(
       await listDuplicateChecks({
-        decision: decision && ["same", "different", "unsure"].includes(decision) ? decision : undefined,
+        decision: decision && ["same", "different", "unsure", "grouped"].includes(decision) ? decision : undefined,
         entityType: entityType && ["person", "organisation"].includes(entityType) ? entityType : undefined,
         q: str(req.query.q)?.slice(0, 100),
         limit: Number(req.query.limit ?? 50),

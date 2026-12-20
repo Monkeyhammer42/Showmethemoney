@@ -6,7 +6,7 @@ import { Container, PageIntro } from "@/components/shared";
 type Item = {
   id: number;
   entityType: "person" | "organisation";
-  decision: "same" | "different" | "unsure";
+  decision: "same" | "different" | "unsure" | "grouped";
   strength: "verified" | "inferred" | null;
   reasons: string[];
   checkedAt: string;
@@ -19,12 +19,14 @@ const DECISIONS: { id: "" | Item["decision"]; label: string }[] = [
   { id: "", label: "All" },
   { id: "same", label: "Combined" },
   { id: "unsure", label: "Kept apart: records do not settle it" },
-  { id: "different", label: "Kept apart: official records show two" },
+  { id: "grouped", label: "Linked, not combined (individual donors)" },
+  { id: "different", label: "Kept apart: records show two" },
 ];
 
 function decisionText(i: Item) {
   if (i.decision === "same") return i.strength === "verified" ? "Combined (verified)" : "Combined (inferred)";
-  if (i.decision === "different") return i.strength === "verified" ? "Kept apart: two in official records" : "Kept apart";
+  if (i.decision === "grouped") return "Linked as possibly the same (inferred)";
+  if (i.decision === "different") return i.strength === "verified" ? "Kept apart: two in official records (verified)" : "Kept apart: records point to two (inferred)";
   return "Kept apart: not settled";
 }
 
@@ -81,7 +83,10 @@ export default function DuplicateChecks() {
                 <th scope="col" className="pr-4">
                   Kept apart: records do not settle it
                 </th>
-                <th scope="col">Kept apart: official records show two</th>
+                <th scope="col" className="pr-4">
+                  Kept apart: records show two
+                </th>
+                <th scope="col">Linked, not combined (individual donors)</th>
               </tr>
             </thead>
             <tbody>
@@ -92,7 +97,8 @@ export default function DuplicateChecks() {
                   </th>
                   <td className="pr-4">{count(t, "same")}</td>
                   <td className="pr-4">{count(t, "unsure")}</td>
-                  <td>{count(t, "different")}</td>
+                  <td className="pr-4">{count(t, "different")}</td>
+                  <td>{count(t, "grouped")}</td>
                 </tr>
               ))}
             </tbody>

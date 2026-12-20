@@ -257,7 +257,7 @@ export async function listDuplicateChecks(opts: { decision?: string; entityType?
         case when d.entity_type = 'person' then (select slug from people where id = d.entity_id_low) else (select slug from organisations where id = d.entity_id_low) end a_slug,
         case when d.entity_type = 'person' then (select slug from people where id = d.entity_id_high) else (select slug from organisations where id = d.entity_id_high) end b_slug
       from duplicate_checks d where ${where}
-      order by case d.decision when 'same' then 0 when 'unsure' then 1 else 2 end, lower(d.name_low), d.id
+      order by case d.decision when 'same' then 0 when 'unsure' then 1 when 'grouped' then 2 else 3 end, lower(d.name_low), d.id
       limit ${limit} offset ${offset}`)).rows as any[];
     return {
       counts,
@@ -265,7 +265,7 @@ export async function listDuplicateChecks(opts: { decision?: string; entityType?
       items: items.map((r) => ({
         id: Number(r.id),
         entityType: r.entity_type as "person" | "organisation",
-        decision: r.decision as "same" | "different" | "unsure",
+        decision: r.decision as "same" | "different" | "unsure" | "grouped",
         strength: (r.strength ?? null) as "verified" | "inferred" | null,
         reasons: Array.isArray(r.reasons) ? r.reasons.map(String) : [],
         checkedAt: new Date(r.checked_at).toISOString(),

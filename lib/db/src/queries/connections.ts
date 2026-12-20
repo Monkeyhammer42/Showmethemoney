@@ -455,8 +455,10 @@ async function buildGraph(): Promise<Graph> {
       where o.org_type = 'Individual donor' and ${notFolded("o")}`);
     const byName = new Map<string, string[]>();
     for (const r of donors.rows as { id: number; name: string }[]) {
-      const k = plainName(r.name);
-      if (k.split(" ").length < 2) continue;
+      const k0 = plainName(r.name);
+      if (k0.split(" ").length < 2) continue;
+      // Spaces left out, so "Adrian R B Johnson" and "Adrian RB Johnson" are grouped too.
+      const k = k0.replace(/ /g, "");
       const key = `organisation:${r.id}`;
       if (!g.nodes.has(key)) continue;
       byName.set(k, [...(byName.get(k) ?? []), key]);
