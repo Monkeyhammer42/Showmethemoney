@@ -222,6 +222,7 @@ export function LinkMap({ rootKey, name }: { rootKey: string; name: string }) {
             const n = state.nodes[k];
             if (n && !n.expanded && n.depth < MAX_DEPTH && n.total > 1) grow(k, perOpen);
           }}
+          onFit={() => setZoom(1)}
           controls={
             <Controls
               visible={visible}
@@ -331,6 +332,7 @@ function Web({
   selected,
   loading,
   onChoose,
+  onFit,
   controls,
   panel,
 }: {
@@ -343,10 +345,33 @@ function Web({
   selected: string | null;
   loading: Set<string>;
   onChoose: (k: string) => void;
+  onFit: () => void;
   controls: React.ReactNode;
   panel: React.ReactNode;
 }) {
   const [hover, setHover] = React.useState<string | null>(null);
+  const [tilt, setTilt] = React.useState(0);
+  const [spin, setSpin] = React.useState(0);
+  const MAX_TILT = 1.05;
+  const drag = React.useRef<{ x: number; y: number; tilt: number; spin: number; moved: boolean; id: number } | null>(null);
+  const dragged = React.useRef(false);
+  const anim = React.useRef(0);
+  const animateTo = (t: number, sp: number) => {
+    cancelAnimationFrame(anim.current);
+    const t0 = tilt;
+    const s0 = spin;
+    const start = performance.now();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = (now: number) => {
+      const f = reduce ? 1 : Math.min(1, (now - start) / 450);
+      const e = f * (2 - f);
+      setTilt(t0 + (t - t0) * e);
+      setSpin(s0 + (sp - s0) * e);
+      if (f < 1) anim.current = requestAnimationFrame(step);
+    };
+    anim.current = requestAnimationFrame(step);
+  };
+  React.useEffect(() => () => cancelAnimationFrame(anim.current), []);
   // Radial tree: each name gets a slice of the circle in proportion to how many names hang off it.
   const kids = new Map<string, WNode[]>();
   for (const n of visible) if (n.parent) kids.set(n.parent, [...(kids.get(n.parent) ?? []), n]);
@@ -361,11 +386,12 @@ function Web({
   w(state.root);
   const R1 = phone ? 120 : 190;
   const RS = phone ? 110 : 160;
+  const layerGap = RS * 1.1;
   const radius = (d: number) => (d === 0 ? 0 : R1 + (d - 1) * RS);
-  const pos = new Map<string, { x: number; y: number; a: number }>();
+  const flat = new Map<string, { x: number; y: number; z: number }>();
   const place = (k: string, a0: number, a1: number, d: number) => {
     const a = (a0 + a1) / 2;
-    pos.set(k, d === 0 ? { x: 0, y: 0, a: -Math.PI / 2 } : { x: Math.cos(a) * radius(d), y: Math.sin(a) * radius(d), a });
+    flat.set(k, d === 0 ? { x: 0, y: 0, z: 0 } : { x: Math.cos(a) * radius(d), y: Math.sin(a) * radius(d), z: d * layerGap });
     const c = kids.get(k) ?? [];
     const total = weight.get(k) ?? 1;
     let s = a0;
@@ -378,17 +404,39 @@ function Web({
   };
   place(state.root, -Math.PI / 2, (3 * Math.PI) / 2, 0);
 
+  // Cone: each step is a ring lower down. Tilt 0 looks straight down (flat); more tilt shows the layers
+  // as a cone with the middle name at the top. Spin turns it round.
+  const cos = Math.cos(tilt);
+  const sin = Math.sin(tilt);
+  const project = (x: number, y: number, z: number) => {
+    const xr = x * Math.cos(spin) - y * Math.sin(spin);
+    const yr = x * Math.sin(spin) + y * Math.cos(spin);
+    return { x: xr, y: yr * cos + z * sin };
+  };
+  const pos = new Map<string, { x: number; y: number; right: boolean }>();
+  for (const [key, f] of flat) {
+    const q = project(f.x, f.y, f.z);
+    pos.set(key, { ...q, right: q.x >= -0.01 });
+  }
+  const turned = tilt > 0.001 || Math.abs(spin) > 0.001;
+  // Fingers turn the picture when it fits the screen or is in cone view; otherwise they move around it.
+  const canTouchTurn = zoom <= 1 || tilt > 0.05;
+
   // Fit the picture to where the names are, leaving room for labels at the sides.
   const fontPx = phone ? 11 : 12;
   const chars = phone ? 12 : 24;
-  const labelPx = Math.round(chars * fontPx * 0.58) + 14;
+  // A phone has little width to spare, so it keeps only a little room at the sides; labels that would not fit are left off.
+  const labelPx = phone ? 34 : Math.round(chars * fontPx * 0.58) + 14;
   const padPx = 24;
   const xs = [...pos.values()].map((p) => p.x);
   const ys = [...pos.values()].map((p) => p.y);
-  const minX = Math.min(...xs, -R1 * 0.6);
-  const maxX = Math.max(...xs, R1 * 0.6);
-  const minY = Math.min(...ys, -R1 * 0.6);
-  const maxY = Math.max(...ys, R1 * 0.6);
+  // While tilted or spun, fit the whole cone so the picture does not jump about as it turns.
+  const maxDepth = Math.max(...visible.map((n) => n.depth));
+  const rMax = Math.max(radius(maxDepth), R1 * 0.6);
+  const minX = turned ? -rMax : Math.min(...xs, -R1 * 0.6);
+  const maxX = turned ? rMax : Math.max(...xs, R1 * 0.6);
+  const minY = turned ? -rMax * cos : Math.min(...ys, -R1 * 0.6);
+  const maxY = turned ? rMax * cos + maxDepth * layerGap * sin : Math.max(...ys, R1 * 0.6);
   const shownW = Math.round(Math.max(260, width - 30) * zoom);
   const usable = Math.max(shownW * 0.35, shownW - 2 * labelPx);
   const k = (maxX - minX) / usable; // viewBox units per screen pixel, so text and dots stay the same size on screen
@@ -423,20 +471,35 @@ function Web({
     n.depth === 0 ? 0 : n.node.key === selected || n.node.key === hover ? 1 : pathBack.has(n.node.key) ? 2 : nearSelected.has(n.node.key) ? 3 : n.depth === 1 ? 4 : n.expanded ? 5 : 6 + n.depth;
   const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
   const labelled = new Set<string>();
+  // Which side each label sits, and where the middle name's label is centred (moved in if it would run off).
+  const side = new Map<string, boolean>();
+  let rootLabelX = 0;
+  const vbRight = vbX + vbW;
+  const fits = (b: { x0: number; x1: number }) => b.x0 >= vbX && b.x1 <= vbRight;
   for (const n of [...visible].sort((a, b) => rank(a) - rank(b) || a.depth - b.depth)) {
     const p = pos.get(n.node.key)!;
     const w = labelOf(n).length * fontPx * 0.58 * k;
     const h = fontPx * 1.25 * k;
     const r = (n.depth === 0 ? 1.8 : 1) * dot;
-    const right = Math.cos(p.a) >= -0.01;
-    const b =
-      n.depth === 0
-        ? { x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y + r, y1: p.y + r + h * 1.3 }
-        : right
-          ? { x0: p.x + r + 4 * k, x1: p.x + r + 4 * k + w, y0: p.y - h / 2, y1: p.y + h / 2 }
-          : { x0: p.x - r - 4 * k - w, x1: p.x - r - 4 * k, y0: p.y - h / 2, y1: p.y + h / 2 };
     const must = rank(n) <= 1;
-    if (must || !boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)) {
+    const box = (right: boolean) =>
+      right
+        ? { x0: p.x + r + 4 * k, x1: p.x + r + 4 * k + w, y0: p.y - h / 2, y1: p.y + h / 2 }
+        : { x0: p.x - r - 4 * k - w, x1: p.x - r - 4 * k, y0: p.y - h / 2, y1: p.y + h / 2 };
+    let b: { x0: number; x1: number; y0: number; y1: number };
+    if (n.depth === 0) {
+      rootLabelX = Math.min(Math.max(p.x, vbX + w / 2), vbRight - w / 2);
+      b = { x0: rootLabelX - w / 2, x1: rootLabelX + w / 2, y0: p.y + r, y1: p.y + r + h * 1.3 };
+    } else {
+      let right = p.right;
+      b = box(right);
+      if (!fits(b) && fits(box(!right))) {
+        right = !right;
+        b = box(right);
+      }
+      side.set(n.node.key, right);
+    }
+    if (must || (fits(b) && !boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0))) {
       boxes.push(b);
       labelled.add(n.node.key);
     }
@@ -445,6 +508,36 @@ function Web({
   return (
     <figure className="min-w-0 border border-[#b1b4b6] bg-white p-3">
       {controls}
+      <div className="mb-2 flex flex-wrap items-center gap-2" role="group" aria-label="Turn the picture">
+        <button type="button" className="btn-bevel !py-1 text-sm" aria-pressed={tilt > 0.05} onClick={() => {
+            if (tilt <= 0.05 && phone) onFit();
+            animateTo(tilt > 0.05 ? 0 : 0.85, tilt > 0.05 ? 0 : spin);
+          }}>
+          {tilt > 0.05 ? "Flat view" : "Cone view (layers)"}
+        </button>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm">
+          Tilt
+          <input
+            type="range"
+            min={0}
+            max={MAX_TILT}
+            step={0.05}
+            value={tilt}
+            onChange={(e) => setTilt(Number(e.target.value))}
+            aria-valuetext={tilt < 0.05 ? "flat" : `${Math.round((tilt / MAX_TILT) * 100)}% tilted`}
+            className="w-28"
+          />
+        </label>
+        <button type="button" className="btn-bevel !py-1 text-sm" onClick={() => animateTo(tilt, spin - Math.PI / 6)}>
+          Turn left
+        </button>
+        <button type="button" className="btn-bevel !py-1 text-sm" onClick={() => animateTo(tilt, spin + Math.PI / 6)}>
+          Turn right
+        </button>
+        <span className="text-xs text-[#505a5f]">
+          {canTouchTurn ? "Or drag the picture: up and down to tilt, left and right to turn." : "Use the slider and buttons to turn it, or drag with a mouse."}
+        </span>
+      </div>
       <div ref={scroller} className="max-h-[80vh] overflow-auto border border-[#e5e6e7]" tabIndex={zoom > 1 ? 0 : undefined} aria-label={zoom > 1 ? "Picture, scroll to move around" : undefined}>
         <svg
           width={shownW}
@@ -452,7 +545,41 @@ function Web({
           viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
           role="group"
           aria-label={`Web of links from ${state.nodes[state.root].node.name}: ${visible.length} names. Each name can be chosen. They are also listed below.`}
-          className="block"
+          className="block select-none"
+          style={{ touchAction: canTouchTurn ? "none" : "auto", cursor: drag.current?.moved ? "grabbing" : "grab" }}
+          onPointerDown={(e) => {
+            if (!canTouchTurn && e.pointerType !== "mouse") return;
+            cancelAnimationFrame(anim.current);
+            drag.current = { x: e.clientX, y: e.clientY, tilt, spin, moved: false, id: e.pointerId };
+            dragged.current = false;
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d || d.id !== e.pointerId) return;
+            const dx = e.clientX - d.x;
+            const dy = e.clientY - d.y;
+            if (!d.moved && Math.hypot(dx, dy) < 6) return;
+            if (!d.moved) {
+              d.moved = true;
+              (e.currentTarget as Element).setPointerCapture(e.pointerId);
+            }
+            setSpin(d.spin + dx * 0.008);
+            setTilt(Math.max(0, Math.min(MAX_TILT, d.tilt + dy * 0.006)));
+          }}
+          onPointerUp={() => {
+            dragged.current = !!drag.current?.moved;
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+          onClickCapture={(e) => {
+            // A drag that ends on a name is not a choice of that name.
+            if (dragged.current) {
+              e.stopPropagation();
+              dragged.current = false;
+            }
+          }}
         >
           <defs>
             {(["tree", "across", "on"] as const).map((t) => (
@@ -464,7 +591,7 @@ function Web({
           {[...new Set(visible.map((n) => n.depth))]
             .filter((d) => d > 0)
             .map((d) => (
-              <circle key={d} cx={0} cy={0} r={radius(d)} fill="none" stroke="#e5e6e7" strokeWidth={k} />
+              <ellipse key={d} cx={0} cy={d * layerGap * sin} rx={radius(d)} ry={radius(d) * cos} fill="none" stroke={turned ? "#d0d2d3" : "#e5e6e7"} strokeWidth={k} />
             ))}
           {edges.map((e) => {
             const a = pos.get(e.from);
@@ -487,7 +614,10 @@ function Web({
             const colour = on ? "#0b0c0c" : e.tree ? "#1d70b8" : "#6a4ce2";
             const marker = on ? "on" : e.tree ? "tree" : "across";
             // Links across branches bend toward the middle so they are not mistaken for the branches.
-            const d = e.tree ? `M${sx},${sy} L${ex},${ey}` : `M${sx},${sy} Q${((sx + ex) / 2) * 0.55},${((sy + ey) / 2) * 0.55} ${ex},${ey}`;
+            const fa = flat.get(e.from)!;
+            const fb = flat.get(e.to)!;
+            const c = project(((fa.x + fb.x) / 2) * 0.55, ((fa.y + fb.y) / 2) * 0.55, (fa.z + fb.z) / 2);
+            const d = e.tree ? `M${sx},${sy} L${ex},${ey}` : `M${sx},${sy} Q${c.x},${c.y} ${ex},${ey}`;
             const width = (1.25 + Math.min(3, Math.log10(1 + e.link.recordCount) * 1.5)) * k * (on ? 1.6 : 1);
             return (
               <path
@@ -503,10 +633,11 @@ function Web({
               />
             );
           })}
-          {visible.map((n) => {
+          {/* Names nearer the front (lower on screen) are drawn last, so they sit on top. */}
+          {[...visible].sort((x, y) => pos.get(x.node.key)!.y - pos.get(y.node.key)!.y).map((n) => {
             const p = pos.get(n.node.key)!;
             const isRoot = n.depth === 0;
-            const right = Math.cos(p.a) >= -0.01;
+            const right = side.get(n.node.key) ?? p.right;
             const sel = selected === n.node.key;
             const onPath = pathBack.has(n.node.key);
             const busy = loading.has(n.node.key);
@@ -557,7 +688,7 @@ function Web({
                 )}
                 {busy && <circle cx={p.x} cy={p.y} r={r * 0.45} fill="#1d70b8" className="animate-pulse" />}
                 {showLabel && <text
-                  x={isRoot ? p.x : p.x + (right ? r + 5 * k : -(r + 5 * k))}
+                  x={isRoot ? rootLabelX : p.x + (right ? r + 5 * k : -(r + 5 * k))}
                   y={isRoot ? p.y + r + font * 1.3 : p.y + font * 0.35}
                   textAnchor={isRoot ? "middle" : right ? "start" : "end"}
                   fontSize={isRoot ? font * 1.1 : font}
