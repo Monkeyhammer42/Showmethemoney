@@ -1,23 +1,47 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
-import { fetchConnections, formatAmount, linkGroup, nodeHref, type ConnectionLink, type LinkGroup } from "@/lib/connections";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { ChevronRight, Loader2, Minus, Plus, RotateCcw, Undo2 } from "lucide-react";
+import {
+  fetchBusiestConnections,
+  fetchLinksBetween,
+  formatAmount,
+  linkGroup,
+  nodeHref,
+  recordWord,
+  type ConnectionLink,
+  type ConnectionNode,
+  type ConnectionsResponse,
+} from "@/lib/connections";
+import { LinkFacts, NodeMeta } from "./LinkFacts";
 
-const GROUP: Record<LinkGroup, { label: (n: string) => string; color: string }> = {
-  in: { label: (n) => `Going to ${n} (gave money, gifts or support to it, or hold a role or shares in it)`, color: "#257de0" },
-  out: { label: (n) => `Going from ${n} (it gave to these, or holds a role or shares in them)`, color: "#f47230" },
-  both: { label: () => "Both ways", color: "#6a4ce2" },
-  none: { label: () => "Named in the same records", color: "#505a5f" },
+const MAX_DEPTH = 7;
+const MAX_NODES = 150;
+const FETCH = 60;
+
+type WNode = {
+  node: ConnectionNode;
+  depth: number;
+  parent: string | null;
+  /** The link to the parent was matched by name only. */
+  viaInferred: boolean;
+  expanded: boolean;
+  /** Names it links to that are not on the picture yet. */
+  more: number;
+  total: number;
 };
-const ORDER: LinkGroup[] = ["in", "both", "out", "none"];
+type WState = { root: string; nodes: Record<string, WNode> };
+
+const busyKey = (k: string) => ["connections-busy", k, FETCH];
 
 /**
- * A small picture of one name's links: the name in the middle, linked names around it.
- * Arrows show which way the records go; thicker lines mean more records; dashed lines are
- * matched by name only. Every name is a link to its page. The full list is underneath.
+ * A web of links you can grow. The chosen name is in the middle and its busiest links are round it
+ * (step 1). Choose any name to add its own links as the next ring out, up to 7 steps. Lines are also
+ * drawn between any two names on the picture that have a record in common, so links across branches
+ * show. Arrows show which way the record says money, a gift, support, shares or a role went.
  */
 export function LinkMap({ rootKey, name }: { rootKey: string; name: string }) {
-  const [, navigate] = useLocation();
+  const qc = useQueryClient();
   const wrap = React.useRef<HTMLDivElement>(null);
   const [width, setWidth] = React.useState(760);
   React.useEffect(() => {
@@ -26,150 +50,723 @@ export function LinkMap({ rootKey, name }: { rootKey: string; name: string }) {
     ro.observe(wrap.current);
     return () => ro.disconnect();
   }, []);
-  const q = useQuery({
-    queryKey: ["connections", rootKey, 0, 500],
-    queryFn: () => fetchConnections(rootKey, 0, 500),
-    staleTime: 5 * 60_000,
-  });
-  const [hover, setHover] = React.useState<string | null>(null);
-
-  const links = q.data?.links ?? [];
-  const total = q.data?.total ?? links.length;
-  return <div ref={wrap} className="min-w-0">{q.data && links.length > 0 ? Drawing() : null}</div>;
-
-  function Drawing() {
-
   const phone = width < 560;
-  const max = phone ? 10 : 20;
-  // The links with the most records are drawn; ties A to Z. Everything is in the list below.
-  const picked = [...links]
-    .sort((a, b) => b.recordCount - a.recordCount || a.node.name.localeCompare(b.node.name))
-    .slice(0, max)
-    .sort((a, b) => ORDER.indexOf(linkGroup(a)) - ORDER.indexOf(linkGroup(b)) || a.node.name.localeCompare(b.node.name));
+  const perOpen = phone ? 4 : 6;
+  // Measured when the picture starts, so a phone gets a smaller first ring even before the first resize.
+  const ringSize = () => ((wrap.current?.clientWidth ?? width) < 560 ? 8 : 14);
 
-  // On a phone the labels need room at both sides, so the ring is smaller and the picture only as tall as it needs.
-  const R = phone ? Math.max(60, Math.min(width / 2 - 100, 150)) : Math.min(width / 2 - 190, 190);
-  const H = phone ? 2 * R + 70 : 460;
-  const cx = width / 2;
-  const cy = phone ? H / 2 + 12 : H / 2;
-  const dot = phone ? 14 : 28;
-  const maxRec = Math.max(...picked.map((l) => l.recordCount), 1);
-  const labelChars = phone ? 12 : 26;
-  const cut = (s: string) => (s.length > labelChars ? s.slice(0, labelChars - 1) : s);
-  const more = (s: string) => s.length > labelChars;
-  const nodes = picked.map((l, i) => {
-    const a = -Math.PI / 2 + (i / picked.length) * Math.PI * 2;
-    return { l, a, x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R, g: linkGroup(l) };
+  const [history, setHistory] = React.useState<{ key: string; name: string }[]>([]);
+  const [state, setState] = React.useState<WState | null>(null);
+  const [selected, setSelected] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState<Set<string>>(new Set());
+  const [error, setError] = React.useState<string | null>(null);
+  const [showInferred, setShowInferred] = React.useState(true);
+  const [zoom, setZoom] = React.useState(1);
+  // A phone screen is too narrow for the names, so start bigger; swipe inside the picture to move around.
+  React.useEffect(() => setZoom(phone ? 1.8 : 1), [phone]);
+  const [announce, setAnnounce] = React.useState("");
+
+  const getLinks = React.useCallback(
+    (k: string) => qc.fetchQuery<ConnectionsResponse>({ queryKey: busyKey(k), queryFn: () => fetchBusiestConnections(k, FETCH), staleTime: 5 * 60_000 }),
+    [qc],
+  );
+
+  /** Add up to n of the busiest names linked to k that are not on the picture yet. */
+  const grow = React.useCallback(
+    async (k: string, n: number, base?: WState) => {
+      setLoading((s) => new Set(s).add(k));
+      setError(null);
+      try {
+        const data = await getLinks(k);
+        let added = 0;
+        setState((prev) => {
+          const st = base ?? prev;
+          if (!st || !st.nodes[k]) return prev;
+          const nodes = { ...st.nodes };
+          const here = nodes[k];
+          const room = Math.max(0, MAX_NODES - Object.keys(nodes).length);
+          const fresh = data.links.filter((l) => !nodes[l.node.key] && (showInferred || !l.inferred));
+          const take = fresh.slice(0, Math.min(n, room));
+          for (const l of take) {
+            nodes[l.node.key] = { node: l.node, depth: here.depth + 1, parent: k, viaInferred: l.inferred, expanded: false, more: 0, total: l.otherLinks + 1 };
+          }
+          added = take.length;
+          // Names beyond the first FETCH (sorted by records) are counted but not offered here.
+          const notShown = Math.max(0, data.total - data.links.length);
+          nodes[k] = { ...here, expanded: true, more: fresh.length - take.length + notShown, total: data.total };
+          return { ...st, nodes };
+        });
+        setAnnounce(added ? `Added ${added} names linked to ${data.node.name}.` : `No more names to add for ${data.node.name}.`);
+      } catch {
+        setError("Could not load those links. Try again.");
+      } finally {
+        setLoading((s) => {
+          const t = new Set(s);
+          t.delete(k);
+          return t;
+        });
+      }
+    },
+    [getLinks, showInferred],
+  );
+
+  const start = React.useCallback(
+    (key: string) => {
+      const base: WState = { root: key, nodes: {} };
+      setSelected(null);
+      setState(null);
+      getLinks(key)
+        .then((d) => {
+          base.nodes[key] = { node: d.node, depth: 0, parent: null, viaInferred: false, expanded: false, more: 0, total: d.total };
+          setState(base);
+          return grow(key, ringSize(), base);
+        })
+        .catch(() => setError("Could not load the links."));
+    },
+    [getLinks, grow],
+  );
+
+  React.useEffect(() => {
+    setHistory([]);
+    start(rootKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rootKey]);
+
+  const collapse = (k: string) =>
+    setState((st) => {
+      if (!st) return st;
+      const nodes = { ...st.nodes };
+      const drop = (p: string) => {
+        for (const [ck, c] of Object.entries(nodes)) if (c.parent === p) {
+          drop(ck);
+          delete nodes[ck];
+        }
+      };
+      drop(k);
+      nodes[k] = { ...nodes[k], expanded: false, more: 0 };
+      if (selected && !nodes[selected]) setSelected(k);
+      return { ...st, nodes };
+    });
+
+  const recentre = (k: string) => {
+    if (!state) return;
+    const root = state.nodes[state.root];
+    setHistory((h) => [...h, { key: root.node.key, name: root.node.name }]);
+    start(k);
+  };
+  const back = () => {
+    const last = history[history.length - 1];
+    if (!last) return;
+    setHistory((h) => h.slice(0, -1));
+    start(last.key);
+  };
+
+  // Which names are drawn: hide branches that hang on a name-only link when those are switched off.
+  const visible = React.useMemo(() => {
+    if (!state) return [] as WNode[];
+    const kids = new Map<string, WNode[]>();
+    for (const n of Object.values(state.nodes)) if (n.parent) kids.set(n.parent, [...(kids.get(n.parent) ?? []), n]);
+    const out: WNode[] = [];
+    const walk = (k: string) => {
+      const n = state.nodes[k];
+      if (!n) return;
+      out.push(n);
+      for (const c of kids.get(k) ?? []) if (showInferred || !c.viaInferred) walk(c.node.key);
+    };
+    walk(state.root);
+    return out;
+  }, [state, showInferred]);
+
+  const keys = React.useMemo(() => visible.map((n) => n.node.key).sort(), [visible]);
+  const between = useQuery({
+    queryKey: ["connections-between", keys.join(",")],
+    queryFn: () => fetchLinksBetween(keys),
+    enabled: keys.length > 1,
+    staleTime: 5 * 60_000,
+    placeholderData: (p) => p,
   });
-  const groupsHere = ORDER.filter((g) => nodes.some((n) => n.g === g));
-  const facts = (l: ConnectionLink) =>
-    `${l.node.name}: ${l.recordCount} ${l.recordCount === 1 ? "record" : "records"}${l.amount ? `, ${formatAmount(l.amount)} stated` : ""}${l.inferred ? ", matched by name only" : ""}`;
+
+  const edges = React.useMemo(() => {
+    if (!state) return [];
+    const on = new Set(keys);
+    return (between.data?.links ?? [])
+      .filter((e) => on.has(e.from) && on.has(e.to) && (showInferred || !e.link.inferred))
+      .map((e) => {
+        const a = state.nodes[e.from];
+        const b = state.nodes[e.to];
+        const tree = a?.parent === e.to || b?.parent === e.from;
+        return { ...e, tree };
+      });
+  }, [between.data, keys, state, showInferred]);
+
+  if (error && !state) return <p className="mb-4 text-sm text-[#942514]" role="alert">{error}</p>;
 
   return (
-    <figure className="mb-5 min-w-0 border border-[#b1b4b6] bg-white p-3">
-      <div>
-        <svg width={width} height={H} role="group" aria-label={`Picture of ${picked.length} of the ${total} links of ${name}. Each name is listed below.`} className="block">
+    <div ref={wrap} className="mb-5 min-w-0">
+      {!state ? (
+        <p className="flex items-center gap-2 text-sm text-[#505a5f]" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading the web of links…
+        </p>
+      ) : state.nodes[state.root].total === 0 ? null : (
+        <Web
+          state={state}
+          visible={visible}
+          edges={edges}
+          width={width}
+          phone={phone}
+          zoom={zoom}
+          selected={selected}
+          loading={loading}
+          onChoose={(k) => {
+            setSelected(k);
+            const n = state.nodes[k];
+            if (n && !n.expanded && n.depth < MAX_DEPTH && n.total > 1) grow(k, perOpen);
+          }}
+          controls={
+            <Controls
+              visible={visible}
+              edgesAcross={edges.filter((e) => !e.tree).length}
+              zoom={zoom}
+              setZoom={setZoom}
+              showInferred={showInferred}
+              setShowInferred={setShowInferred}
+              history={history}
+              onBack={back}
+              onRestart={() => start(state.root)}
+              onNextStep={(d) => {
+                const todo = visible.filter((n) => n.depth === d && !n.expanded && n.total > 1).slice(0, 20);
+                todo.forEach((n) => grow(n.node.key, 3));
+              }}
+              busy={loading.size > 0}
+            />
+          }
+          panel={
+            selected && state.nodes[selected] ? (
+              <Panel
+                state={state}
+                k={selected}
+                edges={edges}
+                loading={loading.has(selected)}
+                onMore={() => grow(selected, perOpen)}
+                onOpen={() => grow(selected, perOpen)}
+                onClose={() => collapse(selected)}
+                onRecentre={() => recentre(selected)}
+                onSelect={setSelected}
+              />
+            ) : null
+          }
+        />
+      )}
+      {error && state && <p className="mt-2 text-sm text-[#942514]" role="alert">{error}</p>}
+      <p className="sr-only" aria-live="polite">{announce}</p>
+    </div>
+  );
+}
+
+type Edge = { from: string; to: string; link: ConnectionLink; tree: boolean };
+
+function Controls(props: {
+  visible: WNode[];
+  edgesAcross: number;
+  zoom: number;
+  setZoom: (z: number) => void;
+  showInferred: boolean;
+  setShowInferred: (v: boolean) => void;
+  history: { key: string; name: string }[];
+  onBack: () => void;
+  onRestart: () => void;
+  onNextStep: (depth: number) => void;
+  busy: boolean;
+}) {
+  const perStep = new Map<number, number>();
+  for (const n of props.visible) if (n.depth > 0) perStep.set(n.depth, (perStep.get(n.depth) ?? 0) + 1);
+  const deepest = Math.max(0, ...perStep.keys());
+  const canNext = deepest > 0 && deepest < MAX_DEPTH && props.visible.some((n) => n.depth === deepest && !n.expanded && n.total > 1);
+  return (
+    <div className="mb-2 space-y-2">
+      <p className="text-sm text-[#0b0c0c]">
+        <span className="font-bold">On the picture: </span>
+        {[...perStep.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([d, c]) => `step ${d}: ${c} ${c === 1 ? "name" : "names"}`)
+          .join(" · ")}
+        {props.edgesAcross > 0 && ` · ${props.edgesAcross} ${props.edgesAcross === 1 ? "link" : "links"} across branches`}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {canNext && (
+          <button type="button" className="btn-bevel !py-1 text-sm" disabled={props.busy} onClick={() => props.onNextStep(deepest)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Add step {deepest + 1} for the names on step {deepest}
+          </button>
+        )}
+        <button type="button" className="btn-bevel !py-1 text-sm" onClick={() => props.setZoom(Math.min(4, props.zoom * 1.4))}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> Bigger
+        </button>
+        <button type="button" className="btn-bevel !py-1 text-sm" onClick={() => props.setZoom(Math.max(1, props.zoom / 1.4))} disabled={props.zoom <= 1}>
+          <Minus className="h-4 w-4" aria-hidden="true" /> Smaller
+        </button>
+        <button type="button" className="btn-bevel !py-1 text-sm" onClick={props.onRestart}>
+          <RotateCcw className="h-4 w-4" aria-hidden="true" /> Start again
+        </button>
+        {props.history.length > 0 && (
+          <button type="button" className="btn-bevel !py-1 text-sm" onClick={props.onBack}>
+            <Undo2 className="h-4 w-4" aria-hidden="true" /> Back to {props.history[props.history.length - 1].name}
+          </button>
+        )}
+        <label className="flex min-h-[44px] items-center gap-2 text-sm">
+          <input type="checkbox" className="h-5 w-5" checked={props.showInferred} onChange={(e) => props.setShowInferred(e.target.checked)} />
+          Show links matched by name only (dashed)
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function Web({
+  state,
+  visible,
+  edges,
+  width,
+  phone,
+  zoom,
+  selected,
+  loading,
+  onChoose,
+  controls,
+  panel,
+}: {
+  state: WState;
+  visible: WNode[];
+  edges: Edge[];
+  width: number;
+  phone: boolean;
+  zoom: number;
+  selected: string | null;
+  loading: Set<string>;
+  onChoose: (k: string) => void;
+  controls: React.ReactNode;
+  panel: React.ReactNode;
+}) {
+  const [hover, setHover] = React.useState<string | null>(null);
+  // Radial tree: each name gets a slice of the circle in proportion to how many names hang off it.
+  const kids = new Map<string, WNode[]>();
+  for (const n of visible) if (n.parent) kids.set(n.parent, [...(kids.get(n.parent) ?? []), n]);
+  for (const list of kids.values()) list.sort((a, b) => a.node.name.localeCompare(b.node.name));
+  const weight = new Map<string, number>();
+  const w = (k: string): number => {
+    const c = kids.get(k) ?? [];
+    const v = c.length ? c.reduce((s, x) => s + w(x.node.key), 0) : 1;
+    weight.set(k, v);
+    return v;
+  };
+  w(state.root);
+  const R1 = phone ? 120 : 190;
+  const RS = phone ? 110 : 160;
+  const radius = (d: number) => (d === 0 ? 0 : R1 + (d - 1) * RS);
+  const pos = new Map<string, { x: number; y: number; a: number }>();
+  const place = (k: string, a0: number, a1: number, d: number) => {
+    const a = (a0 + a1) / 2;
+    pos.set(k, d === 0 ? { x: 0, y: 0, a: -Math.PI / 2 } : { x: Math.cos(a) * radius(d), y: Math.sin(a) * radius(d), a });
+    const c = kids.get(k) ?? [];
+    const total = weight.get(k) ?? 1;
+    let s = a0;
+    // Half of the slice is shared out evenly and half by size, so one busy branch does not squeeze the rest.
+    for (const x of c) {
+      const span = (a1 - a0) * (0.5 / c.length + (0.5 * (weight.get(x.node.key) ?? 1)) / total);
+      place(x.node.key, s, s + span, d + 1);
+      s += span;
+    }
+  };
+  place(state.root, -Math.PI / 2, (3 * Math.PI) / 2, 0);
+
+  // Fit the picture to where the names are, leaving room for labels at the sides.
+  const fontPx = phone ? 11 : 12;
+  const chars = phone ? 12 : 24;
+  const labelPx = Math.round(chars * fontPx * 0.58) + 14;
+  const padPx = 24;
+  const xs = [...pos.values()].map((p) => p.x);
+  const ys = [...pos.values()].map((p) => p.y);
+  const minX = Math.min(...xs, -R1 * 0.6);
+  const maxX = Math.max(...xs, R1 * 0.6);
+  const minY = Math.min(...ys, -R1 * 0.6);
+  const maxY = Math.max(...ys, R1 * 0.6);
+  const shownW = Math.round(Math.max(260, width - 30) * zoom);
+  const usable = Math.max(shownW * 0.35, shownW - 2 * labelPx);
+  const k = (maxX - minX) / usable; // viewBox units per screen pixel, so text and dots stay the same size on screen
+  const vbX = minX - labelPx * k;
+  const vbW = shownW * k;
+  const vbY = minY - padPx * k;
+  const vbH = maxY - minY + 2 * padPx * k;
+  const shownH = Math.round(vbH / k);
+  const font = fontPx * k;
+  const dot = 8 * k;
+
+  // Keep the middle name in view when the picture starts or its size changes.
+  const scroller = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollLeft = Math.max(0, -vbX / k - el.clientWidth / 2);
+    el.scrollTop = Math.max(0, -vbY / k - el.clientHeight / 2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.root, zoom]);
+  const touching = (e: Edge) => selected && (e.from === selected || e.to === selected);
+  const pathBack = new Set<string>();
+  for (let c: string | null = selected; c; c = state.nodes[c]?.parent ?? null) pathBack.add(c);
+  const nearSelected = new Set<string>();
+  for (const e of edges) if (touching(e)) nearSelected.add(e.from === selected ? e.to : e.from);
+
+  // Labels: the most useful first (middle, chosen name and its way back, its links, step 1, opened names),
+  // and a label is left off when it would sit on top of one already placed. Every name is in the list below.
+  const cutName = (n: WNode) => (n.node.name.length > chars ? n.node.name.slice(0, chars - 1) : n.node.name);
+  const labelOf = (n: WNode) => (n.node.name.length > chars ? `${cutName(n)}…` : n.node.name);
+  const rank = (n: WNode) =>
+    n.depth === 0 ? 0 : n.node.key === selected || n.node.key === hover ? 1 : pathBack.has(n.node.key) ? 2 : nearSelected.has(n.node.key) ? 3 : n.depth === 1 ? 4 : n.expanded ? 5 : 6 + n.depth;
+  const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const labelled = new Set<string>();
+  for (const n of [...visible].sort((a, b) => rank(a) - rank(b) || a.depth - b.depth)) {
+    const p = pos.get(n.node.key)!;
+    const w = labelOf(n).length * fontPx * 0.58 * k;
+    const h = fontPx * 1.25 * k;
+    const r = (n.depth === 0 ? 1.8 : 1) * dot;
+    const right = Math.cos(p.a) >= -0.01;
+    const b =
+      n.depth === 0
+        ? { x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y + r, y1: p.y + r + h * 1.3 }
+        : right
+          ? { x0: p.x + r + 4 * k, x1: p.x + r + 4 * k + w, y0: p.y - h / 2, y1: p.y + h / 2 }
+          : { x0: p.x - r - 4 * k - w, x1: p.x - r - 4 * k, y0: p.y - h / 2, y1: p.y + h / 2 };
+    const must = rank(n) <= 1;
+    if (must || !boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)) {
+      boxes.push(b);
+      labelled.add(n.node.key);
+    }
+  }
+
+  return (
+    <figure className="min-w-0 border border-[#b1b4b6] bg-white p-3">
+      {controls}
+      <div ref={scroller} className="max-h-[80vh] overflow-auto border border-[#e5e6e7]" tabIndex={zoom > 1 ? 0 : undefined} aria-label={zoom > 1 ? "Picture, scroll to move around" : undefined}>
+        <svg
+          width={shownW}
+          height={shownH}
+          viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+          role="group"
+          aria-label={`Web of links from ${state.nodes[state.root].node.name}: ${visible.length} names. Each name can be chosen. They are also listed below.`}
+          className="block"
+        >
           <defs>
-            {ORDER.map((g) => (
-              <marker key={g} id={`lm-arrow-${g}`} viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth={phone ? 14 : 16} markerHeight={phone ? 14 : 16} orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill={GROUP[g].color} />
+            {(["tree", "across", "on"] as const).map((t) => (
+              <marker key={t} id={`web-arrow-${t}`} viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth={12 * k} markerHeight={12 * k} orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill={t === "tree" ? "#1d70b8" : t === "across" ? "#6a4ce2" : "#0b0c0c"} />
               </marker>
             ))}
           </defs>
-          {nodes.map(({ l, x, y, g }) => {
-            const w = 1.5 + (Math.log(1 + l.recordCount) / Math.log(1 + maxRec)) * 4;
-            const on = hover === l.node.key;
-            // Stop short of the circles so the arrowheads show.
-            const dx = x - cx;
-            const dy = y - cy;
-            const d = Math.hypot(dx, dy) || 1;
-            const sx = cx + (dx / d) * (dot + 2);
-            const sy = cy + (dy / d) * (dot + 2);
-            const ex = x - (dx / d) * 11;
-            const ey = y - (dy / d) * 11;
-            const [x1, y1, x2, y2] = g === "in" ? [ex, ey, sx, sy] : [sx, sy, ex, ey];
+          {[...new Set(visible.map((n) => n.depth))]
+            .filter((d) => d > 0)
+            .map((d) => (
+              <circle key={d} cx={0} cy={0} r={radius(d)} fill="none" stroke="#e5e6e7" strokeWidth={k} />
+            ))}
+          {edges.map((e) => {
+            const a = pos.get(e.from);
+            const b = pos.get(e.to);
+            if (!a || !b) return null;
+            const g = linkGroup(e.link); // from the "from" name's side
+            const on = touching(e);
+            const dim = selected && !on;
+            const faint = !selected && !e.tree;
+            // Arrow from giver to receiver: "in" means the "to" name gave to the "from" name.
+            const [p, q] = g === "in" ? [b, a] : [a, b];
+            const dx = q.x - p.x;
+            const dy = q.y - p.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const gap = dot + 3 * k;
+            const sx = p.x + (dx / len) * gap;
+            const sy = p.y + (dy / len) * gap;
+            const ex = q.x - (dx / len) * gap;
+            const ey = q.y - (dy / len) * gap;
+            const colour = on ? "#0b0c0c" : e.tree ? "#1d70b8" : "#6a4ce2";
+            const marker = on ? "on" : e.tree ? "tree" : "across";
+            // Links across branches bend toward the middle so they are not mistaken for the branches.
+            const d = e.tree ? `M${sx},${sy} L${ex},${ey}` : `M${sx},${sy} Q${((sx + ex) / 2) * 0.55},${((sy + ey) / 2) * 0.55} ${ex},${ey}`;
+            const width = (1.25 + Math.min(3, Math.log10(1 + e.link.recordCount) * 1.5)) * k * (on ? 1.6 : 1);
             return (
-              <line
-                key={l.node.key}
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke={GROUP[g].color}
-                strokeOpacity={hover && !on ? 0.25 : 0.85}
-                strokeWidth={w}
-                strokeDasharray={l.inferred ? "6 4" : undefined}
-                markerEnd={g === "none" ? undefined : `url(#lm-arrow-${g})`}
-                markerStart={g === "both" ? `url(#lm-arrow-${g})` : undefined}
+              <path
+                key={`${e.from}|${e.to}`}
+                d={d}
+                fill="none"
+                stroke={colour}
+                strokeOpacity={dim ? 0.12 : faint ? 0.4 : 0.9}
+                strokeWidth={width}
+                strokeDasharray={e.link.inferred ? `${6 * k} ${4 * k}` : undefined}
+                markerEnd={g === "none" ? undefined : `url(#web-arrow-${marker})`}
+                markerStart={g === "both" ? `url(#web-arrow-${marker})` : undefined}
               />
             );
           })}
-          <circle cx={cx} cy={cy} r={dot} fill="#0b0c0c" />
-          <text x={cx} y={phone ? 16 : cy + 46} textAnchor="middle" fontSize="13" fontWeight="700" fill="#0b0c0c">
-            {name.length > 44 ? name.slice(0, 43) : name}
-            {name.length > 44 && <tspan aria-hidden="true">…</tspan>}
-          </text>
-          {nodes.map(({ l, a, x, y, g }) => {
-            const href = nodeHref(l.node);
-            const right = Math.cos(a) >= 0;
-            const lx = x + (right ? 14 : -14);
-            const ly = y + 4;
-            const body = (
+          {visible.map((n) => {
+            const p = pos.get(n.node.key)!;
+            const isRoot = n.depth === 0;
+            const right = Math.cos(p.a) >= -0.01;
+            const sel = selected === n.node.key;
+            const onPath = pathBack.has(n.node.key);
+            const busy = loading.has(n.node.key);
+            const canOpen = !n.expanded && n.depth < MAX_DEPTH && n.total > 1;
+            const label = labelOf(n);
+            const showLabel = labelled.has(n.node.key);
+            const r = isRoot ? dot * 1.8 : dot;
+            const desc = `${n.node.name}, ${isRoot ? "in the middle" : `step ${n.depth}`}. ${n.total} ${n.total === 1 ? "link" : "links"} in all.${
+              canOpen ? " Choose to add its links to the picture." : n.expanded ? " Its links are on the picture." : ""
+            }`;
+            return (
               <g
-                onMouseEnter={() => setHover(l.node.key)}
+                key={n.node.key}
+                role="button"
+                tabIndex={0}
+                aria-pressed={sel}
+                className="cursor-pointer outline-none"
+                onClick={() => onChoose(n.node.key)}
+                onMouseEnter={() => setHover(n.node.key)}
                 onMouseLeave={() => setHover(null)}
-                onFocus={() => setHover(l.node.key)}
+                onFocus={() => setHover(n.node.key)}
                 onBlur={() => setHover(null)}
-              >
-                <title>{facts(l)}</title>
-                <text x={lx} y={ly} className="sr-only">{facts(l)}</text>
-                <circle cx={x} cy={y} r={9} fill="#ffffff" stroke={GROUP[g].color} strokeWidth={3} strokeDasharray={l.inferred ? "4 3" : undefined} />
-                <text aria-hidden="true" x={lx} y={ly} textAnchor={right ? "start" : "end"} fontSize={phone ? 11 : 12} fill="#0b0c0c" fontWeight={hover === l.node.key ? 700 : 400} className={href ? "underline" : undefined}>
-                  {cut(l.node.name)}
-                  {more(l.node.name) && <tspan aria-hidden="true">…</tspan>}
-                </text>
-              </g>
-            );
-            return href ? (
-              <a
-                key={l.node.key}
-                href={href}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate(href);
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onChoose(n.node.key);
+                  }
                 }}
+                opacity={selected && !onPath && !sel && !edges.some((e) => touching(e) && (e.from === n.node.key || e.to === n.node.key)) ? 0.45 : 1}
               >
-                {body}
-              </a>
-            ) : (
-              <g key={l.node.key}>{body}</g>
+                <title>{desc}</title>
+                {/* The name read out; the label drawn below is the same name, cut short when long. */}
+                <text className="sr-only" pointerEvents="none" x={p.x} y={p.y} fontSize={0.01} fill="transparent">{desc}</text>
+                {/* Larger invisible target for fingers. */}
+                <circle cx={p.x} cy={p.y} r={Math.max(r, (phone ? 13 : 16) * k)} fill="transparent" />
+                {sel && <circle cx={p.x} cy={p.y} r={r + 5 * k} fill="#ffdd00" />}
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={r}
+                  fill={isRoot ? "#0b0c0c" : n.expanded ? "#1d70b8" : "#ffffff"}
+                  stroke={isRoot ? "#0b0c0c" : "#1d70b8"}
+                  strokeWidth={2.5 * k}
+                  strokeDasharray={n.viaInferred ? `${4 * k} ${3 * k}` : undefined}
+                />
+                {canOpen && !busy && (
+                  <path d={`M${p.x - 4 * k},${p.y} H${p.x + 4 * k} M${p.x},${p.y - 4 * k} V${p.y + 4 * k}`} stroke="#1d70b8" strokeWidth={2 * k} />
+                )}
+                {busy && <circle cx={p.x} cy={p.y} r={r * 0.45} fill="#1d70b8" className="animate-pulse" />}
+                {showLabel && <text
+                  x={isRoot ? p.x : p.x + (right ? r + 5 * k : -(r + 5 * k))}
+                  y={isRoot ? p.y + r + font * 1.3 : p.y + font * 0.35}
+                  textAnchor={isRoot ? "middle" : right ? "start" : "end"}
+                  fontSize={isRoot ? font * 1.1 : font}
+                  fontWeight={sel || isRoot ? 700 : 400}
+                  fill="#0b0c0c"
+                  stroke="#ffffff"
+                  strokeWidth={3 * k}
+                  paintOrder="stroke"
+                  aria-hidden="true"
+                >
+                  {cutName(n)}
+                  {label !== n.node.name && <tspan aria-hidden="true">…</tspan>}
+                </text>}
+              </g>
             );
           })}
         </svg>
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Key">
-        {groupsHere.map((g) => (
-          <li key={g} className="flex items-center gap-1.5">
-            <svg width="26" height="10" aria-hidden="true">
-              <line x1="1" y1="5" x2="25" y2="5" stroke={GROUP[g].color} strokeWidth="3" />
-            </svg>
-            {GROUP[g].label(name)}
-          </li>
-        ))}
         <li className="flex items-center gap-1.5">
-          <svg width="26" height="10" aria-hidden="true">
-            <line x1="1" y1="5" x2="25" y2="5" stroke="#505a5f" strokeWidth="3" strokeDasharray="6 4" />
+          <svg width="30" height="10" aria-hidden="true">
+            <line x1="1" y1="5" x2="29" y2="5" stroke="#1d70b8" strokeWidth="3" />
           </svg>
-          Matched by name only
+          Link to the name it was opened from (straight)
+        </li>
+        <li className="flex items-center gap-1.5">
+          <svg width="30" height="12" aria-hidden="true">
+            <path d="M1,10 Q15,0 29,10" fill="none" stroke="#6a4ce2" strokeWidth="3" />
+          </svg>
+          Link across branches (curved)
+        </li>
+        <li className="flex items-center gap-1.5">
+          <svg width="30" height="10" aria-hidden="true">
+            <line x1="1" y1="5" x2="29" y2="5" stroke="#505a5f" strokeWidth="3" strokeDasharray="6 4" />
+          </svg>
+          Matched by name only (inferred)
+        </li>
+        <li className="flex items-center gap-1.5">
+          <svg width="18" height="18" aria-hidden="true">
+            <circle cx="9" cy="9" r="7" fill="#fff" stroke="#1d70b8" strokeWidth="2.5" />
+            <path d="M5,9 H13 M9,5 V13" stroke="#1d70b8" strokeWidth="2" />
+          </svg>
+          Choose to add its links
+        </li>
+        <li className="flex items-center gap-1.5">
+          <svg width="18" height="18" aria-hidden="true">
+            <circle cx="9" cy="9" r="7" fill="#1d70b8" stroke="#1d70b8" strokeWidth="2.5" />
+          </svg>
+          Its links are shown
         </li>
       </ul>
       <figcaption className="mt-1 text-xs text-[#505a5f]">
-        {picked.length < total
-          ? `The ${picked.length} links with the most records, of ${total}. All of them are listed below.`
-          : `All ${total} links.`}{" "}
-        Thicker lines mean more records. Choose a name to open its page. A link shows that a record exists; it does not suggest cause or wrongdoing.
+        Each ring is one more step from the middle, up to {MAX_DEPTH}. Arrows show which way the published record says money, a gift, support,
+        shares or a role went. Thicker lines mean more records. Each name shows the links with the most records first; the rest are in the
+        list below. A link shows that a record exists; it does not suggest that one thing caused another, or any wrongdoing.
       </figcaption>
+      {panel}
+      <NameList state={state} visible={visible} onChoose={onChoose} selected={selected} />
     </figure>
   );
-  }
+}
+
+function Panel({
+  state,
+  k,
+  edges,
+  loading,
+  onMore,
+  onOpen,
+  onClose,
+  onRecentre,
+  onSelect,
+}: {
+  state: WState;
+  k: string;
+  edges: Edge[];
+  loading: boolean;
+  onMore: () => void;
+  onOpen: () => void;
+  onClose: () => void;
+  onRecentre: () => void;
+  onSelect: (k: string) => void;
+}) {
+  const n = state.nodes[k];
+  const chain: WNode[] = [];
+  for (let c: string | null = k; c; c = state.nodes[c]?.parent ?? null) chain.unshift(state.nodes[c]);
+  const mine = edges.filter((e) => e.from === k || e.to === k);
+  const href = nodeHref(n.node);
+  const canOpen = !n.expanded && n.depth < MAX_DEPTH && n.total > 1;
+  return (
+    <section aria-labelledby="web-panel-title" className="mt-4 border-l-4 border-[#1d70b8] bg-[#f8f8f8] p-3">
+      <h3 id="web-panel-title" className="text-lg font-bold break-words">
+        {n.node.name}
+      </h3>
+      <p className="text-sm">
+        <NodeMeta node={n.node} />
+        <span className="text-xs text-[#505a5f]">
+          {" "}
+          · {n.depth === 0 ? "in the middle" : `step ${n.depth} from ${state.nodes[state.root].node.name}`} · {n.total}{" "}
+          {n.total === 1 ? "link" : "links"} in all
+        </span>
+      </p>
+      {chain.length > 1 && (
+        <nav aria-label="The way back to the middle" className="mt-2 text-sm">
+          <span className="font-bold">Way back: </span>
+          {chain.map((c, i) => (
+            <span key={c.node.key}>
+              {i > 0 && <ChevronRight className="mx-0.5 inline h-4 w-4 text-[#505a5f]" aria-hidden="true" />}
+              {c.node.key === k ? (
+                <span className="font-bold">{c.node.name}</span>
+              ) : (
+                <button type="button" className="link underline" onClick={() => onSelect(c.node.key)}>
+                  {c.node.name}
+                </button>
+              )}
+            </span>
+          ))}
+        </nav>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {canOpen && (
+          <button type="button" className="btn-bevel !py-1 text-sm" onClick={onOpen} disabled={loading}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Add its links (step {n.depth + 1})
+          </button>
+        )}
+        {n.expanded && n.more > 0 && n.depth < MAX_DEPTH && (
+          <button type="button" className="btn-bevel !py-1 text-sm" onClick={onMore} disabled={loading}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Add more of its links ({n.more} not shown)
+          </button>
+        )}
+        {n.expanded && n.depth > 0 && (
+          <button type="button" className="btn-bevel !py-1 text-sm" onClick={onClose}>
+            <Minus className="h-4 w-4" aria-hidden="true" /> Take its links off
+          </button>
+        )}
+        {n.depth > 0 && (
+          <button type="button" className="btn-bevel !py-1 text-sm" onClick={onRecentre}>
+            Start the web from {n.node.name}
+          </button>
+        )}
+        {href && (
+          <Link href={href} className="btn-bevel !py-1 text-sm">
+            Open the page
+          </Link>
+        )}
+        {loading && <Loader2 className="h-5 w-5 animate-spin self-center text-[#505a5f]" aria-label="Loading" />}
+      </div>
+      {mine.length > 0 && (
+        <div className="mt-3">
+          <p className="text-sm font-bold">Its links on this picture ({mine.length})</p>
+          <ul className="mt-1 space-y-1">
+            {mine
+              .map((e) => ({ e, other: state.nodes[e.from === k ? e.to : e.from] }))
+              .filter((x) => x.other)
+              .sort((a, b) => Number(b.e.tree) - Number(a.e.tree) || a.other.node.name.localeCompare(b.other.node.name))
+              .map(({ e, other }) => {
+                const from = state.nodes[e.from].node;
+                const to = state.nodes[e.to].node;
+                const amt = formatAmount(e.link.amount);
+                return (
+                  <li key={other.node.key}>
+                    <details className="border border-[#b1b4b6] bg-white">
+                      <summary className="cursor-pointer p-2 text-sm min-h-[44px]">
+                        <span className="font-bold">{other.node.name}</span>
+                        <span className="text-[#505a5f]">
+                          {" "}
+                          · {e.tree ? "on its branch" : "across branches"} · {recordWord(e.link.recordCount)}
+                          {amt ? ` · ${amt} stated` : ""}
+                          {e.link.inferred ? " · inferred (name match only)" : ""}
+                        </span>
+                      </summary>
+                      <div className="border-t border-[#b1b4b6] p-2">
+                        <LinkFacts step={e.link} from={from} to={to} />
+                      </div>
+                    </details>
+                  </li>
+                );
+              })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The same names as a nested list, for screen readers and keyboard users. */
+function NameList({ state, visible, onChoose, selected }: { state: WState; visible: WNode[]; onChoose: (k: string) => void; selected: string | null }) {
+  const kids = new Map<string, WNode[]>();
+  for (const n of visible) if (n.parent) kids.set(n.parent, [...(kids.get(n.parent) ?? []), n]);
+  const item = (n: WNode): React.ReactNode => {
+    const c = (kids.get(n.node.key) ?? []).sort((a, b) => a.node.name.localeCompare(b.node.name));
+    return (
+      <li key={n.node.key}>
+        <button type="button" className="link text-left underline" aria-pressed={selected === n.node.key} onClick={() => onChoose(n.node.key)}>
+          {n.node.name}
+        </button>
+        <span className="text-xs text-[#505a5f]">
+          {" "}
+          {n.depth > 0 ? `step ${n.depth}` : "middle"}
+          {n.viaInferred ? " · name match only" : ""}
+        </span>
+        {c.length > 0 && <ul className="ml-5 list-disc">{c.map(item)}</ul>}
+      </li>
+    );
+  };
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-sm font-bold min-h-[44px] flex items-center">The names on this picture as a list</summary>
+      <ul className="mt-1 text-sm">{item(state.nodes[state.root])}</ul>
+    </details>
+  );
 }

@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { getConnections, findChains, resolveConnectionKey,
-  getUnlinkedNames, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, getDegrees, getDegreeNames } from "@workspace/db/queries";
+  getUnlinkedNames, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, getDegrees, getDegreeNames, getLinksBetween } from "@workspace/db/queries";
 
 const router: IRouter = Router();
 const one = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
@@ -140,6 +140,17 @@ router.get("/connections/common", async (req, res) => {
   }
 });
 
+router.get("/connections/between", async (req, res) => {
+  try {
+    const keys = String(one(req.query.keys) ?? "").split(",").filter(Boolean).slice(0, 300);
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(await getLinksBetween(keys));
+  } catch (err) {
+    console.error("[connections/between]", err);
+    res.status(500).json({ error: "Could not load links" });
+  }
+});
+
 router.get("/connections/map", async (req, res) => {
   try {
     const linkRef = one(req.query.link);
@@ -180,7 +191,7 @@ router.get("/connections/:type/:id", async (req, res) => {
     }
     const offset = Number(one(req.query.offset) ?? 0);
     const limit = Number(one(req.query.limit) ?? 200);
-    const result = await getConnections(key, { offset, limit });
+    const result = await getConnections(key, { offset, limit, sort: one(req.query.sort) === "records" ? "records" : null });
     res.set("Cache-Control", "public, max-age=300");
     res.json(result);
   } catch (err) {

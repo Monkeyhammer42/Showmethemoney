@@ -7,6 +7,7 @@ import { Container, PageIntro, Window } from "@/components/shared";
 import { NodePicker } from "@/components/connections/NodePicker";
 import { ConnectionTree } from "@/components/connections/ConnectionTree";
 import { FlowPicture } from "@/components/connections/FlowPicture";
+import { LinkMap } from "@/components/connections/LinkMap";
 import { MoneyFlow } from "@/components/connections/MoneyFlow";
 import { ConnectionTable } from "@/components/connections/ConnectionTable";
 import { ConnectionTimeline } from "@/components/connections/ConnectionTimeline";
@@ -92,6 +93,7 @@ export default function Connections() {
 
 const VIEWS = [
   { id: "picture", label: "Picture", help: "Arrows show which way money, gifts, support, shares or roles went. Choose a name to see the records, then put it in the middle to keep going." },
+  { id: "web", label: "Web (layers)", help: "Choose any name to add its own links as the next ring out, up to 7 steps. Curved lines show links between names on different branches." },
   { id: "money", label: "Money flow", help: "Stated amounts going to and from this name, drawn as bands. Choose a name to move to it." },
   { id: "table", label: "Table", help: "Every link in rows. Sort by any column and download as a CSV file." },
   { id: "timeline", label: "Timeline", help: "Every record in date order. Narrow it to the records shared with one other name." },
@@ -147,6 +149,7 @@ function ExploreMode({
             </Link>
           </p>
           {current.id === "picture" && <FlowPicture start={start.data} />}
+          {current.id === "web" && <LinkMap rootKey={start.data.key} name={start.data.name} />}
           {current.id === "money" && <MoneyFlow start={start.data} onFollow={(n) => onStart(n.key)} />}
           {current.id === "table" && <ConnectionTable start={start.data} />}
           {current.id === "timeline" && <ConnectionTimeline start={start.data} />}

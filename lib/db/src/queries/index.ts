@@ -118,7 +118,7 @@ export {
   type ExportRow,
   type WhatsNewItem,
 } from "./exports";
-export { getConnections, getUnlinkedNames, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, getDegrees, getDegreeNames, MAX_STEPS, type ConnectionNode, type ConnectionLink, type ConnectionChain, type TimelineEvent } from "./connections";
+export { getConnections, getUnlinkedNames, findChains, resolveConnectionKey, searchConnectionNodes, getTimeline, getCommonLinks, getMapData, getDegrees, getDegreeNames, getLinksBetween, MAX_STEPS, type ConnectionNode, type ConnectionLink, type ConnectionChain, type TimelineEvent } from "./connections";
 export { listDepartments, getDepartment, matchDepartment, type DepartmentItem } from "./departments";
 export { donorsAlsoSuppliers, meetingsAndContracts, giftsAndMeetings, revolvingDoor, lateRegistrations, aggregatedDonations, releaseGaps, interestsAndSpeeches, crossCheckCount, crossCheckUpdate, type CheckCount, type CheckUpdate } from "./crosschecks";
 export { getSummary } from "./summary";

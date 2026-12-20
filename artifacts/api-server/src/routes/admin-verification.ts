@@ -128,7 +128,7 @@ let combineJob: { running: boolean; startedAt: string | null; finishedAt: string
 };
 router.post("/admin/verification/organisation-combines/run", (req, res) => {
   if (combineJob.running) {
-    res.status(409).json({ error: "Already running", ...combineJob });
+    res.status(409).json({ ...combineJob, error: "Already running" });
     return;
   }
   const dryRun = String(req.query.dryRun ?? "") === "1";

@@ -84,6 +84,21 @@ export function fetchConnections(key: string, offset = 0, limit = PAGE_SIZE) {
   );
 }
 
+/** Links with the most records first (for drawings with room for only a few names). */
+export function fetchBusiestConnections(key: string, limit = 60) {
+  const [type, ...rest] = key.split(":");
+  return getJson<ConnectionsResponse>(
+    `/api/connections/${encodeURIComponent(type)}/${encodeURIComponent(rest.join(":"))}?limit=${limit}&offset=0&sort=records`,
+  );
+}
+
+/** Every direct link between any two of these names; each link is described from the "from" name. */
+export function fetchLinksBetween(keys: string[]) {
+  return getJson<{ links: { from: string; to: string; link: ConnectionLink }[] }>(
+    `/api/connections/between?keys=${encodeURIComponent(keys.join(","))}`,
+  );
+}
+
 export function fetchChains(from: string, to: string, maxSteps: number, includeInferred: boolean, includeMeetingMatches = false, noParties = false) {
   const q = new URLSearchParams({
     from,

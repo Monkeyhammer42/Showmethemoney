@@ -545,17 +545,20 @@ export function linkGroup(l: Pick<ConnectionLink, "flows">): "in" | "out" | "bot
 const GROUP_ORDER = { in: 0, out: 1, both: 2, none: 3 };
 
 /** Everything directly linked to one node, grouped by type then A–Z (no ranking). */
-export async function getConnections(key: string, opts: { limit?: number; offset?: number } = {}) {
+export async function getConnections(key: string, opts: { limit?: number; offset?: number; sort?: "records" | null } = {}) {
   const g = await getConnectionsGraph();
   const node = g.nodes.get(key);
   if (!node) return null;
+  // "records": most records first, so a picture with room for only a few names draws the busiest links
+  // (a drawing choice, not a ranking shown to readers). Otherwise grouped by type then A-Z.
   const all = [...(g.adj.get(key) ?? new Map()).entries()]
     .map(([to, e]) => toLink(g, key, to, e))
-    .sort(
-      (a, b) =>
-        GROUP_ORDER[linkGroup(a)] - GROUP_ORDER[linkGroup(b)] ||
-        TYPE_ORDER[a.node.type] - TYPE_ORDER[b.node.type] ||
-        a.node.name.localeCompare(b.node.name),
+    .sort((a, b) =>
+      opts.sort === "records"
+        ? b.recordCount - a.recordCount || a.node.name.localeCompare(b.node.name)
+        : GROUP_ORDER[linkGroup(a)] - GROUP_ORDER[linkGroup(b)] ||
+          TYPE_ORDER[a.node.type] - TYPE_ORDER[b.node.type] ||
+          a.node.name.localeCompare(b.node.name),
     );
   const groups = { in: 0, out: 0, both: 0, none: 0 };
   for (const l of all) groups[linkGroup(l)]++;
@@ -568,6 +571,25 @@ export async function getConnections(key: string, opts: { limit?: number; offset
     links: all.slice(offset, offset + limit),
     possibleDuplicates: [...(g.dups.get(key) ?? [])].map((k) => g.nodes.get(k)).filter(Boolean),
   };
+}
+
+/**
+ * Every direct link between any two of the given names (at most 300). Used by the web picture to draw
+ * links that go across branches, whichever names were opened to put them there.
+ */
+export async function getLinksBetween(keys: string[]) {
+  const g = await getConnectionsGraph();
+  const set = [...new Set(keys)].filter((k) => g.nodes.has(k)).slice(0, 300);
+  const out: { from: string; to: string; link: ConnectionLink }[] = [];
+  for (let i = 0; i < set.length; i++) {
+    const adj = g.adj.get(set[i]);
+    if (!adj) continue;
+    for (let j = i + 1; j < set.length; j++) {
+      const e = adj.get(set[j]);
+      if (e) out.push({ from: set[i], to: set[j], link: toLink(g, set[i], set[j], e) });
+    }
+  }
+  return { links: out };
 }
 
 /** Resolve "person:slug" style references used in URLs. */
