@@ -22,6 +22,15 @@ import { ReportIssueSubjectSetter } from "@/contexts/ReportIssueContext";
 
 type DetailItem = { label: string; value: React.ReactNode; fullWidth?: boolean };
 
+/** True when the day falls in British Summer Time. */
+function inSummerTime(iso?: string | null): boolean {
+  if (!iso) return false;
+  const day = new Date(iso.slice(0, 10) + "T12:00:00Z");
+  if (Number.isNaN(day.getTime())) return false;
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(day);
+  return hour === "13";
+}
+
 export default function RecordDetail() {
   const params = useParams();
   const id = parseInt(params.id || "0", 10);
@@ -143,6 +152,14 @@ export default function RecordDetail() {
       { label: "Received Date", value: formatDate(record.donationDetail.receivedDate) },
       { label: "Accepted Date", value: formatDate(record.donationDetail.acceptedDate) },
     ];
+    if (/electoral commission/i.test(record.source?.name ?? "") && [record.donationDetail.receivedDate, record.donationDetail.acceptedDate].some(inSummerTime)) {
+      detailItems.push({
+        label: "About these dates",
+        value:
+          "These dates are as given in the Electoral Commission's data download. The Commission's own web page can show the day before for dates in British Summer Time (late March to late October).",
+        fullWidth: true,
+      });
+    }
   } else if (record.interestDetail) {
     const amountRaw = record.amount ?? extractAmountFromText(record.interestDetail.description);
     const amountDisplay = amountRaw
@@ -221,6 +238,11 @@ export default function RecordDetail() {
           })()}
           {record.summary && (
             <p className="mt-4 text-lg text-slate-600 max-w-4xl leading-relaxed">{record.summary}</p>
+          )}
+          {record.disclosureNote && /\bdate\b/i.test(record.disclosureNote) && (
+            <p className="mt-3 max-w-4xl border-l-4 border-[#505a5f] pl-3 text-sm">
+              <strong>About the date:</strong> {record.disclosureNote}
+            </p>
           )}
         </div>
 

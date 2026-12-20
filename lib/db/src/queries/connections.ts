@@ -433,6 +433,39 @@ async function buildGraph(): Promise<Graph> {
     /* optional */
   }
 
+  // 3b. Individual donors with the same name but separate Electoral Commission donor IDs. The
+  //     Commission often gives one person a new donor ID for each party or person they give to.
+  //     The pages are never merged; they are linked here by name only, so the link is INFERRED
+  //     and only used when name-only links are switched on.
+  try {
+    const { plainName } = await import("./summary");
+    const donors = await db.execute(sql`
+      select o.id, o.name from organisations o
+      where o.org_type = 'Individual donor' and ${notFolded("o")}`);
+    const byName = new Map<string, string[]>();
+    for (const r of donors.rows as { id: number; name: string }[]) {
+      const k = plainName(r.name);
+      if (k.split(" ").length < 2) continue;
+      const key = `organisation:${r.id}`;
+      if (!g.nodes.has(key)) continue;
+      byName.set(k, [...(byName.get(k) ?? []), key]);
+    }
+    const lbl = "Possibly the same person (same name, separate Electoral Commission donor IDs)";
+    for (const keys of byName.values()) {
+      if (keys.length < 2 || keys.length > 30) continue;
+      for (let i = 0; i < keys.length; i++)
+        for (let j = i + 1; j < keys.length; j++)
+          addEdge(g, keys[i]!, keys[j]!, (e) => {
+            e.how.add(lbl);
+            addFlow(e, "none", lbl, null, null);
+            e.count++;
+            e.sources.add("Electoral Commission");
+          });
+    }
+  } catch {
+    /* optional */
+  }
+
   // 4. Possible duplicates (shown, never merged).
   try {
     const d = await db.execute(sql`

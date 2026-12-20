@@ -56,8 +56,19 @@ const LABELS: Record<string, string> = {
   "contract:person": "Public contracts",
   "contact:person": "Meetings, gifts and hospitality recorded as a minister",
   "declared:person": "Other declared interests",
+  "public:from": "Public funding it paid to parties (listed in the donations register)",
+  "public:to": "Public funding received (for example Short money and grants), listed in the donations register",
+  "public:person": "Public funding received, listed in the donations register",
+  "advice:from": "Business appointment advice naming it (ACOBA)",
+  "advice:to": "Business appointment advice naming it (ACOBA)",
+  "advice:person": "Business appointment advice (ACOBA)",
 };
-const ORDER = ["money", "contract", "gift", "work", "contact", "declared"];
+const ORDER = ["money", "public", "contract", "gift", "work", "contact", "advice", "declared"];
+/** As KIND_SQL, with public funding and ACOBA advice kept apart for this summary. */
+const GLANCE_KIND = sql`case
+  when r.record_type = 'donation' and r.title like 'Public Funds from %' then 'public'
+  when r.record_type = 'business_appointment' then 'advice'
+  else ${KIND_SQL} end`;
 const MAX_LIST = 2000;
 const iso = (d: unknown) => (d == null ? null : new Date(d as string).toISOString().slice(0, 10));
 
@@ -79,7 +90,7 @@ export async function getGlance(type: "person" | "organisation", slug: string): 
              else case when o.id is not null then 'organisation:' || o.id when p.id is not null then 'person:' || p.id end end`;
 
   const base = sql`
-    select r.id, r.date, r.amount, r.directness::text as directness, ${KIND_SQL} as kind, ${role} as role, ${other} as other
+    select r.id, r.date, r.amount, r.directness::text as directness, ${GLANCE_KIND} as kind, ${role} as role, ${other} as other
     from records r
     join sources s on s.id = r.source_id
     left join interest_details i on i.record_id = r.id
@@ -87,7 +98,7 @@ export async function getGlance(type: "person" | "organisation", slug: string): 
     left join organisations o on o.id = r.organisation_id and o.id <> ${id}
     left join organisations ro on ro.id = r.recipient_organisation_id
     left join appgs a on a.id = r.appg_id
-    where r.is_active and ${where}`;
+    where r.is_active and r.review_status in ('auto_ingested', 'human_checked', 'corrected') and ${where}`;
 
   const [yearsQ, groupsQ, listQ, linkedQ, undatedQ] = await Promise.all([
     db.execute(sql`with b as (${base})

@@ -12,7 +12,7 @@ export function AmountTotals({ totals, matching }: { totals?: T[]; matching: num
       <ul className="mt-1 space-y-0.5">
         {shown.map((t) => (
           <li key={t.recordType}>
-            {formatRecordTypeLabel(t.recordType)}: <strong>{formatMoney(t.total.toFixed(2))}</strong>
+            {t.recordType === "donation" && (totals ?? []).some((x) => x.recordType === "public_funds") ? "Donations (not counting public funding)" : formatRecordTypeLabel(t.recordType)}: <strong>{formatMoney(t.total.toFixed(2))}</strong>
             {t.withAmount < t.records && (
               <span className="text-muted-foreground">
                 {" "}

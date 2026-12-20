@@ -1,3 +1,4 @@
+import { PartyOptions } from "@/components/PartyOptions";
 import React from "react";
 import { useSearch, useLocation } from "wouter";
 import { Container, PageIntro, Card, ReviewStatusBadge, EmptyState } from "@/components/shared";
@@ -270,9 +271,7 @@ export default function RecordsIndex() {
               onChange={(e) => handleFilterChange("party", e.target.value)}
             >
               <option value="">All parties</option>
-              {(parties.data ?? []).map((p) => (
-                <option key={p.slug} value={p.slug}>{p.name}</option>
-              ))}
+              <PartyOptions parties={parties.data ?? []} />
             </select>
           </div>
 

@@ -40,6 +40,7 @@ export type OrganisationProfile = {
     totalInterests: number;
     totalTravel: number;
   };
+  amountTotals?: { donations: number; publicFunds: number; contractsHeld: number; contractsAwarded: number; allRecordsListed: boolean };
   donationInsights?: {
     totalDonatedAmount: string;
     topRecipients: Array<{
@@ -100,6 +101,10 @@ export async function getOrganisationProfilePageData(
         donations: sql<number>`sum(case when ${records.recordType} = 'donation' then 1 else 0 end)`,
         interests: sql<number>`sum(case when ${records.recordType} = 'interest' then 1 else 0 end)`,
         travel: sql<number>`sum(case when ${records.recordType} = 'travel' then 1 else 0 end)`,
+        donationAmount: sql<string>`coalesce(sum(case when ${records.recordType} = 'donation' and ${records.title} not like 'Public Funds from %' then ${records.amount} end), 0)::text`,
+        publicFundsAmount: sql<string>`coalesce(sum(case when ${records.recordType} = 'donation' and ${records.title} like 'Public Funds from %' then ${records.amount} end), 0)::text`,
+        contractHeld: sql<string>`coalesce(sum(case when ${records.recordType} = 'contract' and ${records.organisationId} = ${org.id} then ${records.amount} end), 0)::text`,
+        contractAwarded: sql<string>`coalesce(sum(case when ${records.recordType} = 'contract' and ${records.organisationId} is distinct from ${org.id} then ${records.amount} end), 0)::text`,
       })
       .from(records)
       .where(orgWhere),
@@ -120,6 +125,7 @@ export async function getOrganisationProfilePageData(
         personId: records.personId,
         personName: people.name,
         personSlug: people.slug,
+        organisationId: records.organisationId,
       })
       .from(records)
       .innerJoin(sources, eq(records.sourceId, sources.id))
@@ -235,6 +241,14 @@ export async function getOrganisationProfilePageData(
       totalDonations,
       totalInterests,
       totalTravel,
+    },
+    /** Sums over every record, not only the ones listed on the page. Contracts are kept apart from donations. */
+    amountTotals: {
+      donations: Number(s?.donationAmount ?? 0),
+      publicFunds: Number(s?.publicFundsAmount ?? 0),
+      contractsHeld: Number(s?.contractHeld ?? 0),
+      contractsAwarded: Number(s?.contractAwarded ?? 0),
+      allRecordsListed: orgRecords.length < ORG_RECORDS_LIMIT,
     },
     donationInsights: {
       totalDonatedAmount: totalDonatedAmount.toFixed(2),

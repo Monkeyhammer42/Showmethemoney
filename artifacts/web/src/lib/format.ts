@@ -2,7 +2,10 @@ import { format, parseISO, isValid } from "date-fns";
 
 export function formatDate(dateStr?: string | null): string {
   if (!dateStr) return "Unknown date";
-  const date = parseISO(dateStr);
+  // Register dates are stored as a day (midnight UTC). Read the day itself, so the date shown
+  // never moves a day for someone whose device is set to another time zone.
+  const dayOnly = /^(\d{4}-\d{2}-\d{2})(T00:00:00(\.000)?Z)?$/.exec(dateStr);
+  const date = dayOnly ? parseISO(dayOnly[1]!) : parseISO(dateStr);
   return isValid(date) ? format(date, "d MMM yyyy") : dateStr;
 }
 
@@ -120,6 +123,7 @@ export function formatRecordTypeLabel(type: string): string {
     contract: "Public Contract",
     business_appointment: "Business Appointment Advice",
     meeting: "Ministerial Meeting",
+    public_funds: "Public funding (in the donations register, e.g. Short money and grants)",
   };
   return map[type.toLowerCase()] || type.replace(/_/g, " ");
 }

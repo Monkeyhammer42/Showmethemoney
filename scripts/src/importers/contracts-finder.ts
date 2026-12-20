@@ -47,6 +47,32 @@ type Release = {
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 
+/**
+ * Contracts Finder sometimes publishes the same award again later under a new award number (for
+ * example with the buyer's name updated). Same notice ID, same supplier company number, same award
+ * date, but published at a later time: the later copy is shown and the earlier one is marked
+ * "superseded" (kept, not shown). Awards in the same publication (separate lots) are all kept.
+ */
+async function markRepublishedAwards(): Promise<number> {
+  const r = await pool.query(`
+    with c as (
+      select r.id,
+        j ->> 'ocid' as ocid, j ->> 'companyNumber' as ch, left(j ->> 'awardDate', 10) as ad, j ->> 'published' as pub
+      from records r
+      join source_records_raw s on s.id = r.raw_source_row_id
+      cross join lateral (select case when jsonb_typeof(s.raw_data::jsonb) = 'string' then (s.raw_data::jsonb #>> '{}')::jsonb else s.raw_data::jsonb end as j) x
+      where r.record_type = 'contract' and r.review_status <> 'disputed'
+    ), m as (
+      select id, pub, max(pub) over (partition by ocid, ch, ad) as latest
+      from c where ocid is not null and ch is not null and pub is not null
+    )
+    update records set review_status = 'superseded',
+      disclosure_note = 'Contracts Finder published this award again later under a new award number; the later copy is shown.',
+      updated_at = now()
+    where id in (select id from m where pub < latest) and review_status <> 'superseded'`);
+  return r.rowCount ?? 0;
+}
+
 async function main() {
   console.log("Contracts Finder awards");
   const source = await getOrCreateSource({
@@ -108,6 +134,9 @@ async function main() {
     noted++;
   }
   if (noted) console.log(`${noted} contract values marked as not money paid to the supplier (framework, shared or token)`);
+
+  const supersededBefore = await markRepublishedAwards();
+  if (supersededBefore) console.log(`${supersededBefore} contract awards published again later: the earlier copies are kept but not shown`);
 
   const run = await createIngestionRun({});
   await updateIngestionRunStatus(run.id, { status: "running", startedAt: new Date() });
@@ -225,6 +254,8 @@ async function main() {
       console.log(`  to ${ymd(end)}: ${scanned} notices read, ${created + updated} matched`);
     }
     await updateIngestionRunStatus(run.id, { status: "completed", completedAt: new Date(), recordsCreated: created, recordsUpdated: updated, recordsErrored: 0 });
+    const superseded = await markRepublishedAwards();
+    if (superseded) console.log(`${superseded} contract awards published again later: the earlier copies are kept but not shown`);
     if (stoppedAt) {
       // Not finished: keep the place, and do not mark the source as up to date.
       await pool.query(

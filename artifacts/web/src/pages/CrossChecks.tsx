@@ -113,6 +113,7 @@ const money = (n: number | null | undefined) => (n ? formatAmount(n) : "");
 type Update = {
   last: { step: string; startedAt: string; finishedAt: string } | null;
   newRecordIds: number[];
+  olderAddedCount?: number;
   tracksNew: boolean;
   orgBasis: Record<number, "company" | "ec" | "name">;
 };
@@ -184,6 +185,14 @@ function NewBar({ n }: { n: number }) {
             : `${n} ${n === 1 ? "match below includes" : "matches below include"} records first added in that update, marked “New”.`
           : "This check is worked out from the whole register each time, so it does not mark which matches are new."}
       </p>
+      {update.tracksNew && (
+        <p className="mt-1">
+          “New” means a record dated in the 6 months before that update.
+          {(update.olderAddedCount ?? 0) > 0
+            ? ` That update also brought in ${update.olderAddedCount!.toLocaleString("en-GB")} older ${update.olderAddedCount === 1 ? "record" : "records"} behind these matches for the first time; ${update.olderAddedCount === 1 ? "it is" : "they are"} not marked “New”.`
+            : ""}
+        </p>
+      )}
       {update.tracksNew && n > 0 && (
         <label className="mt-2 flex items-center gap-2">
           <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
@@ -561,7 +570,9 @@ function DonorsSuppliers({ data, f, setF }: P) {
   type O = { org: Ref; donations: S[]; contracts: S[] };
   const { since, onlyNew } = useUpdate();
   const basis = useBasis();
-  const sideNew = (s: S) => !!(since && s.added && s.added >= since);
+  // New: first added in the last update and dated in the 6 months before it (not an older record brought in late).
+  const recentFrom = since ? new Date(new Date(since).getTime() - 183 * 86400000).toISOString().slice(0, 10) : null;
+  const sideNew = (s: S) => !!(since && s.added && s.added >= since && (!s.last || (recentFrom != null && s.last >= recentFrom)));
   const orgNew = (o: O) => [...o.donations, ...o.contracts].some(sideNew);
   const all = (data as O[]).filter((o) => has(f, o.org.name, ...o.donations.map((d) => d.name), ...o.contracts.map((c) => c.name)));
   const nNew = all.filter(orgNew).length;

@@ -181,19 +181,22 @@ export function EntityCard({
   subtitle, 
   entityType, 
   slug, 
-  className 
+  className,
+  badge,
 }: { 
   name: string; 
   subtitle?: string | null; 
   entityType: string; 
   slug: string;
   className?: string;
+  /** Shown instead of the entity type, e.g. "Individual donor". */
+  badge?: string;
 }) {
   return (
     <Link href={getEntityRouteFromParts(entityType, slug)} className={cn("block card-hover", className)}>
       <Card className="p-5 h-full flex flex-col justify-between">
         <div>
-          <Badge variant="outline" className="mb-3 uppercase tracking-wider text-[10px]">{entityType}</Badge>
+          <Badge variant="outline" className="mb-3 uppercase tracking-wider text-[10px]">{badge ?? entityType}</Badge>
           <h3 className="text-lg font-bold text-foreground leading-tight">{name}</h3>
           {subtitle && <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>}
         </div>
@@ -354,7 +357,7 @@ export function ProfileHeader({
   return (
     <div className="bg-white border-b-4 border-[#0a4fc4] py-8 mb-8">
       <Container>
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 min-w-0">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6 min-w-0">
           <div className="min-w-0 flex-1">
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-foreground break-words">{title}</h1>
             {subtitle && <p className="mt-3 text-lg sm:text-xl text-[#3f474b] break-words">{subtitle}</p>}
@@ -366,11 +369,11 @@ export function ProfileHeader({
           </div>
           
           {stats && stats.length > 0 && (
-            <dl className="flex flex-wrap gap-4 sm:gap-6 lg:max-w-[50%] bg-[#f7f6f0] p-4 rounded-md border border-[#8f9bae]">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 lg:max-w-[50%] bg-[#f7f6f0] p-4 rounded-md border border-[#8f9bae]">
               {stats.map((stat, i) => (
-                <div key={i} className="text-center px-2 flex flex-col-reverse">
+                <div key={i} className="min-w-0 flex flex-col-reverse justify-end">
                   <dt className="text-xs uppercase tracking-wider text-[#3f474b] mt-1 font-bold">{stat.label}</dt>
-                  <dd className="text-3xl font-bold text-[#0b0c0c]">{stat.value}</dd>
+                  <dd className="text-2xl sm:text-3xl font-bold text-[#0b0c0c] break-words">{stat.value}</dd>
                 </div>
               ))}
             </dl>

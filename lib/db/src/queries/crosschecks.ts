@@ -430,13 +430,18 @@ function collectOrgIds(x: unknown, out: Set<number>) {
 export type CheckUpdate = {
   /** The latest finished import of the registers this check uses. */
   last: { step: string; startedAt: string; finishedAt: string } | null;
-  /** Records behind this check's matches that were first added in that import. */
+  /** Records behind this check's matches that were first added in that import and are dated in the 6 months before it. */
   newRecordIds: number[];
+  /** How many records first added in that import are older (brought in for the first time, not new events). */
+  olderAddedCount: number;
   /** True when the check's rows carry record dates that can be compared (not for same-owner or release gaps). */
   tracksNew: boolean;
   /** How each organisation in the results is matched to its page: company (Companies House number), ec (Electoral Commission ID) or name. */
   orgBasis: Record<number, "company" | "ec" | "name">;
 };
+
+/** A record added in the last update counts as "new" only if it is dated within this many days before that update. */
+export const RECENT_DAYS = 183;
 
 export async function crossCheckUpdate(id: string, data: unknown): Promise<CheckUpdate> {
   const steps = CHECK_STEPS[id] ?? [];
@@ -457,13 +462,21 @@ export async function crossCheckUpdate(id: string, data: unknown): Promise<Check
   const ids = new Set<number>();
   collectIds(data, ids);
   let newRecordIds: number[] = [];
+  let olderAddedCount = 0;
   if (last && ids.size) {
     const list = [...ids];
     const found: number[] = [];
+    // "New" means a recent record, not an old one brought in for the first time.
+    const cutoff = new Date(new Date(last.startedAt).getTime() - RECENT_DAYS * 86400000).toISOString();
     for (let i = 0; i < list.length; i += 5000) {
       const part = list.slice(i, i + 5000);
-      const r = await db.execute(sql`select id from records where created_at >= ${last.startedAt} and id in (${sql.join(part.map((x) => sql`${x}`), sql`, `)})`);
-      for (const x of r.rows as any[]) found.push(Number(x.id));
+      const r = await db.execute(
+        sql`select id, (date is null or date >= ${cutoff}) as recent from records where created_at >= ${last.startedAt} and id in (${sql.join(part.map((x) => sql`${x}`), sql`, `)})`,
+      );
+      for (const x of r.rows as any[]) {
+        if (x.recent) found.push(Number(x.id));
+        else olderAddedCount++;
+      }
     }
     newRecordIds = found;
   }
@@ -484,5 +497,5 @@ export async function crossCheckUpdate(id: string, data: unknown): Promise<Check
       for (const x of r.rows as any[]) orgBasis[Number(x.id)] = x.company ? "company" : x.ec ? "ec" : "name";
     }
   }
-  return { last, newRecordIds, tracksNew: id !== "same-owner" && id !== "release-gaps", orgBasis };
+  return { last, newRecordIds, olderAddedCount, tracksNew: id !== "same-owner" && id !== "release-gaps", orgBasis };
 }

@@ -120,10 +120,13 @@ export async function getRecordsIndex(opts: {
     .limit(limit)
     .offset(offset);
 
+  // Public funding the Electoral Commission lists in its donations register (for example Short
+  // money and policy development grants) is added up apart from donations from people and bodies.
+  const KIND_FOR_TOTALS = sql`case when ${records.recordType} = 'donation' and ${records.title} like 'Public Funds from %' then 'public_funds' else ${records.recordType}::text end`;
   const totalsQuery = (opts.sector
-    ? db.select({ recordType: records.recordType, total: sql<string>`coalesce(sum(${records.amount}), 0)`, withAmount: sql<number>`count(${records.amount})::int`, n: count() }).from(records).innerJoin(organisations, eq(records.organisationId, organisations.id))
-    : db.select({ recordType: records.recordType, total: sql<string>`coalesce(sum(${records.amount}), 0)`, withAmount: sql<number>`count(${records.amount})::int`, n: count() }).from(records)
-  ).where(where ?? sql`1=1`).groupBy(records.recordType);
+    ? db.select({ recordType: sql<string>`${KIND_FOR_TOTALS}`, total: sql<string>`coalesce(sum(${records.amount}), 0)`, withAmount: sql<number>`count(${records.amount})::int`, n: count() }).from(records).innerJoin(organisations, eq(records.organisationId, organisations.id))
+    : db.select({ recordType: sql<string>`${KIND_FOR_TOTALS}`, total: sql<string>`coalesce(sum(${records.amount}), 0)`, withAmount: sql<number>`count(${records.amount})::int`, n: count() }).from(records)
+  ).where(where ?? sql`1=1`).groupBy(sql`1`);
   const [totalResult, rows, totalsRows] = await Promise.all([
     opts.sector
       ? db.select({ count: count() }).from(records).innerJoin(organisations, eq(records.organisationId, organisations.id)).where(where ?? sql`1=1`)

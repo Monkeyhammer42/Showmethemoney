@@ -1,3 +1,4 @@
+import { PartyOptions } from "@/components/PartyOptions";
 import React from "react";
 import { useSearch, useLocation, Link } from "wouter";
 import { useGetRecords } from "@workspace/api-client-react";
@@ -236,9 +237,7 @@ export default function JournalistMode() {
               onChange={(e) => handleFilterChange("party", e.target.value)}
             >
               <option value="">All parties</option>
-              {(parties.data ?? []).map((p) => (
-                <option key={p.slug} value={p.slug}>{p.name}</option>
-              ))}
+              <PartyOptions parties={parties.data ?? []} />
             </select>
             <p className="text-xs text-muted-foreground">Only donations name a party, so choosing one shows donations only.</p>
           </div>

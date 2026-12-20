@@ -389,7 +389,11 @@ export default function OrganisationProfile() {
 
   const isDonor = organisation.orgType === "Individual donor";
   const subtitle =
-    [isDonor ? "Individual donor: a person the Electoral Commission lists as giving money. This page holds what they gave, not a profile of them." : organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]
+    [isDonor
+      ? "Individual donor: a person the Electoral Commission lists as giving money. This page holds what they gave, not a profile of them."
+      : organisation.orgType === "Named in ministers' gifts or hospitality"
+        ? "Named in ministers' gifts or hospitality: this page is made from the name written in those records. The records do not say whether this is a person or an organisation, and the page is not matched to any other page."
+        : organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]
       .filter(Boolean)
       .join(" · ") || null;
 
@@ -404,6 +408,14 @@ export default function OrganisationProfile() {
 
   const flow = splitFinancialTotals(organisation.records, "organisation");
   const totalFinancialAmount = flow.total.primary + flow.total.secondary;
+  // Worked out over every record on the server. Contracts are kept apart from donations:
+  // a contract is payment for work, not a gift.
+  const totals = (organisation as any).amountTotals as
+    | { donations: number; publicFunds?: number; contractsHeld: number; contractsAwarded: number; allRecordsListed: boolean }
+    | undefined;
+  const contractsHeld = totals?.contractsHeld ?? 0;
+  const contractsAwarded = totals?.contractsAwarded ?? 0;
+  const otherMoney = flow.interest.primary + flow.interest.secondary + flow.travel.primary + flow.travel.secondary;
   const donationCount = countRecordsByFlow(organisation.records, "donation", "organisation");
   const interestCount = countRecordsByFlow(organisation.records, "interest", "organisation");
   const travelCount = countRecordsByFlow(organisation.records, "travel", "organisation");
@@ -413,9 +425,19 @@ export default function OrganisationProfile() {
     { label: "Donations reported to the Electoral Commission", value: donationCount.primary + donationCount.secondary },
     { label: isDonor ? "Declarations naming them" : "Declarations naming it", value: interestCount.primary + interestCount.secondary },
     { label: "Travel records", value: travelCount.primary + travelCount.secondary },
-    ...(totalFinancialAmount > 0
-      ? [{ label: "Total of amounts stated", value: formatMoney(totalFinancialAmount.toFixed(2)) }]
-      : []),
+    ...(totals
+      ? [
+          ...(totals.donations > 0 ? [{ label: "Donations: amounts stated", value: formatMoney(totals.donations.toFixed(2)) }] : []),
+          ...((totals.publicFunds ?? 0) > 0
+            ? [{ label: "Public funding (not donations)", value: formatMoney(totals.publicFunds!.toFixed(2)) }]
+            : []),
+          ...(otherMoney > 0 && totals.allRecordsListed ? [{ label: "Declared gifts, payments and travel: amounts stated", value: formatMoney(otherMoney.toFixed(2)) }] : []),
+        ]
+      : totalFinancialAmount > 0
+        ? [{ label: "Total of amounts stated", value: formatMoney(totalFinancialAmount.toFixed(2)) }]
+        : []),
+    ...(contractsHeld > 0 ? [{ label: "Public contracts it holds: values stated", value: formatMoney(contractsHeld.toFixed(2)) }] : []),
+    ...(contractsAwarded > 0 ? [{ label: "Public contracts it awarded: values stated", value: formatMoney(contractsAwarded.toFixed(2)) }] : []),
   ];
 
   return (

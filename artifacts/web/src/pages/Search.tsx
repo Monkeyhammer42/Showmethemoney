@@ -1,8 +1,41 @@
 import * as React from "react";
-import { useSearch, useLocation } from "wouter";
+import { useSearch, useLocation, Link } from "wouter";
 import { Container, PageIntro, EntityCard, EmptyState, Badge } from "@/components/shared";
 import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
 import { Search as SearchIcon, Loader2, AlertCircle } from "lucide-react";
+import { Card } from "@/components/shared";
+
+type Result = { id: number; label: string; slug: string; entityType: string; subtitle?: string | null };
+const isDonor = (r: Result) => r.entityType === "organisation" && r.subtitle === "Individual donor";
+/** "Mr Gary  Lubner" → "gary lubner". Used only to show same-name donor entries together, never to merge them. */
+const donorKey = (name: string) => {
+  let n = name.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 3; i++) n = n.replace(/^(mr|mrs|ms|miss|mx|dr|prof|sir|dame|lord|lady|baroness|the rt hon|rt hon) /, "").replace(/ (obe|mbe|cbe|kbe|dbe|kc|qc)$/, "").trim();
+  return n;
+};
+type Item = { kind: "one"; r: Result } | { kind: "group"; name: string; entries: Result[] };
+
+/** Individual donors with the same name, shown on one card. The pages stay separate. */
+function DonorGroupCard({ name, entries }: { name: string; entries: Result[] }) {
+  return (
+    <Card className="p-5 h-full flex flex-col">
+      <Badge variant="outline" className="mb-3 uppercase tracking-wider text-[10px] self-start">Individual donor</Badge>
+      <h3 className="text-lg font-bold text-foreground leading-tight">{name}</h3>
+      <p className="mt-2 text-sm">
+        {entries.length} Electoral Commission donor entries have this name. The Commission often gives one person a separate donor ID for each party or person they give to, but a matching name is not proof they are the same person, so the pages are kept apart.
+      </p>
+      <ul className="mt-2 text-sm list-disc pl-5">
+        {entries.map((e) => (
+          <li key={e.id}>
+            <Link href={`/organisation/${e.slug}`} className="link">
+              {e.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 
 const PARTY_OPTIONS = ["", "Labour", "Conservative", "Liberal Democrat", "Green Party", "SNP", "Plaid Cymru", "Reform UK"];
 const CHAMBER_OPTIONS = ["", "House of Commons", "House of Lords"];
@@ -55,14 +88,40 @@ export default function Search() {
   const results = data?.results ?? [];
   const counts = {
     all: results.length,
-    person: results.filter((r) => r.entityType === "person").length,
-    organisation: results.filter((r) => r.entityType === "organisation").length,
+    // Individual donors are people, even though their pages sit with organisations.
+    person: results.filter((r) => r.entityType === "person" || isDonor(r)).length,
+    organisation: results.filter((r) => r.entityType === "organisation" && !isDonor(r)).length,
     appg: results.filter((r) => r.entityType === "appg").length,
     council: results.filter((r) => r.entityType === "council").length,
   };
 
   const filteredResults =
-    type === "all" ? results : results.filter((r) => r.entityType === type);
+    type === "all"
+      ? results
+      : type === "person"
+        ? results.filter((r) => r.entityType === "person" || isDonor(r))
+        : type === "organisation"
+          ? results.filter((r) => r.entityType === "organisation" && !isDonor(r))
+          : results.filter((r) => r.entityType === type);
+  const items: Item[] = [];
+  {
+    const groups = new Map<string, Result[]>();
+    for (const r of filteredResults) if (isDonor(r)) groups.set(donorKey(r.label), [...(groups.get(donorKey(r.label)) ?? []), r]);
+    const done = new Set<string>();
+    for (const r of filteredResults) {
+      if (!isDonor(r)) {
+        items.push({ kind: "one", r });
+        continue;
+      }
+      const k = donorKey(r.label);
+      const g = groups.get(k)!;
+      if (g.length < 2) items.push({ kind: "one", r });
+      else if (!done.has(k)) {
+        done.add(k);
+        items.push({ kind: "group", name: r.label.replace(/^(mr|mrs|ms|miss|dr) /i, "").replace(/\s+/g, " "), entries: g });
+      }
+    }
+  }
 
   function setType(next: typeof type) {
     const nextParams = new URLSearchParams(searchParams);
@@ -263,15 +322,20 @@ export default function Search() {
             <>
             <h2 className="sr-only">Results</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredResults.map((result) => (
-                <EntityCard
-                  key={`${result.entityType}-${result.id}`}
-                  name={result.label}
-                  subtitle={result.subtitle}
-                  entityType={result.entityType}
-                  slug={result.slug}
-                />
-              ))}
+              {items.map((it) =>
+                it.kind === "group" ? (
+                  <DonorGroupCard key={`group-${it.entries[0]!.id}`} name={it.name} entries={it.entries} />
+                ) : (
+                  <EntityCard
+                    key={`${it.r.entityType}-${it.r.id}`}
+                    name={it.r.label}
+                    subtitle={isDonor(it.r) ? "Gave donations recorded by the Electoral Commission" : it.r.subtitle}
+                    entityType={it.r.entityType}
+                    badge={isDonor(it.r) ? "Individual donor" : it.r.subtitle === "Named in ministers' gifts or hospitality" ? "Named giver" : undefined}
+                    slug={it.r.slug}
+                  />
+                ),
+              )}
             </div>
             </>
           )}

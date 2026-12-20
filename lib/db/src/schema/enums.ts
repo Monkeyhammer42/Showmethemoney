@@ -23,6 +23,8 @@ export const reviewStatusEnum = pgEnum("review_status", [
   "human_checked",
   "disputed",
   "corrected",
+  /** A later copy of the same item from the same register replaces this one (kept, not shown). */
+  "superseded",
 ]);
 
 export const recordTypeEnum = pgEnum("record_type", [

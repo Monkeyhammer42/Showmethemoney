@@ -43,6 +43,11 @@ export type Declaration = {
   org?: { name: string; companyNumber?: string | null; nameScope: string } | null;
   /** Link to an organisation already on the site whose name is exactly this (no new organisation). Inferred. */
   existingOrgName?: string | null;
+  /**
+   * When no page has the name in existingOrgName, make one from it. Only for a cell that names one
+   * giver in the record's own field; the page says what the record is and is never merged by name.
+   */
+  newOrgIfNone?: { orgType: string; nameScope: string } | null;
   raw: unknown;
 };
 
@@ -169,6 +174,17 @@ export async function loadDeclarations(opts: LoadOptions, items: Declaration[]) 
         if (ids.length === 1) {
           orgId = ids[0];
           inferred = true;
+        } else if (ids.length === 0 && it.newOrgIfNone) {
+          // The record names this giver itself, so the page is made from the record (not a name match).
+          const o = await findOrCreateOrganisation({
+            name: it.existingOrgName,
+            orgType: it.newOrgIfNone.orgType,
+            nameScope: it.newOrgIfNone.nameScope,
+            sourceId: source.id,
+          });
+          orgId = o.id;
+          const k = normOrg(it.existingOrgName);
+          if (orgIndex && k.length >= 3) orgIndex.set(k, [o.id]);
         }
       }
 

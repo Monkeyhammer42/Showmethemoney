@@ -6,9 +6,11 @@
  *
  * Column names differ between departments, so columns are found by their wording.
  * Ministers are matched to an MP or peer by name only (INFERRED). The organisation or person
- * met, or who gave the gift, is stored as written; it is linked only to an organisation that is
- * already on the site with exactly that name (also INFERRED). No new organisations are made from
- * these cells, because they often list several names or a person.
+ * met, or who gave the gift, is stored as written. It is linked to an organisation already on the
+ * site with exactly that name (INFERRED). For gifts and hospitality, where the cell names one giver
+ * and no page has that name, a page is made for the giver from the record itself, labelled
+ * GIVER_TYPE (the record does not say whether the giver is a person or an organisation). Meetings
+ * never make pages: their cells often list several names.
  *
  * Env: MINISTERS_MONTHS (how many months back; default 24 on the first run, then 4)
  */
@@ -30,6 +32,12 @@ const pick = (row: Record<string, string>, re: RegExp) => {
   return k ? (row[k] ?? "").trim() : "";
 };
 
+
+/** org_type for pages made from a gift or hospitality giver cell. */
+export const GIVER_TYPE = "Named in ministers' gifts or hospitality";
+/** One giver, not a list or a placeholder. "&" and "and" are allowed (as in company names). */
+export const singleGiver = (who: string) =>
+  !!who && who.length >= 3 && who.length <= 120 && !/[,;/|\n]/.test(who) && !/^(various|private|personal|anonymous|n\/?a|nil|none|not known|unknown)\b/i.test(who.trim());
 
 const isNil = (v: string) => !v || /^(nil( return)?|n\/a|none|-)$/i.test(v.trim());
 
@@ -70,7 +78,9 @@ export function rowsToItems(kind: Kind, csv: string, ctx: { dept: string; file: 
       title: `${label}: ${minister} – ${who}`.slice(0, 250),
       date: parseLooseDate(dateRaw),
       amount: /^\d+(\.\d+)?$/.test(value) ? value : null,
-      existingOrgName: who && !/[,;&]|\band\b/i.test(who) ? who : null,
+      existingOrgName:
+        kind !== "meeting" && singleGiver(who) ? who : who && !/[,;&]|\band\b/i.test(who) ? who : null,
+      newOrgIfNone: kind !== "meeting" && singleGiver(who) ? { orgType: GIVER_TYPE, nameScope: "ministers:giver" } : null,
       raw: { ...r, department: ctx.dept, file: ctx.file },
     });
   }
@@ -97,7 +107,12 @@ async function main() {
      where s.url = $1 and (r.summary like '%' || chr(65533) || '%' or i.description like '%' || chr(65533) || '%') limit 1`,
     [SOURCE_URL],
   );
-  const months = Number(process.env.MINISTERS_MONTHS ?? (prev.rows.length && !garbled.rows.length ? 4 : 24));
+  // Records read before givers had pages (parse version mintrans_v1): read two years again once to link them.
+  const older = await pool.query(
+    `select 1 from records r join sources s on s.id = r.source_id where s.url = $1 and r.parse_version = 'mintrans_v1' limit 1`,
+    [SOURCE_URL],
+  );
+  const months = Number(process.env.MINISTERS_MONTHS ?? (prev.rows.length && !garbled.rows.length && !older.rows.length ? 4 : 24));
   console.log(`Ministers' gifts, hospitality and meetings (last ${months} months)`);
   const files: { kind: Kind; dept: string; url: string }[] = [];
 
@@ -159,10 +174,18 @@ async function main() {
       sourceType: "other",
       sourceUrl: SOURCE_URL,
       externalIdType: "ministers_transparency",
-      parseVersion: "mintrans_v1",
+      parseVersion: "mintrans_v2",
     },
     items,
   );
+  // Some files give dates that have not happened yet (typing errors in the source). The date is
+  // kept as written, with a note, never corrected by guesswork.
+  const future = await pool.query(
+    `update records r set disclosure_note = 'The date is as written in the source file, but it is later than today, so it is probably a typing error in that file.', updated_at = now()
+     from sources s where s.id = r.source_id and s.url = $1 and r.date > now() and r.disclosure_note is distinct from 'The date is as written in the source file, but it is later than today, so it is probably a typing error in that file.'`,
+    [SOURCE_URL],
+  );
+  if (future.rowCount) console.log(`${future.rowCount} entries have a date later than today in the source file (noted, not changed)`);
   await pool.end();
 }
 

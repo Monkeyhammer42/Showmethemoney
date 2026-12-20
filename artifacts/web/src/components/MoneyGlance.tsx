@@ -26,8 +26,8 @@ type Glance = {
   undated: number;
 };
 
-const COLOR = Object.fromEntries(SWIM_KINDS.map((k) => [k.kind, k.color])) as Record<string, string>;
-const MONEY_KINDS = ["money", "contract", "gift", "work"];
+const COLOR = { ...Object.fromEntries(SWIM_KINDS.map((k) => [k.kind, k.color])), public: "#8a6d00", advice: "#0b0c0c" } as Record<string, string>;
+const MONEY_KINDS = ["money", "public", "contract", "gift", "work"];
 const SHOW_FIRST = 12;
 const money = (v: number) => `£${Math.round(v).toLocaleString("en-GB")}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
