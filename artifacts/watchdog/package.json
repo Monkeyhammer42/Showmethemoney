@@ -1,0 +1,21 @@
+{
+  "name": "@workspace/watchdog",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx ./src/build.ts",
+    "build:live": "tsx ./src/build.ts --live",
+    "preview": "tsx ./src/build.ts && tsx ./src/serve.ts",
+    "check": "tsx ./src/build.ts --check-only",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "gray-matter": "^4.0.3",
+    "marked": "^18.0.0",
+    "tsx": "catalog:",
+    "zod": "catalog:"
+  }
+}

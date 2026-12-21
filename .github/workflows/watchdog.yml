@@ -1,0 +1,25 @@
+# Checks the watchdog site's stories on every change: every claim sourced, tracker sources exist,
+# no crime or motive stated without an official ruling, and the right-of-reply wait respected.
+# It only checks; it publishes nothing.
+name: watchdog-checks
+on:
+  push:
+    paths: ["artifacts/watchdog/**", ".github/workflows/watchdog.yml"]
+  pull_request:
+    paths: ["artifacts/watchdog/**"]
+  workflow_dispatch:
+jobs:
+  stories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/watchdog run typecheck
+      - run: pnpm --filter @workspace/watchdog run test
+      - run: pnpm --filter @workspace/watchdog run check
