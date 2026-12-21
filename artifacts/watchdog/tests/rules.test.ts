@@ -80,3 +80,22 @@ test("publishing is blocked until 5 working days have passed, unless a reply arr
 test("published needs a request date", () => {
   assert.ok(rules(story({ status: "published", publishedOn: "2026-12-21" })).includes("reply-date"));
 });
+
+import { storyProgress, checkClaims } from "../src/rules.ts";
+
+test("next step walks a story through draft, checked, reply and publish", () => {
+  const c = ctx({ today: "2026-12-21" });
+  const unconfirmed = [{ id: "c1", text: "Something happened", source: { url: "https://example.org", title: "A report", ruling: false, needsCheck: true } }];
+  assert.match(storyProgress(story({ claims: unconfirmed }), c, []).next, /Open the source for c1/);
+  assert.match(storyProgress(story(), c, []).next, /status: checked/);
+  assert.match(storyProgress(story({ status: "checked", replyTo: ["TPP"] }), c, []).next, /Send the right-of-reply letter/);
+  assert.match(storyProgress(story({ status: "reply-requested", replyTo: ["TPP"], replyRequested: "2026-12-21" }), c, []).next, /earliest publishing day is 2026-12-30/);
+  assert.match(storyProgress(story({ status: "reply-requested", replyTo: ["TPP"], replyRequested: "2026-12-21" }), ctx({ today: "2026-12-30" }), []).next, /Ready to publish/);
+  assert.match(storyProgress(story(), c, [{ story: "s", rule: "x", detail: "y" }]).next, /Fix the problem/);
+});
+
+test("explainers get the same claim rules as stories", () => {
+  const rulesOf = (body: string) => checkClaims("e", ["T"], body, [{ id: "c1", text: "A fact", source: { tracker: "coverage" } }], null).map((p) => p.rule);
+  assert.deepEqual(rulesOf("A fact [c1]."), []);
+  assert.deepEqual(rulesOf("A fact [c1]. They took a bribe."), ["motive-or-crime"]);
+});

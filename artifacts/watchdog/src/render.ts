@@ -40,6 +40,8 @@ export function layout(title: string, main: string, o: PageOpts, extraHead = "")
     ["/cases/", "Cases"],
     ["/late-again/", "Late Again"],
     ["/revolving-door/", "Revolving Door"],
+    ["/follow-the-money/", "Follow the Money"],
+    ["/explainers/", "Explainers"],
     ["/right-of-reply/", "Right of Reply"],
     ["/corrections/", "Corrections"],
     ["/standards/", "How we work"],
@@ -47,7 +49,7 @@ export function layout(title: string, main: string, o: PageOpts, extraHead = "")
   const notReady = o.readiness.filter((r) => r.ok !== true);
   const banner = o.preview
     ? `<div class="preview-banner" role="note">
-        <p><strong>Preview, not live.</strong> ${site.goLive ? "" : "Going live is switched off in site.config.ts."} Drafts are shown here and are not on any public site.</p>
+        <p><strong>Preview, not live.</strong> Drafts are shown here; going live is switched off. <a href="/editor/">Editor's desk</a>: what to do next with each story.</p>
         ${
           notReady.length
             ? `<p>The tracker's data fixes are not all in place yet:</p><ul>${notReady
@@ -108,7 +110,7 @@ export function storyCard(s: Story, o: PageOpts, corrections: Correction[], big 
   </article>`;
 }
 
-function sourceLink(src: Source): string {
+export function sourceLink(src: Source): string {
   if ("tracker" in src)
     return `<a href="${esc(trackerPage(src.tracker))}">Tracker: ${esc(src.tracker)}</a>${src.note ? ` <span class="note">(${esc(src.note)})</span>` : ""}`;
   return `<a href="${esc(src.url)}">${esc(src.title)}</a>${src.ruling ? ' <span class="tag">Official ruling</span>' : ""}`;

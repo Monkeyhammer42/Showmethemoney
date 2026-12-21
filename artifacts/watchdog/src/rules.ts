@@ -166,28 +166,7 @@ export function checkStory(s: Story, ctx: CheckContext): Problem[] {
   const add = (rule: string, detail: string) => p.push({ story: s.slug, rule, detail });
   const level = STATUSES.indexOf(s.status);
 
-  // 1. Every claim has a source.
-  const ids = new Set<string>();
-  for (const c of s.claims) {
-    if (ids.has(c.id)) add("claim-ids", `claim ${c.id} is listed twice`);
-    ids.add(c.id);
-    if (!c.source) add("claim-source", `claim ${c.id} ("${c.text.slice(0, 60)}") has no source`);
-    else if (sourcesOf(c).some((x) => "url" in x && x.needsCheck) && level >= 1)
-      add("claim-checked", `claim ${c.id}: its source is marked needsCheck, so the story can't be "${s.status}" yet. Open the link, confirm it, then remove needsCheck`);
-  }
-
-  // 2. Claim markers in the text match the claims listed.
-  const used = new Set([...s.body.matchAll(/\[(c\d+)\]/g)].map((m) => m[1]!));
-  for (const u of used) if (!ids.has(u)) add("claim-marker", `the text cites [${u}] but no claim ${u} is listed`);
-  for (const c of s.claims) if (!used.has(c.id)) add("claim-unused", `claim ${c.id} is listed but never cited in the text`);
-
-  // 3. Words that state a crime or motive need an official ruling in the same sentence.
-  p.push(...wordingProblems(s.slug, [s.title, s.standfirst, s.body], s.claims));
-
-  // 4. Opinion blocks are closed.
-  const opens = (s.body.match(/^:::opinion\s*$/gm) ?? []).length;
-  const closes = (s.body.match(/^:::\s*$/gm) ?? []).length;
-  if (opens !== closes) add("opinion-block", "an :::opinion block is not closed with :::");
+  p.push(...checkClaims(s.slug, [s.title, s.standfirst], s.body, s.claims, level >= 1 ? s.status : null));
 
   // 5. Right of reply and the wait.
   if (level >= 2) {
@@ -205,6 +184,78 @@ export function checkStory(s: Story, ctx: CheckContext): Problem[] {
     }
   }
   return p;
+}
+
+/**
+ * Rules 1-4, shared by stories and explainers: every claim sourced, markers match claims, no crime or
+ * motive wording without an official ruling, opinion blocks closed. `strict` is the status name once
+ * sources must be confirmed (needsCheck not allowed), or null while still a draft.
+ */
+export function checkClaims(slug: string, headings: string[], body: string, claims: z.infer<typeof claimSchema>[], strict: string | null): Problem[] {
+  const p: Problem[] = [];
+  const add = (rule: string, detail: string) => p.push({ story: slug, rule, detail });
+  // 1. Every claim has a source.
+  const ids = new Set<string>();
+  for (const c of claims) {
+    if (ids.has(c.id)) add("claim-ids", `claim ${c.id} is listed twice`);
+    ids.add(c.id);
+    if (!c.source) add("claim-source", `claim ${c.id} ("${c.text.slice(0, 60)}") has no source`);
+    else if (strict && sourcesOf(c).some((x) => "url" in x && x.needsCheck))
+      add("claim-checked", `claim ${c.id}: its source is marked needsCheck, so this can't be "${strict}" yet. Open the link, confirm it, then remove needsCheck`);
+  }
+  // 2. Claim markers in the text match the claims listed.
+  const used = new Set([...body.matchAll(/\[(c\d+)\]/g)].map((m) => m[1]!));
+  for (const u of used) if (!ids.has(u)) add("claim-marker", `the text cites [${u}] but no claim ${u} is listed`);
+  for (const c of claims) if (!used.has(c.id)) add("claim-unused", `claim ${c.id} is listed but never cited in the text`);
+  // 3. Words that state a crime or motive need an official ruling in the same sentence.
+  p.push(...wordingProblems(slug, [...headings, body], claims));
+  // 4. Opinion blocks are closed.
+  const opens = (body.match(/^:::opinion\s*$/gm) ?? []).length;
+  const closes = (body.match(/^:::\s*$/gm) ?? []).length;
+  if (opens !== closes) add("opinion-block", "an :::opinion block is not closed with :::");
+  return p;
+}
+
+/** Plain-language explainers for readers. Facts in them are sourced like a story's. */
+export const explainerSchema = z.object({
+  title: z.string().min(3),
+  summary: z.string().min(3),
+  order: z.number().default(50),
+  claims: z.array(claimSchema).min(1, "an explainer needs at least one sourced claim"),
+});
+export type Explainer = z.infer<typeof explainerSchema> & { slug: string; body: string };
+
+export type Step = { done: boolean; text: string };
+/**
+ * Where a story is up to, in plain words: a checklist and the one next thing to do. Used on the
+ * editor's desk (preview only).
+ */
+export function storyProgress(s: Story, ctx: CheckContext, problems: Problem[]): { steps: Step[]; next: string } {
+  const unconfirmed = s.claims.filter((c) => sourcesOf(c).some((x) => "url" in x && x.needsCheck)).map((c) => c.id);
+  const replied = ctx.replies.filter((r) => r.story === s.slug);
+  const ready = s.replyRequested ? earliestPublishDay(s.replyRequested, ctx.replyWait, ctx.holidays) : null;
+  const waitOver = !!ready && ctx.today >= ready;
+  const level = STATUSES.indexOf(s.status);
+  const steps: Step[] = [
+    { done: s.claims.length > 0 && s.claims.every((c) => c.source), text: "Every fact has a source" },
+    { done: unconfirmed.length === 0, text: unconfirmed.length ? `Confirm the sources for ${unconfirmed.join(", ")}, then remove needsCheck` : "Every source confirmed" },
+    { done: level >= 1, text: 'Read it against the sources, then set status: checked' },
+    { done: !!s.replyRequested, text: s.replyRequested ? `Right-of-reply request sent ${s.replyRequested}` : "Send the right-of-reply letter (below), then set status: reply-requested and replyRequested: today's date" },
+    {
+      done: replied.length > 0 || waitOver,
+      text: replied.length ? `Reply received from ${replied.map((r) => r.from).join(", ")}` : ready ? (waitOver ? `Wait over (${ready})` : `Wait until ${ready} or for a reply`) : "Wait 5 working days or for a reply",
+    },
+    { done: s.status === "published", text: "Set status: published and publishedOn: the date" },
+  ];
+  let next: string;
+  if (problems.length) next = `Fix the problem${problems.length > 1 ? "s" : ""} listed below first.`;
+  else if (s.status === "published") next = replied.length ? "Published. If a further reply arrives, add it to content/replies/." : "Published. If a reply arrives, add it to content/replies/ and it will appear on the story.";
+  else if (unconfirmed.length) next = `Open the source for ${unconfirmed.join(", ")} and check it says what the claim says. Then delete the line "needsCheck: true" under it.`;
+  else if (level < 1) next = "Read the story against each source. When every fact matches, change status: draft to status: checked.";
+  else if (!s.replyRequested) next = "Send the right-of-reply letter below to everyone in replyTo. Then set status: reply-requested and replyRequested to today's date.";
+  else if (!replied.length && !waitOver) next = `Wait. With no reply, the earliest publishing day is ${ready}. If a reply arrives, save it in content/replies/.`;
+  else next = `Ready to publish: set status: published and publishedOn: ${ctx.today}. Re-read any reply first, and change the story if it shows something is wrong.`;
+  return { steps, next };
 }
 
 /** Words stating a crime or motive that are not backed, in the same sentence, by a claim citing an official ruling. */

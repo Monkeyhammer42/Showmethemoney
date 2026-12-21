@@ -65,6 +65,11 @@ claims:
     text: "Frank Hester also gave the Conservative Party £5,000,000 in his own name on 16 May 2023."
     source:
       tracker: records/23232
+  - id: c9
+    text: "The government's policy summary of the political finance measures in the Representation of the People Bill does not mention donors who hold public contracts."
+    source:
+      url: "https://www.gov.uk/government/publications/representation-of-the-people-bill-policy-summaries/political-finance"
+      title: "Representation of the People Bill 2026: Political funding (gov.uk policy summary). Checked 21 December 2026"
   - id: c8
     text: "The tracker's contract figures only include contracts published on Contracts Finder, so they are incomplete."
     source:
@@ -97,6 +102,8 @@ First, any company with a live public contract above a set value should have to 
 Second, when a donation is later said to have come from someone else, the register entry should be corrected and the correction published, with the date.
 
 Third, cap donations. No single person or company should be able to hand a party £5 million in a day.
+
+The government is changing the donation rules right now. Its own summary of the changes doesn't mention donors who hold public contracts at all [c9]. That gap should be closed before the bill becomes law.
 :::
 
 This is not a claim that TPP's contracts were awarded because of its donations. We have seen no finding that they were. Our argument is that the public should not have to take that on trust.

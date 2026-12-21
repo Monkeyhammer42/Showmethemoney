@@ -98,3 +98,35 @@ footer { border-top: 6px solid var(--ink); padding-top: 12px; padding-bottom: 40
   .opinion, .reply, .correction, .late-strip { border: 2px solid CanvasText; }
 }
 details summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; color: var(--red); }
+
+/* Help, filters, editor's desk */
+.help { border: 3px solid var(--ink); background: #fff; padding: 8px 16px; margin: 16px 0 24px; font: 1rem/1.55 var(--sans); }
+.help h2 { margin-top: 0.4em; font-size: 1.25rem; }
+.help p { margin: 6px 0; }
+.filter { margin: 12px 0; font: 1rem var(--sans); }
+.filter label { display: block; font-weight: 700; margin-bottom: 4px; }
+.filter input { font: 1rem var(--sans); padding: 10px 12px; min-height: 44px; width: min(100%, 420px); border: 3px solid var(--ink); background: #fff; }
+.filter input:focus { outline: 3px solid var(--red); outline-offset: 2px; }
+.money-row { border-top: 3px solid var(--rule); padding: 6px 0 12px; }
+.money-row h2 { font-size: 1.3rem; margin: 0.4em 0; }
+.money-row ul { padding-left: 1.2em; margin: 0; }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; background: var(--ink); color: #fff; border: 0; font: 700 0.95rem var(--sans); text-decoration: none; cursor: pointer; }
+.button:hover { background: var(--red); color: #fff; }
+.desk-story { border: 3px solid var(--ink); background: #fff; padding: 4px 18px 12px; margin: 20px 0; font-family: var(--sans); }
+.desk-story h2 { font-size: 1.4rem; }
+.desk-story h2 a { color: var(--ink); }
+.desk-next { background: var(--yellow); padding: 10px 12px; font-size: 1.05rem; }
+.checklist { list-style: none; padding: 0; }
+.checklist li { padding: 4px 0; }
+.checklist .tick { display: inline-block; width: 1.4em; font-weight: 900; }
+.checklist .done { color: #1d5c2a; }
+.checklist .todo { color: var(--ink); font-weight: 600; }
+.desk-story textarea { width: 100%; font: 0.9rem/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 2px solid var(--ink); }
+.desk-story details { margin: 8px 0; }
+.problems li { margin-bottom: 10px; font-family: var(--sans); }
+.explainer-list li { margin-bottom: 14px; font-family: var(--sans); }
+.next-link { font: 700 1.1rem var(--sans); border-top: 3px solid var(--rule); padding-top: 10px; }
+code { background: #efe9da; padding: 0 4px; }
+.money-sum { margin: 4px 0; font: 1rem/1.5 var(--sans); }
+.money-big { font-weight: 900; font-size: 1.15rem; }
+.money-row details summary { min-height: 36px; }

@@ -67,7 +67,7 @@
             .map(function (p) {
               var slug = "people/" + p.person.slug;
               return (
-                '<section class="late-person"><h2><a href="' + T + "/person/" + esc(p.person.slug) + '">' + esc(p.person.name) + "</a> " +
+                '<section class="late-person" data-name="' + esc(p.person.name.toLowerCase()) + '"><h2><a href="' + T + "/person/" + esc(p.person.slug) + '">' + esc(p.person.name) + "</a> " +
                 '<span class="late-badge">' + p.entries.length + " late</span></h2><ul>" +
                 p.entries
                   .map(function (e) {
@@ -82,6 +82,13 @@
               );
             })
             .join("");
+      })
+      .then(function () {
+        var sum = document.querySelector("[data-late-summary]");
+        if (!sum || !lateList) return;
+        var all = [];
+        lateList.querySelectorAll(".late-person").forEach(function (sec) { all.push(sec); });
+        sum.textContent = all.length + " MPs listed. Type a name to narrow the list.";
       })
       .catch(function () {
         counters.forEach(function (c) { c.textContent = "?"; });
@@ -137,4 +144,108 @@
       })
       .catch(function () { fail(rd, "the revolving door list", "/cross-checks/revolving-door"); });
   }
+
+  // Search boxes: hide sections whose data-name doesn't contain the text typed.
+  document.querySelectorAll("[data-filter-for]").forEach(function (input) {
+    input.addEventListener("input", function () {
+      var q = input.value.trim().toLowerCase();
+      var target = input.getAttribute("data-filter-for");
+      var box = document.querySelector(target === "late" ? "[data-late-list]" : "[data-ftm]");
+      if (!box) return;
+      var shown = 0, total = 0;
+      box.querySelectorAll("[data-name]").forEach(function (el) {
+        total++;
+        var hit = !q || el.getAttribute("data-name").indexOf(q) !== -1;
+        el.hidden = !hit;
+        if (hit) shown++;
+      });
+      var sum = document.querySelector(target === "late" ? "[data-late-summary]" : "[data-ftm-summary]");
+      if (sum) sum.textContent = q ? shown + " of " + total + " match \u201c" + input.value.trim() + "\u201d." : total + " listed.";
+    });
+  });
+
+  function sum(list) {
+    return list.reduce(function (n, x) { return n + (Number(x.amount) || 0); }, 0);
+  }
+
+  // Follow the Money and the editor's leads share the donors-with-contracts check.
+  var ftm = document.querySelector("[data-ftm]");
+  var leads = document.querySelector("[data-leads]");
+  if (ftm || leads) {
+    var donorsP = load("/cross-checks/donors-suppliers").then(function (j) {
+      return (j.data || []).map(function (r) {
+        return { org: r.org, donations: r.donations, contracts: r.contracts, given: sum(r.donations), won: sum(r.contracts) };
+      }).sort(function (a, b) { return b.given - a.given || a.org.name.localeCompare(b.org.name); });
+    });
+    if (ftm) {
+      donorsP
+        .then(function (rows) {
+          var s = document.querySelector("[data-ftm-summary]");
+          if (s) s.textContent = rows.length + " organisations, biggest donors first. Type a name to narrow the list.";
+          ftm.innerHTML = rows
+            .map(function (r) {
+              var names = (r.org.name + " " + r.donations.map(function (d) { return d.name; }).join(" ")).toLowerCase();
+              var line = function (x, verb) {
+                return "<li>" + esc(x.name) + ": " + (money(x.amount) || "no value stated") + ", " + x.count + " record" + (x.count === 1 ? "" : "s") +
+                  " (" + esc(day(x.first)) + (x.last !== x.first ? " to " + esc(day(x.last)) : "") + ")" +
+                  (x.inferred ? ' <span class="tag tag-warn">name match only</span>' : "") +
+                  ' <a href="' + T + "/records/" + x.recordIds[0] + '">' + (x.count > 1 ? "First record" : "Record") + "</a></li>";
+              };
+              var to = r.donations.map(function (d) { return esc(d.name); });
+              return (
+                '<section class="money-row" data-name="' + esc(names) + '"><h2><a href="' + T + "/organisation/" + esc(r.org.slug) + '">' + esc(r.org.name) + "</a></h2>" +
+                '<p class="money-sum"><span class="money-big">' + (money(r.given) || "£0") + "</span> given to " + to.slice(0, 3).join(", ") + (to.length > 3 ? " and " + (to.length - 3) + " more" : "") +
+                ' · <span class="money-big">' + (money(r.won) || "no value stated") + "</span> in " + r.contracts.reduce(function (n, c) { return n + c.count; }, 0) + " public contract records" + "</p>" +
+                "<details><summary>Show records</summary>" +
+                '<div class="door-cols"><div><h3>Donations</h3><ul>' + r.donations.map(function (d) { return line(d); }).join("") + "</ul></div>" +
+                "<div><h3>Contracts, by buyer</h3><ul>" + r.contracts.map(function (c) { return line(c); }).join("") + "</ul></div></div></details></section>"
+              );
+            })
+            .join("");
+        })
+        .catch(function () { fail(ftm, "the list", "/cross-checks/donors-suppliers"); });
+    }
+    if (leads) {
+      Promise.all([
+        donorsP,
+        load("/cross-checks/late-registrations").catch(function () { return { data: [] }; }),
+        load("/cross-checks/revolving-door").catch(function () { return { data: { items: [] } }; }),
+      ])
+        .then(function (all) {
+          var donors = all[0].slice(0, 8);
+          var late = [];
+          (all[1].data || []).forEach(function (p) { p.entries.forEach(function (e) { late.push({ p: p.person, e: e }); }); });
+          late.sort(function (a, b) { return b.e.days - a.e.days; });
+          var doors = ((all[2].data && all[2].data.items) || []).filter(function (it) { return (it.earlier || []).length > 0; });
+          leads.innerHTML =
+            "<h3>Biggest donors that also hold public contracts</h3><ol>" +
+            donors.map(function (r) {
+              return '<li><a href="' + T + "/organisation/" + esc(r.org.slug) + '">' + esc(r.org.name) + "</a>: gave " + money(r.given) + ", contracts with a value stated " + (money(r.won) || "none") + "</li>";
+            }).join("") +
+            "</ol><h3>Longest-delayed register entries</h3><ol>" +
+            late.slice(0, 8).map(function (x) {
+              return '<li><a href="' + T + "/person/" + esc(x.p.slug) + '">' + esc(x.p.name) + "</a>: " + esc(x.e.kind) + (money(x.e.amount) ? ", " + money(x.e.amount) : "") + ", " + x.e.days + ' days after the date given. <a href="' + T + "/records/" + x.e.recordId + '">Record</a></li>';
+            }).join("") +
+            "</ol><h3>Former ministers whose new employer they dealt with in office</h3>" +
+            (doors.length
+              ? "<ol>" + doors.map(function (it) {
+                  return '<li><a href="' + T + "/person/" + esc(it.person.slug) + '">' + esc(it.person.name) + "</a>: " + esc(it.role) + ", " + esc(it.employer) + ". " + it.earlier.length + " earlier dealing" + (it.earlier.length === 1 ? "" : "s") + (it.inferred ? " (matched by name only)" : "") + "</li>";
+                }).join("") + "</ol>"
+              : "<p>None right now.</p>");
+        })
+        .catch(function () { fail(leads, "leads", "/cross-checks"); });
+    }
+  }
+
+  // Copy buttons on the editor's desk.
+  document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var id = btn.getAttribute("data-copy");
+      var ta = document.getElementById(id);
+      var note = document.querySelector('[data-copied="' + id + '"]');
+      var done = function () { if (note) note.textContent = "Copied."; };
+      if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(done, function () { ta.select(); document.execCommand("copy"); done(); });
+      else { ta.select(); document.execCommand("copy"); done(); }
+    });
+  });
 })();

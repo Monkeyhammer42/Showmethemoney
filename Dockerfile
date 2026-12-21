@@ -8,8 +8,9 @@ RUN corepack enable
 COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm run build:prod
-# Temporary preview of the watchdog site at /watchdog-preview/. If its checks fail, the tracker still deploys.
-RUN WATCHDOG_BASE=/watchdog-preview pnpm --filter @workspace/watchdog build || (echo "watchdog preview not built" && rm -rf artifacts/watchdog/dist && mkdir -p artifacts/watchdog/dist)
+# Temporary preview of the watchdog site at /watchdog-preview/. If a story breaks a rule, the preview shows
+# a page listing the problems instead. If the build fails outright, the tracker still deploys.
+RUN WATCHDOG_BASE=/watchdog-preview WATCHDOG_SHOW_PROBLEMS=1 pnpm --filter @workspace/watchdog build || (test -f artifacts/watchdog/dist/index.html || (echo "watchdog preview not built" && rm -rf artifacts/watchdog/dist && mkdir -p artifacts/watchdog/dist))
 
 # "full": everything, including the importers and database tools. Used by the VPS setup
 # (deploy/vps) to run imports and schema updates:

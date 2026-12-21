@@ -4,6 +4,19 @@ An openly opinionated site that sits alongside the neutral UK Political Interest
 lists records; this site argues about them. The name, strapline and the "go live" switch are in
 `site.config.ts`.
 
+## The easy way: the Editor's desk
+
+Open `/watchdog-preview/editor/` on the preview. For each story it shows the one next thing to do, a
+checklist, a right-of-reply letter ready to copy, and buttons that open GitHub to edit a story, start a
+new one from a template, save a reply or add a correction. All of it works on a phone.
+
+If a change breaks a rule, the preview shows a page listing what's wrong, with an edit link for each.
+
+## Explainers
+
+Plain-English guides for readers live in `content/explainers/`. They use the same `claims` and `[c1]`
+markers as stories, and the same checks. `order:` sets their order in the list.
+
 ## Writing a story
 
 Each story is one file in `content/stories/`. The file name becomes the address

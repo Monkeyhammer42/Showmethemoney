@@ -15,7 +15,10 @@ import matter from "gray-matter";
 import { site } from "../site.config.ts";
 import {
   checkLinks,
+  checkClaims,
   checkStory,
+  explainerSchema,
+  type Explainer,
   commentarySchema,
   correctionSchema,
   earliestPublishDay,
@@ -31,6 +34,8 @@ import {
 } from "./rules.ts";
 import { bankHolidays, checkTrackerSources, trackerReadiness, type Readiness } from "./tracker.ts";
 import { commentaryJson, esc, layout, storyCard, storyPage, trackerBase, type PageOpts } from "./render.ts";
+import { editorDesk, explainerIndex, explainerPage, followTheMoney, helpBox, problemsPage } from "./extra.ts";
+import { trackerPage } from "./tracker.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = new Set(process.argv.slice(2));
@@ -64,6 +69,9 @@ async function main() {
   const replies = load<Reply>("replies", (d, id, body) => ({ ...replySchema.parse(d), id, body }), problems);
   const corrections = load<Correction>("corrections", (d, id, body) => ({ ...correctionSchema.parse(d), id, body }), problems);
   const commentary = load<Commentary>("commentary", (d, id, body) => ({ ...commentarySchema.parse(d), id, body }), problems);
+  const explainers = load<Explainer>("explainers", (d, slug, body) => ({ ...explainerSchema.parse(d), slug, body }), problems).sort(
+    (a, b) => a.order - b.order || a.title.localeCompare(b.title),
+  );
 
   let holidays: Set<string>;
   try {
@@ -75,12 +83,14 @@ async function main() {
 
   const ctx = { today, holidays, replyWait: site.replyWaitWorkingDays, replies };
   for (const s of stories) problems.push(...checkStory(s, ctx));
+  for (const e of explainers) problems.push(...checkClaims(`explainers/${e.slug}`, [e.title, e.summary], e.body, e.claims, live ? "live" : null));
   for (const c of commentary) problems.push(...wordingProblems(`commentary/${c.id}`, [c.body], c.claims));
   problems.push(...checkLinks(stories, replies, corrections));
 
   // Every tracker source must exist on the tracker.
   const trackerPaths = [
     ...stories.flatMap((s) => s.claims.flatMap((c) => sourcesOf(c).flatMap((x) => ("tracker" in x ? [x.tracker] : [])))),
+    ...explainers.flatMap((e) => e.claims.flatMap((c) => sourcesOf(c).flatMap((x) => ("tracker" in x ? [x.tracker] : [])))),
     ...commentary.map((c) => c.about),
   ];
   const { missing, unchecked } = await checkTrackerSources(trackerPaths);
@@ -97,9 +107,19 @@ async function main() {
   if (problems.length) {
     console.error(`\nThe build failed: ${problems.length} problem(s).\n`);
     for (const p of problems) console.error(`  ✗ [${p.rule}] ${p.story}: ${p.detail}`);
+    // For the hosted preview: show the problems as a page instead of no site at all. Never for the live site.
+    if (process.env.WATCHDOG_SHOW_PROBLEMS === "1" && !live && !checkOnly) {
+      const dist = path.join(root, "dist");
+      const base = (process.env.WATCHDOG_BASE ?? "").replace(/\/$/, "");
+      fs.rmSync(dist, { recursive: true, force: true });
+      fs.cpSync(path.join(root, "public"), dist, { recursive: true });
+      const html = problemsPage(problems, { preview: true, readiness, path: "" });
+      fs.writeFileSync(path.join(dist, "index.html"), base ? html.replace(/(href|src)="\//g, `$1="${base}/`) : html);
+      console.error("Wrote a page listing the problems in place of the preview.");
+    }
     process.exit(1);
   }
-  console.log(`Checked ${stories.length} stories, ${replies.length} replies, ${corrections.length} corrections, ${commentary.length} notes, ${new Set(trackerPaths).size} tracker sources. No problems.`);
+  console.log(`Checked ${stories.length} stories, ${replies.length} replies, ${corrections.length} corrections, ${commentary.length} notes, ${explainers.length} explainers, ${new Set(trackerPaths).size} tracker sources. No problems.`);
   if (checkOnly) return;
 
   if (live) {
@@ -148,6 +168,7 @@ async function main() {
         <p><span class="late-count" data-late-counter>…</span> <span data-late-counter-text>MPs' register entries filed after the 28-day deadline.</span></p>
         <noscript><p>Turn on JavaScript to see the live count, or <a href="${trackerBase}/cross-checks/late-registrations">see it on the tracker</a>.</p></noscript>
       </section>
+      <div class="help"><p><strong>New here?</strong> We take sides, but every fact we use is linked to its source. <a href="/explainers/start-here/">How to read this site</a> · <a href="/explainers/">All explainers</a></p></div>
       <h1 class="visually-hidden">${esc(site.name)}: latest stories</h1>
       ${lead ? storyCard(lead, opts("/"), shownCorrections, true) : "<p>No stories yet.</p>"}
       <div class="grid">${rest.map((s) => storyCard(s, opts("/"), shownCorrections)).join("")}</div>`,
@@ -171,6 +192,12 @@ async function main() {
       "Late Again",
       `<h1>Late Again</h1>
       <p class="lede">MPs must register a new interest within 28 days. These entries were registered later than that.</p>
+      ${helpBox("MPs have to declare gifts, payments and other interests on a public register.", "late-registrations", "How the 28-day rule works")}
+      <form class="filter" role="search" onsubmit="return false">
+        <label for="late-q">Find an MP</label>
+        <input id="late-q" type="search" data-filter-for="late" autocomplete="off">
+      </form>
+      <p class="meta" data-late-summary aria-live="polite"></p>
       <p class="note">Live from the tracker's <a href="${trackerBase}/cross-checks/late-registrations">late registrations check</a>, which updates when the Register of Members' Financial Interests does. Days are counted from the date the register gives for the gift, payment or visit to the date it was registered. Each entry links to the record on the tracker.</p>
       <p class="big-count"><span class="late-count" data-late-counter>…</span> late entries</p>
       <div data-late-list><p>Loading from the tracker…</p></div>
@@ -188,6 +215,7 @@ async function main() {
       "Revolving Door",
       `<h1>Revolving Door</h1>
       <p class="lede">Former ministers' new jobs, beside their earlier dealings with the same organisation.</p>
+      ${helpBox("Former ministers must ask an official committee before taking certain jobs.", "revolving-door", "How the revolving door rules work")}
       <p class="note">Live from the tracker's <a href="${trackerBase}/cross-checks/revolving-door">revolving door check</a>: the job from the Advisory Committee on Business Appointments, the minister's own earlier dealings from ministers' meetings, gifts and hospitality records, and, separately, the organisation's public contracts with any department. Where the tracker matched an organisation by name only, we say so.</p>
       <div data-revolving><p>Loading from the tracker…</p></div>
       <noscript><p>Turn on JavaScript to load the list, or <a href="${trackerBase}/cross-checks/revolving-door">see it on the tracker</a>.</p></noscript>
@@ -233,6 +261,20 @@ async function main() {
       opts("/corrections/"),
     ),
   );
+
+  // Follow the Money
+  write("follow-the-money", followTheMoney(opts("/follow-the-money/"), trackerBase, trackerData));
+
+  // Explainers
+  write("explainers", explainerIndex(explainers, opts("/explainers/")));
+  for (const e of explainers) write(`explainers/${e.slug}`, explainerPage(e, explainers, opts("/explainers/")));
+
+  // Editor's desk: preview only
+  if (preview)
+    write(
+      "editor",
+      editorDesk(stories, explainers, ctx, opts("/editor/"), trackerPage, (from) => earliestPublishDay(from, site.replyWaitWorkingDays, holidays), trackerData),
+    );
 
   // How we work
   write(
