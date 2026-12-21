@@ -30,7 +30,8 @@ export default function Methodology() {
           "Inferred" with a dashed border, and are left out of "How are two names connected?" unless you ask for them.
         </p>
         <p>
-          <strong>Not yet included:</strong> the Welsh Senedd register and the Register of Consultant Lobbyists.
+          <strong>Not yet included:</strong> the Welsh Senedd register and the Register of Consultant Lobbyists.{" "}
+          <Link href="/coverage">See what's covered</Link>: each source, the dates it covers, how many records, and when it was last updated.
         </p>
         <p>
           <strong>Which way a link goes:</strong> fixed by the kind of record, never guessed. A gift, hospitality,

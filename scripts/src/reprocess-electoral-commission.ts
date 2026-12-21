@@ -1,6 +1,7 @@
 import { db, sourceRecordsRaw, sources } from "@workspace/db";
 import { and, desc, eq } from "drizzle-orm";
 import { createIngestionRun, updateIngestionRunStatus, createIngestionRunItem } from "@workspace/db/queries";
+import { calendarDate } from "@workspace/db/calendarDate";
 import {
   findOrCreateOrganisation,
   findOrCreatePerson,
@@ -19,15 +20,8 @@ function isIndividualDonorStatus(status: string): boolean {
 }
 
 function parseDate(dateStr: string): Date | undefined {
-  if (!dateStr) return undefined;
-  const m = dateStr.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) {
-    const [, day, month, year] = m;
-    const d = new Date(parseInt(year!, 10), parseInt(month!, 10) - 1, parseInt(day!, 10));
-    return Number.isNaN(d.getTime()) ? undefined : d;
-  }
-  const d = new Date(dateStr);
-  return Number.isNaN(d.getTime()) ? undefined : d;
+  // EC writes DD/MM/YYYY. Read the calendar day as written (no time zone).
+  return calendarDate(dateStr);
 }
 
 async function getLatestEcSourceId(): Promise<number | null> {

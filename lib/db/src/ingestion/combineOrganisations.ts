@@ -12,7 +12,14 @@
  *    one page, but only when at least one page is a body the Electoral Commission lists as an
  *    organisation (company, union, party, public fund, "other" and so on) and no page is
  *    listed as an individual. Inferred, and shown as such.
- * 3. Individuals and people are never combined by name.
+ * 3. A body written as "Full Name (ABC)" and a page named just "ABC" → one page, only when the
+ *    letters are the initials of the words before them. Inferred.
+ * 4. Individual donors: the same name once capitals, punctuation, spacing and titles (Mr, Dr, Sir …)
+ *    are ignored, AND the same Electoral Commission donor type ("Individual", or "Impermissible Donor"
+ *    for a name with no company word) → one page. Inferred.
+ *    The name must have at least two words. Near matches (nicknames, one letter different, one page
+ *    without a donor type) are never combined: the duplicate checker lists them for review.
+ * People (MPs, peers and other members) are never combined by name here.
  * Pages carrying two different Companies House numbers are never combined. Pairs an admin has
  * marked as different are never combined again.
  *
@@ -27,6 +34,8 @@
  */
 import { db } from "../index";
 import { sql } from "drizzle-orm";
+import { BODY_WORD, bracketAcronym, donorNameKey, isDonorNameType, isIndividualType, stripDeregistered } from "./nameKeys";
+import { tidyKeptSlugs, undoSlugSwap } from "./tidySlugs";
 
 type Ex = { execute: (q: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }> };
 
@@ -51,6 +60,9 @@ const INDIVIDUAL_TYPES = ["individual donor", "individual", "impermissible donor
 
 /** The name used to decide "same name". Kept strict on purpose. */
 export function orgNameKey(name: string): string {
+  // A "[De-registered …]" ending stays part of the name: the Electoral Commission lists a party that
+  // registered again as a separate registration, so the two are not combined (the party filter
+  // offers them as one choice instead).
   return name
     .toLowerCase()
     .normalize("NFKD")
@@ -110,7 +122,7 @@ async function moveRows(tx: Ex, fromId: number, toId: number) {
 export async function combineOrganisationInto(
   keptId: number,
   mergedId: number,
-  basis: "companies_house" | "same_name" | "name_variant",
+  basis: "companies_house" | "same_name" | "name_variant" | "acronym" | "donor_name",
   nameKey: string | null,
   reasons?: string[],
 ) {
@@ -176,6 +188,7 @@ export async function undoOrganisationCombine(combineId: number, by: string, not
       if ("org_type" in fill) await t.execute(sql`update organisations set org_type = ${fill.org_type} where id = ${keptId}`);
       if ("companies_house_id" in fill) await t.execute(sql`update organisations set companies_house_id = ${fill.companies_house_id} where id = ${keptId}`);
     }
+    await undoSlugSwap(t, "organisation", keptId, mergedId, c.moved.slugSwap as { kept: string; merged: string } | undefined);
     await t.execute(sql`update organisation_combines set undone_at = now(), undone_by = ${by} where id = ${combineId}`);
     if (opts.block !== false) {
       await t.execute(
@@ -195,7 +208,15 @@ const keepOrder = (a: Org, b: Org) =>
   (a.official ? 0 : 1) - (b.official ? 0 : 1) ||
   Number(b.recs) - Number(a.recs) ||
   Number(a.id) - Number(b.id);
-export type CombinePlan = { keptId: number; mergedId: number; basis: "companies_house" | "same_name"; nameKey: string | null; keptName: string; mergedName: string };
+export type CombinePlan = {
+  keptId: number;
+  mergedId: number;
+  basis: "companies_house" | "same_name" | "acronym" | "donor_name";
+  nameKey: string | null;
+  keptName: string;
+  mergedName: string;
+  reasons?: string[];
+};
 
 /** Work out which pages to combine. Pure planning: changes nothing. */
 export async function planOrganisationCombines(): Promise<CombinePlan[]> {
@@ -217,13 +238,13 @@ export async function planOrganisationCombines(): Promise<CombinePlan[]> {
   const byId = new Map(rows.map((r) => [Number(r.id), r]));
 
   // Keep the first page; fold in every other page that is not blocked against the kept page.
-  const fold = (group: Org[], basis: CombinePlan["basis"], nameKey: string | null) => {
+  const fold = (group: Org[], basis: CombinePlan["basis"], nameKey: string | null, why?: (kept: Org, o: Org) => string[]) => {
     const live = group.filter((o) => !gone.has(Number(o.id)));
     if (live.length < 2) return;
     const kept = [...live].sort(keepOrder)[0];
     for (const o of live) {
       if (o === kept || blocked(Number(kept.id), Number(o.id))) continue;
-      plans.push({ keptId: Number(kept.id), mergedId: Number(o.id), basis, nameKey, keptName: kept.name, mergedName: o.name });
+      plans.push({ keptId: Number(kept.id), mergedId: Number(o.id), basis, nameKey, keptName: kept.name, mergedName: o.name, reasons: why?.(kept, o) });
       gone.add(Number(o.id));
     }
   };
@@ -254,6 +275,39 @@ export async function planOrganisationCombines(): Promise<CombinePlan[]> {
       "same_name",
       k,
     );
+  }
+
+  // 3. "Full Name (ABC)" and "ABC", bodies only.
+  const byKey = new Map<string, Org[]>();
+  for (const r of rows) if (!gone.has(Number(r.id))) (byKey.get(orgNameKey(r.name)) ?? byKey.set(orgNameKey(r.name), []).get(orgNameKey(r.name))!).push(r);
+  for (const r of rows) {
+    if (gone.has(Number(r.id)) || isIndividualType(r.org_type)) continue;
+    const acr = bracketAcronym(stripDeregistered(r.name));
+    if (!acr) continue;
+    const short = (byKey.get(acr.toLowerCase()) ?? []).filter((o) => !gone.has(Number(o.id)) && o.id !== r.id && !isIndividualType(o.org_type));
+    if (!short.length) continue;
+    if (new Set([r, ...short].map((o) => o.ch).filter(Boolean)).size > 1) continue;
+    fold([r, ...short], "acronym", acr.toLowerCase(), (kept, o) => {
+      const [long, abbr] = bracketAcronym(kept.name) ? [kept, o] : [o, kept];
+      return [`“${long.name}” gives “${abbr.name}” in brackets as its short name, and the letters are the initials of the full name.`, "Neither page is listed as an individual. This is a name match (inferred)."];
+    });
+  }
+
+  // 4. Individual donors: same cleaned name and the same donor type.
+  const byDonor = new Map<string, Org[]>();
+  for (const r of rows) {
+    if (gone.has(Number(r.id)) || !isDonorNameType(r.org_type) || r.ch || BODY_WORD.test(r.name)) continue;
+    const k = donorNameKey(r.name);
+    if (k.split(" ").length < 2) continue;
+    const key = `${(r.org_type ?? "").trim().toLowerCase()}|${k}`;
+    (byDonor.get(key) ?? byDonor.set(key, []).get(key)!).push(r);
+  }
+  for (const [key, g] of byDonor) {
+    if (g.length < 2) continue;
+    fold(g, "donor_name", key.split("|")[1]!, (kept, o) => [
+      `Both pages have the same Electoral Commission donor type (${kept.org_type}), and the names are the same once capitals, punctuation, spacing and titles are ignored (“${kept.name}” / “${o.name}”).`,
+      "The Electoral Commission does not give individual donors a lasting number, so this is a name match (inferred). It can be undone.",
+    ]);
   }
   return plans;
 }
@@ -322,19 +376,20 @@ export async function runOrganisationCombines(opts: { dryRun?: boolean; log?: (s
   const log = opts.log ?? (() => {});
   const regrouped = await reselectKeptPages(opts);
   const plans = await planOrganisationCombines();
-  const summary = { companies_house: 0, same_name: 0, failed: 0, regrouped };
+  const summary = { companies_house: 0, same_name: 0, acronym: 0, donor_name: 0, failed: 0, regrouped };
   for (const p of plans) {
     if (opts.dryRun) {
       summary[p.basis]++;
       continue;
     }
     try {
-      await combineOrganisationInto(p.keptId, p.mergedId, p.basis, p.nameKey);
+      await combineOrganisationInto(p.keptId, p.mergedId, p.basis, p.nameKey, p.reasons);
       summary[p.basis]++;
     } catch (e) {
       summary.failed++;
       log(`  not combined: ${p.mergedName} (${p.mergedId}) into ${p.keptName} (${p.keptId}): ${e instanceof Error ? e.message : e}`);
     }
   }
+  if (!opts.dryRun) await tidyKeptSlugs("organisation", opts);
   return { plans, summary };
 }

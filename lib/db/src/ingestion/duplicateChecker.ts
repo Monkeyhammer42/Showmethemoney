@@ -23,7 +23,8 @@
  *    body has only one member with that name.
  * Spelling variants are only ever combined under rule 1.
  *
- * Rules for organisations (individual donors are left out: they are grouped, never combined):
+ * Rules for organisations (individual donors with the same cleaned name and donor type are combined by
+ * combineOrganisations; near matches are listed here "for review" and never combined automatically):
  * 1. Two different Companies House numbers: different.
  * 2. A page without a number whose name is the company's registered name (now or before) at
  *    Companies House, for the company the other page carries: same, inferred.
@@ -34,6 +35,8 @@ import { db } from "../index";
 import { sql } from "drizzle-orm";
 import { combinePersonInto } from "./combinePeople";
 import { combineOrganisationInto, orgNameKey } from "./combineOrganisations";
+import { donorNameKey } from "./nameKeys";
+import { tidyKeptSlugs } from "./tidySlugs";
 
 export type Decision = "same" | "different" | "unsure" | "grouped";
 export type CheckResult = {
@@ -670,17 +673,28 @@ function decideOrgs(a: Org, b: Org): Omit<CheckResult, "entityType" | "a" | "b">
   }
   const types = [a.org_type, b.org_type].map((t) => t ?? "");
   if (types.some((t) => INDIVIDUAL.test(t))) {
-    if (types.every((t) => INDIVIDUAL.test(t)) && orgCompactKey(a.name) === orgCompactKey(b.name)) {
-      return {
-        decision: "grouped",
-        strength: "inferred",
-        reasons: [
-          `Both are individual donors and the names differ only in spacing or punctuation (“${a.name}” / “${b.name}”).`,
-          "Individual donors are never combined: the two pages are linked as possibly the same person (inferred), and that link shows when links matched by name are switched on.",
-        ],
-      };
-    }
-    return { decision: "unsure", strength: null, reasons: ["One page is an individual donor and the other is not, so they are kept apart."] };
+    // Exact matches (same cleaned name and same donor type) are combined by the combine step.
+    // Anything left here is a near match: listed for a person to review, never combined automatically.
+    const near =
+      donorNameKey(a.name) === donorNameKey(b.name)
+        ? `The names are the same once capitals, punctuation and titles are ignored (“${a.name}” / “${b.name}”)`
+        : personVariantKey(donorNameKey(a.name)) === personVariantKey(donorNameKey(b.name))
+          ? `The names differ only by a short first name or a doubled letter (“${a.name}” / “${b.name}”)`
+          : `The names are close (“${a.name}” / “${b.name}”)`;
+    const why = types.every((t) => INDIVIDUAL.test(t))
+      ? types[0]!.toLowerCase() === types[1]!.toLowerCase()
+        ? donorNameKey(a.name) === donorNameKey(b.name)
+          ? "but the name is a single word or looks like a body's name, so it is not matched on its own."
+          : "and the donor type is the same, but the names are not exactly the same."
+        : `but the Electoral Commission gives different donor types (${types[0]} / ${types[1]}).`
+      : types.some((t) => !t)
+        ? "but one page has no donor type (its source does not give one), so the types cannot be compared."
+        : `but one page is an individual donor and the other is listed as “${types.find((t) => !INDIVIDUAL.test(t))}”.`;
+    return {
+      decision: "unsure",
+      strength: null,
+      reasons: [`For review: ${near}, ${why}`, "Near matches are never combined automatically. A person needs to check them."],
+    };
   }
   const companyWord = /\b(ltd|limited|plc|llp|lp|group|holdings|services|council|association|trust|foundation|union|party|society)\b/i;
   // Capitals or full stops in a short form ("J.P. Morgan", "Make UK") mark a body's name, not a person's.
@@ -696,6 +710,16 @@ function decideOrgs(a: Org, b: Org): Omit<CheckResult, "entityType" | "a" | "b">
           : `The names differ only in spacing or punctuation (“${a.name}” / “${b.name}”), and neither is listed as an individual.`,
       ],
       keptId: kept.id,
+    };
+  }
+  if (/ nhs /i.test(` ${a.name} `) !== / nhs /i.test(` ${b.name} `)) {
+    return {
+      decision: "unsure",
+      strength: null,
+      reasons: [
+        `For review: the names differ only by “NHS Trust” / “NHS Foundation Trust” or “Hospital” (“${a.name}” / “${b.name}”). A hospital and the NHS trust that runs it are often written either way.`,
+        "No official number links the two pages, so they are never combined automatically. A person needs to check them.",
+      ],
     };
   }
   return { decision: "unsure", strength: null, reasons: ["The names are close, but no official record links the two pages."] };
@@ -820,6 +844,32 @@ export async function runDuplicateCheck(opts: { dryRun?: boolean; log?: (s: stri
       if (o.ch) continue;
       for (const h of byChName.get(orgCompactKey(o.name)) ?? []) addPair(o, h);
     }
+    // Public bodies written with and without "NHS Trust" / "NHS Foundation Trust": listed for review only.
+    const nhsKey = (n: string) => orgNameKey(n).replace(/ (university )?(teaching )?(hospitals? )?nhs( foundation)? trust$/, "").replace(/ (university )?(teaching )?hospitals?$/, "");
+    const byNhs = new Map<string, Org[]>();
+    for (const o of orgs) {
+      if (o.ch || (o.org_type && INDIVIDUAL.test(o.org_type))) continue;
+      const k = nhsKey(o.name);
+      if (k === orgNameKey(o.name) && !/hospital/i.test(o.name)) continue;
+      if (k.length < 5) continue;
+      (byNhs.get(k) ?? byNhs.set(k, []).get(k)!).push(o);
+    }
+    for (const [, g] of byNhs) {
+      if (g.length < 2 || g.length > 6 || !g.some((o) => / nhs /i.test(` ${o.name} `))) continue;
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) addPair(g[i], g[j]);
+    }
+    // Individual donors: near matches (nicknames, doubled letters) and same-name pages with no donor type.
+    const byDonor = new Map<string, Org[]>();
+    for (const o of orgs) {
+      if (o.ch || (o.org_type && !INDIVIDUAL.test(o.org_type))) continue;
+      const k = personVariantKey(donorNameKey(o.name));
+      if (k.split(" ").length < 2) continue;
+      (byDonor.get(k) ?? byDonor.set(k, []).get(k)!).push(o);
+    }
+    for (const [, g] of byDonor) {
+      if (g.length < 2 || g.length > 12 || !g.some((o) => INDIVIDUAL.test(o.org_type ?? ""))) continue;
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) addPair(g[i], g[j]);
+    }
     const gone = new Set<number>();
     for (const [a, b] of pairs) {
       if (gone.has(a.id) || gone.has(b.id)) continue;
@@ -827,7 +877,7 @@ export async function runDuplicateCheck(opts: { dryRun?: boolean; log?: (s: stri
       if (undone.has(`organisation:${a.id}-${b.id}`)) d = { decision: "different", strength: null, reasons: ["An admin marked these as different, so they are kept apart."] };
       else d = decideOrgs(a, b);
       // Same name exactly with no other evidence: left to the existing same-name rule.
-      if (d.decision === "unsure" && orgNameKey(a.name) === orgNameKey(b.name) && !(a.ch && b.ch)) continue;
+      if (d.decision === "unsure" && orgNameKey(a.name) === orgNameKey(b.name) && !(a.ch && b.ch) && !INDIVIDUAL.test(`${a.org_type ?? ""}${b.org_type ?? ""}`)) continue;
       results.push({ entityType: "organisation", a: { id: a.id, name: a.name }, b: { id: b.id, name: b.name }, ...d });
       summary.organisations[d.decision]++;
       if (d.decision === "same" && d.keptId) gone.add(d.keptId === a.id ? b.id : a.id);
@@ -858,6 +908,10 @@ export async function runDuplicateCheck(opts: { dryRun?: boolean; log?: (s: stri
         log(`  not combined: ${r.a.name} (${r.a.id}) / ${r.b.name} (${r.b.id}): ${e instanceof Error ? e.message : e}`);
       }
     }
+  }
+  if (!opts.dryRun) {
+    await tidyKeptSlugs("person", { log });
+    await tidyKeptSlugs("organisation", { log });
   }
   return { results, summary };
 }

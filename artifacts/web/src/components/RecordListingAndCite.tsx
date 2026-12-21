@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 type Listing = { firstSeen: string | null; lastSeen: string | null; stillListed: boolean };
 
 const fmt = (d: string | null) =>
-  d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "unknown";
+  d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "unknown";
 
 /**
  * Two small facts for a record: whether its source still lists it (with first/last seen dates),
@@ -21,7 +21,7 @@ export function RecordListingAndCite({ id, title, sourceName }: { id: number; ti
   });
   const [copied, setCopied] = React.useState(false);
   const url = `${window.location.origin}/records/${id}`;
-  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const citation = `"${title}". UK Political Interests Tracker, record ${id}. Source: ${sourceName}. ${url} (accessed ${today}).`;
 
   const copy = async () => {

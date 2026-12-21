@@ -1,3 +1,4 @@
+import { calendarDate } from "@workspace/db/calendarDate";
 /**
  * Shared parsing for Parliament Register of Members' Financial Interests API payloads.
  * Used by the RMFI importer and import-assessment (uncategorised row export).
@@ -107,7 +108,7 @@ export function toInterestEntry(interest: ApiInterest): InterestEntry | null {
 
   const registeredDate =
     interest.registrationDate && typeof interest.registrationDate === "string"
-      ? new Date(interest.registrationDate)
+      ? (calendarDate(interest.registrationDate) ?? new Date(NaN))
       : null;
 
   return {
@@ -165,7 +166,7 @@ export function parseTravelFromApiInterest(interest: ApiInterest): TravelEntry |
 
   const registeredDate =
     interest.registrationDate && typeof interest.registrationDate === "string"
-      ? new Date(interest.registrationDate)
+      ? (calendarDate(interest.registrationDate) ?? new Date(NaN))
       : null;
 
   return {

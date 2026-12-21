@@ -230,6 +230,7 @@ export function SiteFooter() {
               <li><Link href="/methodology" className={linkCls}>Methodology</Link></li>
               <li><Link href="/corrections" className={linkCls}>Corrections and review</Link></li>
               <li><Link href="/duplicate-checks" className={linkCls}>Duplicate checks</Link></li>
+              <li><Link href="/coverage" className={linkCls}>What's covered</Link></li>
               <li>
                 <button type="button" onClick={openDialog} className={cn(linkCls, "text-left min-h-[24px]")}>
                   Report an issue

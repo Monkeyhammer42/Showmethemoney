@@ -13,6 +13,8 @@ import { relationships } from "../schema/relationships";
 import { ingestionRunItems } from "../schema/ingestion";
 import { eq, sql, and, or, count, inArray, desc, gte, lte, ilike } from "drizzle-orm";
 import { sourceRecordsRaw } from "../schema/sources";
+import { stripDeregistered } from "../ingestion/nameKeys";
+import { notFolded } from "./combines";
 
 type RecordType = typeof records.recordType.enumValues[number];
 type ReviewStatus = typeof records.reviewStatus.enumValues[number];
@@ -74,7 +76,12 @@ export async function getRecordsIndex(opts: {
   if (opts.dateTo) conditions.push(lte(records.date, new Date(opts.dateTo)));
   if (opts.sector) conditions.push(eq(organisations.sector, opts.sector));
   if (opts.party)
-    conditions.push(sql`${records.recipientOrganisationId} = (select id from organisations where slug = ${opts.party} limit 1)`);
+    // A party with an earlier, de-registered registration of the same name counts as one choice: both registrations.
+    conditions.push(sql`${records.recipientOrganisationId} in (
+      select o2.id from organisations o1 join organisations o2
+        on o2.id = o1.id or (o2.org_type ilike '%political party%' and o1.org_type ilike '%political party%'
+          and lower(regexp_replace(o2.name, ${DEREGISTERED_RE}, '', 'i')) = lower(regexp_replace(o1.name, ${DEREGISTERED_RE}, '', 'i')))
+      where o1.slug = ${opts.party})`);
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -1197,12 +1204,30 @@ export async function bulkApproveRecords(opts: BulkApproveOptions = {}): Promise
 
 
 /** Parties that donations in the records went to, A to Z (for the party filter). */
-export async function getDonationParties(): Promise<{ slug: string; name: string }[]> {
+/** Postgres pattern for an Electoral Commission "[De-registered dd/mm/yy]" ending. */
+const DEREGISTERED_RE = String.raw`\s*\[de-?registered[^\]]*\]\s*$`;
+
+export async function getDonationParties(): Promise<{ slug: string; name: string; earlierRegistrations?: string[] }[]> {
   const r = await db.execute(sql`
     select distinct o.slug, o.name from records r join organisations o on o.id = r.recipient_organisation_id
-    where r.record_type = 'donation' and o.org_type ilike '%political party%'
+    where r.record_type = 'donation' and o.org_type ilike '%political party%' and ${notFolded("o")}
     order by o.name`);
-  return r.rows as { slug: string; name: string }[];
+  const rows = r.rows as { slug: string; name: string }[];
+  // The Electoral Commission lists a party that let its registration lapse and registered again as two
+  // registrations ("British National Party [De-registered 08/01/16]" and "British National Party").
+  // They stay two pages (two official numbers), but the filter offers one choice covering both.
+  const gone = (n: string) => /\[de-?registered/i.test(n);
+  const key = (n: string) => stripDeregistered(n).toLowerCase();
+  const current = new Map(rows.filter((p) => !gone(p.name)).map((p) => [key(p.name), { ...p, earlierRegistrations: [] as string[] }]));
+  const out: { slug: string; name: string; earlierRegistrations?: string[] }[] = [];
+  for (const p of rows) {
+    if (!gone(p.name)) continue;
+    const now = current.get(key(p.name));
+    if (now) now.earlierRegistrations.push(p.name);
+    else out.push(p);
+  }
+  for (const p of current.values()) out.push(p.earlierRegistrations.length ? p : { slug: p.slug, name: p.name });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 

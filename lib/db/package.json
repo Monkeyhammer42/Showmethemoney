@@ -18,7 +18,10 @@
     "./ingestion/slimRaw": "./src/ingestion/slimRaw.ts",
     "./ingestion/combineOrganisations": "./src/ingestion/combineOrganisations.ts",
     "./ingestion/duplicateChecker": "./src/ingestion/duplicateChecker.ts",
-    "./ingestion/combinePeople": "./src/ingestion/combinePeople.ts"
+    "./ingestion/combinePeople": "./src/ingestion/combinePeople.ts",
+    "./calendarDate": "./src/calendarDate.ts",
+    "./ingestion/nameKeys": "./src/ingestion/nameKeys.ts",
+    "./ingestion/tidySlugs": "./src/ingestion/tidySlugs.ts"
   },
   "scripts": {
     "push": "drizzle-kit push --config ./drizzle.config.ts",

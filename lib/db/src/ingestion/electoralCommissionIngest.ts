@@ -21,6 +21,7 @@ import { parseCSV, isIndividualRecipient } from "./ecParse.js";
 
 export { parseCSV, isIndividualRecipient };
 import { updateIngestionRunStatus, createIngestionRunItem } from "../queries/ingestion.js";
+import { calendarDate } from "../calendarDate.js";
 
 const EC_API_URL = "https://search.electoralcommission.org.uk/api/csv/Donations";
 
@@ -38,28 +39,20 @@ export function plainPersonName(name: string): string {
 }
 
 function parseDate(dateStr: string): Date | undefined {
-  if (!dateStr) return undefined;
-  // EC uses DD/MM/YYYY; new Date() fails on that format
-  const m = dateStr.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) {
-    const [, day, month, year] = m;
-    const d = new Date(parseInt(year!, 10), parseInt(month!, 10) - 1, parseInt(day!, 10));
-    return isNaN(d.getTime()) ? undefined : d;
-  }
-  const d = new Date(dateStr);
-  return isNaN(d.getTime()) ? undefined : d;
+  // EC writes DD/MM/YYYY. Read the calendar day as written (no time zone).
+  return calendarDate(dateStr);
 }
 
 function formatDateDDMMYYYY(d: Date): string {
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = d.getFullYear();
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const yyyy = d.getUTCFullYear();
   return `${dd}/${mm}/${yyyy}`;
 }
 
 function dateMinusOneDay(d: Date): Date {
   const x = new Date(d);
-  x.setDate(x.getDate() - 1);
+  x.setUTCDate(x.getUTCDate() - 1);
   return x;
 }
 

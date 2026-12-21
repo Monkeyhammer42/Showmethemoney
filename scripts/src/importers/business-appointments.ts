@@ -1,3 +1,4 @@
+import { calendarDate } from "@workspace/db/calendarDate";
 /**
  * Advice to former ministers under the government's Business Appointment Rules, as published
  * on GOV.UK by ACOBA (until it closed on 13 October 2025) and by the Independent Adviser on
@@ -53,7 +54,7 @@ async function main() {
         recordType: "business_appointment",
         text: `${p!.name} (former ${p!.formerRole.replace(/^former\s+/i, "")}) received advice on a new role: ${l.role}${l.employer ? `, ${l.employer}` : ""}.`,
         title: `Business appointment advice: ${p!.name} – ${l.role}${l.employer ? `, ${l.employer}` : ""}`,
-        date: new Date(h.public_timestamp),
+        date: calendarDate(h.public_timestamp) ?? new Date(h.public_timestamp),
         org: l.employer ? { name: l.employer, nameScope: "business-appointments" } : null,
         raw: { publication: `https://www.gov.uk${h.link}`, letter: a.url ? (/^https?:\/\//.test(a.url) ? a.url : `https://www.gov.uk${a.url}`) : null, title: h.title, letterTitle: a.title },
       });

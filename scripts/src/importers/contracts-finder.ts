@@ -1,3 +1,4 @@
+import { calendarDate } from "@workspace/db/calendarDate";
 /**
  * Public contract awards from Contracts Finder (OCDS search API, no key needed).
  *
@@ -229,7 +230,7 @@ async function main() {
                 reviewStatus: "auto_ingested",
                 directness: "direct",
                 confidenceBand: "high",
-                date: aw.date ? new Date(aw.date) : new Date(rel.date),
+                date: calendarDate(aw.date) ?? calendarDate(rel.date),
                 amount: amount != null && (aw.value?.currency ?? "GBP") === "GBP" ? String(amount) : undefined,
                 sourceId: source.id,
                 rawSourceRowId: rawRowIds[0],

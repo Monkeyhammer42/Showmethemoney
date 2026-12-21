@@ -390,7 +390,7 @@ export default function OrganisationProfile() {
   const isDonor = organisation.orgType === "Individual donor";
   const subtitle =
     [isDonor
-      ? "Individual donor: a person the Electoral Commission lists as giving money. This page holds what they gave, not a profile of them."
+      ? "Person · Individual donor: someone the Electoral Commission lists as giving money. This page holds what they gave, not a profile of them."
       : organisation.orgType === "Named in ministers' gifts or hospitality"
         ? "Named in ministers' gifts or hospitality: this page is made from the name written in those records. The records do not say whether this is a person or an organisation, and the page is not matched to any other page."
         : organisation.orgType && `Type: ${organisation.orgType}`, organisation.sector && `Sector: ${organisation.sector}`]

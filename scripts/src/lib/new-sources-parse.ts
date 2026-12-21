@@ -1,3 +1,4 @@
+import { calendarDate } from "@workspace/db/calendarDate";
 /**
  * Pure parsing helpers for the newer sources (no database access, so they can be tested alone).
  */
@@ -120,8 +121,7 @@ const MONTHS = "January|February|March|April|May|June|July|August|September|Octo
 function entryDate(text: string): Date | null {
   const m = text.match(new RegExp(`\\[(?:Registered|Amended interest|Amended)\\s+(\\d{1,2} (?:${MONTHS}) \\d{4})\\]`, "i"));
   if (!m) return null;
-  const d = new Date(`${m[1]} 12:00 UTC`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return calendarDate(m[1]) ?? null;
 }
 
 /** The register blocks on an MSP page: heading → entries. "No registrable interests." is skipped. */
@@ -155,12 +155,12 @@ export function parseLooseDate(v: string): Date | null {
   let m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
   if (m) {
     const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-    return new Date(Date.UTC(y, Number(m[2]) - 1, Number(m[1])));
+    return calendarDate(`${y}-${m[2]}-${m[1]}`) ?? null; // not a real day (e.g. 31/02) → no date
   }
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (m) return calendarDate(m[0]) ?? null; // "1900-01-00" → no date
   const d = new Date(`${s} 12:00 UTC`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return Number.isNaN(d.getTime()) ? null : (calendarDate(d) ?? null);
 }
 
 /** Titles like "Rt Hon Sir Keir Starmer KCB KC MP" → "keir starmer" for name matching. */

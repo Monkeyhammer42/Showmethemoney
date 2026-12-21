@@ -39,7 +39,7 @@ export type CombinedPage = {
   id: number;
   name: string;
   slug: string;
-  basis: "companies_house" | "same_name" | "name_variant";
+  basis: "companies_house" | "same_name" | "name_variant" | "acronym" | "donor_name";
   /** Why, in plain English, when the duplicate checker combined it. */
   reasons: string[];
   /** How the source identifies the folded-in page, e.g. "Electoral Commission donor 104267". */
@@ -101,7 +101,7 @@ export async function recordIdsCombinedByName(): Promise<Set<number>> {
     const r = (await db.execute(sql`
       select distinct (x)::int as id from organisation_combines c,
         jsonb_array_elements_text(coalesce(c.moved->'records.organisation_id', '[]'::jsonb) || coalesce(c.moved->'records.recipient_organisation_id', '[]'::jsonb)) x
-      where c.basis in ('same_name', 'name_variant') and c.undone_at is null`)).rows as { id: number }[];
+      where c.basis in ('same_name', 'name_variant', 'acronym', 'donor_name') and c.undone_at is null`)).rows as { id: number }[];
     return new Set(r.map((x) => Number(x.id)));
   } catch {
     return new Set();

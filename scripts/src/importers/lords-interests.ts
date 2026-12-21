@@ -1,3 +1,4 @@
+import { calendarDate } from "@workspace/db/calendarDate";
 /**
  * House of Lords Register of Interests, for every current member of the Lords.
  * Source: UK Parliament Members API (no key needed):
@@ -49,7 +50,7 @@ export function lordsDeclarations(m: Member, cats: Category[]): Declaration[] {
         category: `Lords interest: ${category}`,
         text,
         title: `Lords interest (${category}): ${m.nameDisplayAs}`,
-        date: it.createdWhen ? new Date(it.createdWhen) : null,
+        date: calendarDate(it.createdWhen) ?? null,
         raw: { memberId: m.id, category: c.name, ...it },
       });
     }

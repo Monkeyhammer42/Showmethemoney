@@ -83,7 +83,7 @@ export function HeaderSearch() {
                     <div className="flex justify-between items-start">
                       <span className="font-medium text-foreground">{item.label}</span>
                       <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600 uppercase tracking-wider">
-                        {item.subtitle === "Individual donor" ? "Individual donor" : item.subtitle === "Named in ministers' gifts or hospitality" ? "Named giver" : formatEntityTypeLabel(item.entityType)}
+                        {item.subtitle === "Individual donor" ? "Person · Individual donor" : item.subtitle === "Named in ministers' gifts or hospitality" ? "Named giver" : formatEntityTypeLabel(item.entityType)}
                       </span>
                     </div>
                     {item.subtitle && item.subtitle !== "Individual donor" && (

@@ -17,10 +17,12 @@ async function main() {
     k.basis.add(p.basis);
     kept.set(p.keptId, k);
   }
-  console.log(`${dryRun ? "Would combine" : "Combined"}: ${summary.companies_house} pages by Companies House number (verified), ${summary.same_name} by same name (inferred), into ${kept.size} pages. Failed: ${summary.failed}. Groups taken apart to keep a better page: ${summary.regrouped}.`);
+  console.log(`${dryRun ? "Would combine" : "Combined"}: ${summary.companies_house} pages by Companies House number (verified), ${summary.same_name} by same name (inferred), ${summary.acronym} by short name in brackets (inferred), ${summary.donor_name} individual donors by same cleaned name and type (inferred), into ${kept.size} pages. Failed: ${summary.failed}. Groups taken apart to keep a better page: ${summary.regrouped}.`);
   // Examples, A to Z, so the result can be checked by eye.
   const ex = [...kept.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
   for (const [id, k] of ex.slice(0, Number(process.env.SHOW ?? 40))) console.log(`  ${k.name} (${id}): +${k.n} pages [${[...k.basis].join(", ")}]`);
+  console.log("\nBiggest combines (pages folded into one):");
+  for (const [id, k] of [...kept.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 20)) console.log(`  ${k.name} (${id}): ${k.n + 1} pages → 1 [${[...k.basis].join(", ")}]`);
   console.log(`Took ${Math.round((Date.now() - t0) / 1000)}s`);
   await pool.end();
 }

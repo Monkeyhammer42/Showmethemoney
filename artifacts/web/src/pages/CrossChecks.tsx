@@ -187,9 +187,9 @@ function NewBar({ n }: { n: number }) {
       </p>
       {update.tracksNew && (
         <p className="mt-1">
-          “New” means a record dated in the 6 months before that update.
+          “New” means a record whose source ID was first seen in that update, from a source loaded before, and dated in the 6 months before it.
           {(update.olderAddedCount ?? 0) > 0
-            ? ` That update also brought in ${update.olderAddedCount!.toLocaleString("en-GB")} older ${update.olderAddedCount === 1 ? "record" : "records"} behind these matches for the first time; ${update.olderAddedCount === 1 ? "it is" : "they are"} not marked “New”.`
+            ? ` That update also brought in ${update.olderAddedCount!.toLocaleString("en-GB")} ${update.olderAddedCount === 1 ? "record" : "records"} behind these matches for the first time that ${update.olderAddedCount === 1 ? "is" : "are"} older, undated, or from a source loaded for the first time; ${update.olderAddedCount === 1 ? "it is" : "they are"} not marked “New”.`
             : ""}
         </p>
       )}

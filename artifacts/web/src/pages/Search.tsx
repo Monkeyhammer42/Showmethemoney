@@ -15,14 +15,14 @@ const donorKey = (name: string) => {
 };
 type Item = { kind: "one"; r: Result } | { kind: "group"; name: string; entries: Result[] };
 
-/** Individual donors with the same name, shown on one card. The pages stay separate. */
+/** Individual donors with close names, shown on one card. Exact matches are already one page; these stay separate. */
 function DonorGroupCard({ name, entries }: { name: string; entries: Result[] }) {
   return (
     <Card className="p-5 h-full flex flex-col">
-      <Badge variant="outline" className="mb-3 uppercase tracking-wider text-[10px] self-start">Individual donor</Badge>
+      <Badge variant="outline" className="mb-3 uppercase tracking-wider text-[10px] self-start">Person · Individual donor</Badge>
       <h3 className="text-lg font-bold text-foreground leading-tight">{name}</h3>
       <p className="mt-2 text-sm">
-        {entries.length} Electoral Commission donor entries have this name. The Commission often gives one person a separate donor ID for each party or person they give to, but a matching name is not proof they are the same person, so the pages are kept apart.
+        {entries.length} Electoral Commission donor entries have close names. Entries with exactly the same name and donor type are already combined into one page (a name match, so inferred). These differ slightly, or have a different donor type, so they stay apart and are listed for review.
       </p>
       <ul className="mt-2 text-sm list-disc pl-5">
         {entries.map((e) => (
@@ -208,11 +208,16 @@ export default function Search() {
       )}
 
       {data && data.results.length === 0 && (
-        <EmptyState 
-          icon={SearchIcon}
-          title="No matches" 
-          description={`Nothing found for "${query}". Try different terms or relax the filters.`} 
-        />
+        <>
+          <EmptyState 
+            icon={SearchIcon}
+            title="No matches" 
+            description={`Nothing found for "${query}". Try different terms or relax the filters.`} 
+          />
+          <p className="text-center text-sm">
+            <Link href="/coverage" className="link">Not found? See what's covered</Link>
+          </p>
+        </>
       )}
 
       {data && data.results.length > 0 && (
@@ -331,7 +336,7 @@ export default function Search() {
                     name={it.r.label}
                     subtitle={isDonor(it.r) ? "Gave donations recorded by the Electoral Commission" : it.r.subtitle}
                     entityType={it.r.entityType}
-                    badge={isDonor(it.r) ? "Individual donor" : it.r.subtitle === "Named in ministers' gifts or hospitality" ? "Named giver" : undefined}
+                    badge={isDonor(it.r) ? "Person · Individual donor" : it.r.subtitle === "Named in ministers' gifts or hospitality" ? "Named giver" : undefined}
                     slug={it.r.slug}
                   />
                 ),

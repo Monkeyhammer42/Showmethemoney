@@ -27,7 +27,7 @@ const SOURCE_TYPE_GROUP: Record<string, string> = {
 };
 
 /** Several registers share a source type, so these are told apart by the source's name. */
-function groupForSource(sourceType: string, name: string): string | undefined {
+export function groupForSource(sourceType: string, name: string): string | undefined {
   if (/members' financial interests/i.test(name)) return "rmfi";
   if (/house of lords/i.test(name)) return "lords";
   if (/northern ireland assembly/i.test(name)) return "ni_assembly";

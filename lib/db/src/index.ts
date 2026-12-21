@@ -27,3 +27,4 @@ export const db = drizzle(pool, { schema });
 
 export * from "./schema";
 export { ensureNewTables } from "./ensureTables";
+export { calendarDate, dayString } from "./calendarDate";

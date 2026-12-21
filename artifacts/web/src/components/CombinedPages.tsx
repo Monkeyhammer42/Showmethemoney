@@ -9,7 +9,7 @@ type Page = {
   id: number;
   name: string;
   slug: string;
-  basis: "companies_house" | "same_name" | "name_variant" | "person_checked";
+  basis: "companies_house" | "same_name" | "name_variant" | "acronym" | "donor_name" | "person_checked";
   strength?: "verified" | "inferred";
   reasons?: string[];
   identifiers: string[];
@@ -28,7 +28,13 @@ function Tag({ p }: { p: Page }) {
     );
   }
   const label =
-    p.basis === "same_name" ? "Matched by name only" : p.basis === "name_variant" ? "Checked: name written differently (inferred)" : "Checked against official records (inferred)";
+    p.basis === "same_name" || p.basis === "donor_name"
+      ? "Matched by name only"
+      : p.basis === "acronym"
+        ? "Matched by short name in brackets (inferred)"
+        : p.basis === "name_variant"
+          ? "Checked: name written differently (inferred)"
+          : "Checked against official records (inferred)";
   return <span className="border border-dashed border-[#6f4d00] bg-[#fff7e0] px-1 text-xs font-bold text-[#6f4d00]">{label}</span>;
 }
 
@@ -55,7 +61,9 @@ export function CombinedPages({ slug, name, kind = "organisation" }: { slug: str
   if (!pages.length) return null;
   const byNumber = pages.filter(verified).length;
   const byName = pages.filter((p) => p.basis === "same_name").length;
-  const checked = pages.length - byNumber - byName;
+  const byDonorName = pages.filter((p) => p.basis === "donor_name").length;
+  const byAcronym = pages.filter((p) => p.basis === "acronym").length;
+  const checked = pages.length - byNumber - byName - byDonorName - byAcronym;
 
   const undo = async (p: Page) => {
     if (!window.confirm(`Separate “${p.name}” from ${name} again? Its records go back to its own page, and the two will not be combined again.`)) return;
@@ -79,6 +87,9 @@ export function CombinedPages({ slug, name, kind = "organisation" }: { slug: str
         The sources list {name} under {pages.length + 1} separate entries. They are shown here as one.
         {byNumber > 0 && ` ${byNumber} ${byNumber === 1 ? "shares" : "share"} the same official number (verified).`}
         {byName > 0 && ` ${byName} ${byName === 1 ? "has" : "have"} exactly the same name and ${byName === 1 ? "is" : "are"} combined on that basis only (inferred).`}
+        {byDonorName > 0 &&
+          ` ${byDonorName} ${byDonorName === 1 ? "is an individual donor entry" : "are individual donor entries"} with the same name (once capitals, punctuation and titles such as Mr are ignored) and the same donor type, combined on that basis only (inferred).`}
+        {byAcronym > 0 && ` ${byAcronym} ${byAcronym === 1 ? "is" : "are"} the same name written as a short form in brackets (inferred).`}
         {checked > 0 && ` ${checked} ${checked === 1 ? "was" : "were"} looked up in official records, which agree they are the same (inferred: no single number joins them).`}
       </p>
       <details className="mt-3">
@@ -120,14 +131,16 @@ export function CombinedPages({ slug, name, kind = "organisation" }: { slug: str
           <p>
             {kind === "person"
               ? "Different registers list the same politician separately: for example as an MP, later as an MSP, and again when the Electoral Commission records donations to them. Without combining, their records and links are split across pages."
-              : "The Electoral Commission often gives the same body a new donor number, and other registers only give a name. Without combining, one body’s records and links are split across many pages."}
+              : byDonorName > 0
+                ? "The Electoral Commission often gives the same person a new donor number for each party or person they give to. Without combining, their donations and links are split across many pages."
+                : "The Electoral Commission often gives the same body a new donor number, and other registers only give a name. Without combining, one body’s records and links are split across many pages."}
           </p>
         </div>
         <div className="border-l-4 border-[#b58800] bg-[#fff7e0] p-3 text-sm">
           <p className="font-bold">What this cannot tell you</p>
           <p>
             Only a shared official number proves two entries are the same. Combines marked inferred rest on official records agreeing (name, office, party,
-            dates), and links that depend on them are shown as inferred. Individual donors are never combined.{" "}
+            dates), and links that depend on them are shown as inferred. Individual donors are combined only when the name (ignoring capitals, punctuation and titles such as Mr or Sir) and the donor type are exactly the same; that is a name match, so it is inferred. Near matches are never combined.{" "}
             <Link href="/duplicate-checks" className="link">
               See every duplicate check
             </Link>

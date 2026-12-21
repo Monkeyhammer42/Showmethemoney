@@ -130,3 +130,4 @@ export { getOrgVotes, type VoteLinkedMp, type VoteDivisionRow, type VoteDetail }
 export { getArchivedInterests, hasArchivedInterests, type ArchivedEntry } from "./archived";
 
 export { notFolded, notFoldedId, getOrganisationIdBySlug, keptOrganisationId, keptOrganisationSlug, getCombinedPages, recordIdsCombinedByName, listOrganisationCombines, type CombinedPage, notFoldedPersonId, keptPersonSlug, getCombinedPersonPages, recordIdsCombinedIntoPeople, listDuplicateChecks, type CombinedPersonPage } from "./combines";
+export { getCoverage, type Coverage, type CoverageSource } from "./coverage";

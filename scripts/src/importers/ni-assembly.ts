@@ -1,3 +1,4 @@
+import { calendarDate } from "@workspace/db/calendarDate";
 /**
  * Northern Ireland Assembly Register of Members' Interests.
  * Source: NI Assembly open data (no key needed):
@@ -59,7 +60,7 @@ export function niDeclarations(members: Record<string, string>[], entries: Recor
         category: `NI Assembly interest: ${e.RegisterCategory}`,
         text: e.RegisterEntry,
         title: `NI Assembly interest (${e.RegisterCategory}): ${name}`,
-        date: e.RegisterEntryStartDate ? new Date(e.RegisterEntryStartDate) : null,
+        date: calendarDate(e.RegisterEntryStartDate) ?? null,
         raw: e,
       };
     });

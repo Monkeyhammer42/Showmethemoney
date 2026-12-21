@@ -32,7 +32,7 @@ function span(a: string | null, b: string | null) {
 function day(d: string | null) {
   if (!d) return "";
   const dt = new Date(d);
-  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 function listText(parts: string[]) {
   return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -181,7 +181,7 @@ export function ProfileSummary({ type, slug, bare = false }: { type: "person" | 
                 )}
                 <p>
                   {personish
-                    ? "The Electoral Commission often gives one person more than one donor ID, but a matching name is not proof. The records are kept apart. Check each page."
+                    ? "Entries with exactly the same name and donor type are combined into one page (inferred). These names or types differ slightly, so the records are kept apart. Check each page."
                     : "The registers do not say whether they are the same body, so the records are kept apart. Check each page."}
                 </p>
               </div>

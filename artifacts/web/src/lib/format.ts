@@ -159,6 +159,7 @@ export function formatSourceTypeLabel(type: string): string {
 /** One date style everywhere: "3 Sep 2026". */
 export function shortDate(d?: string | Date | null): string {
   if (!d) return "";
-  const date = d instanceof Date ? d : new Date(d);
-  return isValid(date) ? format(date, "d MMM yyyy") : String(d);
+  // Source dates are calendar days stored as midnight UTC: show that day, whatever the device's time zone.
+  if (d instanceof Date) return isValid(d) ? formatDate(d.toISOString()) : "";
+  return formatDate(d);
 }

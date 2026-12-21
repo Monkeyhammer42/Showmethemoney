@@ -18,7 +18,7 @@ type Resp = { counts: { entity_type: string; decision: string; n: number }[]; to
 const DECISIONS: { id: "" | Item["decision"]; label: string }[] = [
   { id: "", label: "All" },
   { id: "same", label: "Combined" },
-  { id: "unsure", label: "Kept apart: records do not settle it" },
+  { id: "unsure", label: "Kept apart, for review: records do not settle it" },
   { id: "grouped", label: "Linked, not combined (individual donors)" },
   { id: "different", label: "Kept apart: records show two" },
 ];
@@ -69,7 +69,7 @@ export default function DuplicateChecks() {
       />
 
       {res.data && (
-        <div className="win mb-6 overflow-x-auto p-4">
+        <div className="win mb-6 overflow-x-auto p-4" tabIndex={0} role="region" aria-label="Pairs checked">
           <table className="w-full text-left text-sm">
             <caption className="mb-2 text-left font-bold">Pairs checked</caption>
             <thead>
@@ -191,7 +191,7 @@ export default function DuplicateChecks() {
           <p className="font-bold">What this cannot tell you</p>
           <p>
             Only a shared official number proves two pages are the same. “Combined (inferred)” means the records agree on name, office, party and dates, but no single
-            number joins them. Pairs the records do not settle are kept apart, so some duplicates remain. Individual donors are never combined. Pairs are found from
+            number joins them. Pairs the records do not settle are kept apart, so some duplicates remain. Individual donors with exactly the same cleaned name and donor type are combined (inferred); near matches are listed here for review and never combined automatically. Pairs are found from
             similar names, so two pages written very differently are not checked.
           </p>
         </div>

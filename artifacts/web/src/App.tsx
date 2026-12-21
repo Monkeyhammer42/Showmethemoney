@@ -31,6 +31,7 @@ import SourceDetail from "@/pages/SourceDetail";
 import Methodology from "@/pages/Methodology";
 import Corrections from "@/pages/Corrections";
 import DuplicateChecks from "@/pages/DuplicateChecks";
+import Coverage from "@/pages/Coverage";
 import JournalistMode from "@/pages/JournalistMode";
 import AdminRedirect from "./pages/admin/AdminRedirect";
 import AdminWatchlist from "./pages/admin/AdminWatchlist";
@@ -118,6 +119,7 @@ function Router() {
         <Route path="/methodology" component={Methodology} />
         <Route path="/corrections" component={Corrections} />
         <Route path="/duplicate-checks" component={DuplicateChecks} />
+        <Route path="/coverage" component={Coverage} />
         <Route path="/journalist" component={JournalistMode} />
         <Route path="/admin/login" component={AdminLogin} />
         <Route path="/admin/search" component={AdminRecordSearch} />

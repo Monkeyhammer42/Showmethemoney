@@ -12,7 +12,7 @@ import { NodePicker } from "./NodePicker";
 function monthKey(d: string | null) {
   if (!d) return "No date given";
   const dt = new Date(d);
-  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 function dayText(d: string | null) {
   if (!d) return "";

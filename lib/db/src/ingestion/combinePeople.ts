@@ -7,6 +7,7 @@
  */
 import { db } from "../index";
 import { sql } from "drizzle-orm";
+import { undoSlugSwap } from "./tidySlugs";
 
 type Ex = { execute: (q: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }> };
 
@@ -124,6 +125,7 @@ export async function undoPersonCombine(combineId: number, by: string) {
         await t.execute(sql`update people set parliament_member_id = ${Number(fill.merged_parliament_member_id)} where id = ${mergedId}`);
       }
     }
+    await undoSlugSwap(t, "person", keptId, mergedId, c.moved.slugSwap as { kept: string; merged: string } | undefined);
     await t.execute(sql`update person_combines set undone_at = now(), undone_by = ${by} where id = ${combineId}`);
     return { keptId, mergedId };
   });

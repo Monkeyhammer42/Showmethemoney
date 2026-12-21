@@ -430,9 +430,9 @@ function collectOrgIds(x: unknown, out: Set<number>) {
 export type CheckUpdate = {
   /** The latest finished import of the registers this check uses. */
   last: { step: string; startedAt: string; finishedAt: string } | null;
-  /** Records behind this check's matches that were first added in that import and are dated in the 6 months before it. */
+  /** Records behind this check's matches first seen in that import (by stable source ID), from a source loaded before, dated in the 6 months before it. */
   newRecordIds: number[];
-  /** How many records first added in that import are older (brought in for the first time, not new events). */
+  /** How many records first added in that import are not counted as new: older, undated, or from a source's first load. */
   olderAddedCount: number;
   /** True when the check's rows carry record dates that can be compared (not for same-owner or release gaps). */
   tracksNew: boolean;
@@ -470,8 +470,17 @@ export async function crossCheckUpdate(id: string, data: unknown): Promise<Check
     const cutoff = new Date(new Date(last.startedAt).getTime() - RECENT_DAYS * 86400000).toISOString();
     for (let i = 0; i < list.length; i += 5000) {
       const part = list.slice(i, i + 5000);
+      // First seen = when the record's stable source ID (source + its ID at the source) was first stored:
+      // records are updated in place by that ID, so created_at is the first-seen date. A record is new only if
+      //  - it was first seen in the last update,
+      //  - its source had already been loaded before (a source's first load brings in history, not news), and
+      //  - it has a date, within RECENT_DAYS before the update (no date: not counted as new).
       const r = await db.execute(
-        sql`select id, (date is null or date >= ${cutoff}) as recent from records where created_at >= ${last.startedAt} and id in (${sql.join(part.map((x) => sql`${x}`), sql`, `)})`,
+        sql`select r.id,
+              (r.date is not null and r.date >= ${cutoff}
+               and exists (select 1 from records r0 where r0.source_id = r.source_id and r0.created_at < ${last.startedAt})) as recent
+            from records r
+            where r.created_at >= ${last.startedAt} and r.id in (${sql.join(part.map((x) => sql`${x}`), sql`, `)})`,
       );
       for (const x of r.rows as any[]) {
         if (x.recent) found.push(Number(x.id));
