@@ -71,8 +71,8 @@ export default function Connections() {
         <ExploreMode
           startKey={params.get("start") ?? params.get("explore") ?? params.get("entity")}
           onStart={(k) => setParams({ start: k, explore: null, entity: null, label: null, slug: null })}
-          view={(params.get("view") as ViewId) ?? "picture"}
-          onView={(v) => setParams({ view: v === "picture" ? null : v })}
+          view={(params.get("view") as ViewId) ?? "web"}
+          onView={(v) => setParams({ view: v === "web" ? null : v })}
         />
       ) : mode === "common" ? (
         <CommonMode keys={(params.get("names") ?? "").split(",").filter(Boolean)} onKeys={(k) => setParams({ names: k.join(",") || null })} />
@@ -92,8 +92,8 @@ export default function Connections() {
 }
 
 const VIEWS = [
+  { id: "web", label: "Web (layers)", help: "Choose any name to add its own links as the next ring out, up to 7 steps. Curved lines show links between names on different branches. Press Cone view to tip it into layers, or Groups to split it into a cone per group." },
   { id: "picture", label: "Picture", help: "Arrows show which way money, gifts, support, shares or roles went. Choose a name to see the records, then put it in the middle to keep going." },
-  { id: "web", label: "Web (layers)", help: "Choose any name to add its own links as the next ring out, up to 7 steps. Curved lines show links between names on different branches." },
   { id: "money", label: "Money flow", help: "Stated amounts going to and from this name, drawn as bands. Choose a name to move to it." },
   { id: "table", label: "Table", help: "Every link in rows. Sort by any column and download as a CSV file." },
   { id: "timeline", label: "Timeline", help: "Every record in date order. Narrow it to the records shared with one other name." },
@@ -135,12 +135,25 @@ function ExploreMode({
       {!startKey && <Examples onStart={onStart} />}
       {start.data && (
         <Window title={`Linked to ${start.data.name}`} bodyClassName="p-4">
-          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="How to show the links">
-            {VIEWS.map((v) => (
-              <button key={v.id} type="button" className="btn-bevel !py-1 text-sm" aria-pressed={current.id === v.id} onClick={() => onView(v.id)}>
-                {v.label}
-              </button>
-            ))}
+          <div className="mb-3 flex flex-wrap items-center gap-3" role="group" aria-label="How to show the links">
+            <button type="button" className="btn-bevel !py-1 text-sm" aria-pressed={current.id === "web"} onClick={() => onView("web")}>
+              Web (layers)
+            </button>
+            <label className="flex items-center gap-2 text-sm">
+              <span>More views</span>
+              <select
+                className="border border-[#0b0c0c] bg-white px-2 py-1 text-sm"
+                value={current.id === "web" ? "" : current.id}
+                onChange={(e) => onView((e.target.value || "web") as ViewId)}
+              >
+                <option value="">Choose a view…</option>
+                {VIEWS.filter((v) => v.id !== "web").map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <p className="mb-4 text-sm text-[#3f474b]">
             {current.help}{" "}

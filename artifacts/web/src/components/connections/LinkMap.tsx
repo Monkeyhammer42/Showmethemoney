@@ -349,6 +349,7 @@ function Web({
   controls: React.ReactNode;
   panel: React.ReactNode;
 }) {
+  const [split, setSplit] = React.useState(false);
   const [hover, setHover] = React.useState<string | null>(null);
   const [tilt, setTilt] = React.useState(0);
   const [spin, setSpin] = React.useState(0);
@@ -388,24 +389,14 @@ function Web({
   const RS = phone ? 110 : 160;
   const layerGap = RS * 1.1;
   const radius = (d: number) => (d === 0 ? 0 : R1 + (d - 1) * RS);
-  const flat = new Map<string, { x: number; y: number; z: number }>();
-  const place = (k: string, a0: number, a1: number, d: number) => {
-    const a = (a0 + a1) / 2;
-    flat.set(k, d === 0 ? { x: 0, y: 0, z: 0 } : { x: Math.cos(a) * radius(d), y: Math.sin(a) * radius(d), z: d * layerGap });
-    const c = kids.get(k) ?? [];
-    const total = weight.get(k) ?? 1;
-    let s = a0;
-    // Half of the slice is shared out evenly and half by size, so one busy branch does not squeeze the rest.
-    for (const x of c) {
-      const span = (a1 - a0) * (0.5 / c.length + (0.5 * (weight.get(x.node.key) ?? 1)) / total);
-      place(x.node.key, s, s + span, d + 1);
-      s += span;
-    }
-  };
-  place(state.root, -Math.PI / 2, (3 * Math.PI) / 2, 0);
+
+  // Groups: names that link to each other without going through the middle name. Each step-1 name
+  // starts its own group with everything opened from it; two groups join when a record links them.
+  const groups = React.useMemo(() => groupBranches(state, visible, edges), [state, visible, edges]);
+  const grouped = split && groups.length > 1;
 
   // Cone: each step is a ring lower down. Tilt 0 looks straight down (flat); more tilt shows the layers
-  // as a cone with the middle name at the top. Spin turns it round.
+  // as a cone with the middle name at the top. Spin turns it round (each group cone turns on its own tip).
   const cos = Math.cos(tilt);
   const sin = Math.sin(tilt);
   const project = (x: number, y: number, z: number) => {
@@ -413,11 +404,90 @@ function Web({
     const yr = x * Math.sin(spin) + y * Math.cos(spin);
     return { x: xr, y: yr * cos + z * sin };
   };
+
+  // Where each name sits before turning: x, y on its ring, z its layer; ox, oy the tip of its cone.
+  type Flat = { x: number; y: number; z: number; ox: number; oy: number };
+  const flat = new Map<string, Flat>();
+  const rings: { ox: number; oy: number; d: number; r: number }[] = [];
+  const coneLabels: { ox: number; oy: number; r: number; depth: number; text: string }[] = [];
+  const place = (k: string, a0: number, a1: number, d: number, rad: (d: number) => number, ox: number, oy: number) => {
+    const a = (a0 + a1) / 2;
+    flat.set(k, d === 0 ? { x: 0, y: 0, z: 0, ox, oy } : { x: Math.cos(a) * rad(d), y: Math.sin(a) * rad(d), z: d * layerGap, ox, oy });
+    const c = kids.get(k) ?? [];
+    const total = weight.get(k) ?? 1;
+    let s = a0;
+    // Half of the slice is shared out evenly and half by size, so one busy branch does not squeeze the rest.
+    for (const x of c) {
+      const span = (a1 - a0) * (0.5 / c.length + (0.5 * (weight.get(x.node.key) ?? 1)) / total);
+      place(x.node.key, s, s + span, d + 1, rad, ox, oy);
+      s += span;
+    }
+  };
+  let coneTop = 0;
+  if (!grouped) {
+    place(state.root, -Math.PI / 2, (3 * Math.PI) / 2, 0, radius, 0, 0);
+    for (const d of new Set(visible.map((n) => n.depth))) if (d > 0) rings.push({ ox: 0, oy: 0, d, r: radius(d) });
+  } else {
+    // One cone per group, sized by how many names it holds. A group with one top name has it at the
+    // tip; otherwise the tip is empty and the group's top names make the first ring. Cones sit side by
+    // side in rows, with the middle name above them all.
+    const deepestOf = (k: string): number => Math.max(0, ...(kids.get(k) ?? []).map((c) => 1 + deepestOf(c.node.key)));
+    const RG1 = phone ? 70 : 100;
+    const RGS = phone ? 80 : 110;
+    const sizes = groups.map((g, i) => {
+      const single = g.tops.length === 1;
+      const depth = Math.max(...g.tops.map((t) => deepestOf(t))) + (single ? 0 : 1);
+      const scale = Math.min(2.4, Math.max(0.55, Math.sqrt(g.keys.length) / 3));
+      const rad = (d: number) => (d === 0 ? 0 : scale * (RG1 + (d - 1) * RGS));
+      const r = Math.max(rad(depth), 45);
+      const text = g.other ? `Not linked to each other (${g.keys.length})` : `Group ${i + 1} (${g.keys.length} ${g.keys.length === 1 ? "name" : "names"})`;
+      return { g, single, depth, rad, r, text, h: r * cos + depth * layerGap * sin };
+    });
+    const gap = phone ? 170 : 230; // room for name labels between cones
+    const rowMax = phone ? 420 : 1500;
+    const rows: (typeof sizes)[] = [];
+    let used = 0;
+    for (const x of sizes) {
+      if (!rows.length || (used + 2 * x.r > rowMax && rows[rows.length - 1]!.length > 0)) {
+        rows.push([]);
+        used = 0;
+      }
+      rows[rows.length - 1]!.push(x);
+      used += 2 * x.r + gap;
+    }
+    let oy = 0;
+    rows.forEach((row, ri) => {
+      const top = Math.max(...row.map((x) => x.r * cos));
+      if (ri === 0) coneTop = -top - (phone ? 70 : 110);
+      else oy += top;
+      const totalW = row.reduce((t, x) => t + 2 * x.r, 0) + gap * (row.length - 1);
+      let cursor = -totalW / 2;
+      for (const x of row) {
+        const ox = cursor + x.r;
+        cursor += 2 * x.r + gap;
+        if (x.single) place(x.g.tops[0]!, -Math.PI / 2, (3 * Math.PI) / 2, 0, x.rad, ox, oy);
+        else {
+          const total = x.g.tops.reduce((t, k) => t + (weight.get(k) ?? 1), 0);
+          let s0 = -Math.PI / 2;
+          for (const t of x.g.tops) {
+            const span = 2 * Math.PI * (0.5 / x.g.tops.length + (0.5 * (weight.get(t) ?? 1)) / total);
+            place(t, s0, s0 + span, 1, x.rad, ox, oy);
+            s0 += span;
+          }
+        }
+        for (let d = 1; d <= x.depth; d++) rings.push({ ox, oy, d, r: x.rad(d) });
+        coneLabels.push({ ox, oy, r: x.r, depth: x.depth, text: x.text });
+      }
+      oy += Math.max(...row.map((x) => x.h)) + (phone ? 90 : 120);
+    });
+  }
   const pos = new Map<string, { x: number; y: number; right: boolean }>();
   for (const [key, f] of flat) {
     const q = project(f.x, f.y, f.z);
-    pos.set(key, { ...q, right: q.x >= -0.01 });
+    pos.set(key, { x: q.x + f.ox, y: q.y + f.oy, right: q.x >= -0.01 });
   }
+  // With groups, the middle name sits above all the cones.
+  if (grouped) pos.set(state.root, { x: 0, y: coneTop, right: true });
   const turned = tilt > 0.001 || Math.abs(spin) > 0.001;
   // Fingers turn the picture when it fits the screen or is in cone view; otherwise they move around it.
   const canTouchTurn = zoom <= 1 || tilt > 0.05;
@@ -433,10 +503,18 @@ function Web({
   // While tilted or spun, fit the whole cone so the picture does not jump about as it turns.
   const maxDepth = Math.max(...visible.map((n) => n.depth));
   const rMax = Math.max(radius(maxDepth), R1 * 0.6);
-  const minX = turned ? -rMax : Math.min(...xs, -R1 * 0.6);
-  const maxX = turned ? rMax : Math.max(...xs, R1 * 0.6);
-  const minY = turned ? -rMax * cos : Math.min(...ys, -R1 * 0.6);
-  const maxY = turned ? rMax * cos + maxDepth * layerGap * sin : Math.max(...ys, R1 * 0.6);
+  let minX: number, maxX: number, minY: number, maxY: number;
+  if (grouped) {
+    minX = Math.min(...rings.map((r) => r.ox - r.r), ...coneLabels.map((c) => c.ox - c.r));
+    maxX = Math.max(...rings.map((r) => r.ox + r.r), ...coneLabels.map((c) => c.ox + c.r));
+    minY = coneTop - 20;
+    maxY = Math.max(...rings.map((r) => r.oy + r.r * cos + r.d * layerGap * sin), ...coneLabels.map((c) => c.oy + c.r * cos + c.depth * layerGap * sin)) + 50;
+  } else {
+    minX = turned ? -rMax : Math.min(...xs, -R1 * 0.6);
+    maxX = turned ? rMax : Math.max(...xs, R1 * 0.6);
+    minY = turned ? -rMax * cos : Math.min(...ys, -R1 * 0.6);
+    maxY = turned ? rMax * cos + maxDepth * layerGap * sin : Math.max(...ys, R1 * 0.6);
+  }
   const shownW = Math.round(Math.max(260, width - 30) * zoom);
   const usable = Math.max(shownW * 0.35, shownW - 2 * labelPx);
   const k = (maxX - minX) / usable; // viewBox units per screen pixel, so text and dots stay the same size on screen
@@ -515,6 +593,21 @@ function Web({
           }}>
           {tilt > 0.05 ? "Flat view" : "Cone view (layers)"}
         </button>
+        <button
+          type="button"
+          className="btn-bevel !py-1 text-sm"
+          aria-pressed={split}
+          disabled={!split && groups.length < 2}
+          title={groups.length < 2 ? "Open more names first: there is only one group so far" : undefined}
+          onClick={() => {
+            const next = !split;
+            setSplit(next);
+            if (next && tilt <= 0.05) animateTo(0.85, 0);
+            if (next) onFit();
+          }}
+        >
+          {split ? "One web" : `Groups (${groups.length} ${groups.length === 1 ? "cone" : "cones"})`}
+        </button>
         <label className="flex min-h-[44px] items-center gap-2 text-sm">
           Tilt
           <input
@@ -538,6 +631,27 @@ function Web({
           {canTouchTurn ? "Or drag the picture: up and down to tilt, left and right to turn." : "Use the slider and buttons to turn it, or drag with a mouse."}
         </span>
       </div>
+      {grouped && (
+        <div className="mb-2 text-sm">
+          <p>
+            Each cone is a group of names that are linked to each other by records without going through {state.nodes[state.root].node.name}, which sits above
+            them. Being in a group only shows that those records exist.
+          </p>
+          <ol className="mt-1 list-decimal pl-5">
+            {groups.map((g, i) => (
+              <li key={i}>
+                {g.other ? "Not linked to each other: " : `Group ${i + 1}: `}
+                {g.keys
+                  .slice(0, 6)
+                  .map((k) => state.nodes[k]?.node.name)
+                  .filter(Boolean)
+                  .join(", ")}
+                {g.keys.length > 6 ? ` and ${g.keys.length - 6} more` : ""}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <div ref={scroller} className="max-h-[80vh] overflow-auto border border-[#e5e6e7]" tabIndex={zoom > 1 ? 0 : undefined} aria-label={zoom > 1 ? "Picture, scroll to move around" : undefined}>
         <svg
           width={shownW}
@@ -588,11 +702,23 @@ function Web({
               </marker>
             ))}
           </defs>
-          {[...new Set(visible.map((n) => n.depth))]
-            .filter((d) => d > 0)
-            .map((d) => (
-              <ellipse key={d} cx={0} cy={d * layerGap * sin} rx={radius(d)} ry={radius(d) * cos} fill="none" stroke={turned ? "#d0d2d3" : "#e5e6e7"} strokeWidth={k} />
-            ))}
+          {rings.map((r) => (
+            <ellipse key={`${r.ox}:${r.oy}:${r.d}`} cx={r.ox} cy={r.oy + r.d * layerGap * sin} rx={r.r} ry={r.r * cos} fill="none" stroke={turned ? "#d0d2d3" : "#e5e6e7"} strokeWidth={k} />
+          ))}
+          {coneLabels.map((c) => (
+            <text
+              key={`label:${c.ox}:${c.oy}`}
+              x={c.ox}
+              y={c.oy + c.r * cos + c.depth * layerGap * sin + font * 2}
+              textAnchor="middle"
+              fontSize={font}
+              fontWeight={700}
+              fill="#505a5f"
+              aria-hidden="true"
+            >
+              {c.text}
+            </text>
+          ))}
           {edges.map((e) => {
             const a = pos.get(e.from);
             const b = pos.get(e.to);
@@ -614,10 +740,12 @@ function Web({
             const colour = on ? "#0b0c0c" : e.tree ? "#1d70b8" : "#6a4ce2";
             const marker = on ? "on" : e.tree ? "tree" : "across";
             // Links across branches bend toward the middle so they are not mistaken for the branches.
-            const fa = flat.get(e.from)!;
-            const fb = flat.get(e.to)!;
-            const c = project(((fa.x + fb.x) / 2) * 0.55, ((fa.y + fb.y) / 2) * 0.55, (fa.z + fb.z) / 2);
-            const d = e.tree ? `M${sx},${sy} L${ex},${ey}` : `M${sx},${sy} Q${c.x},${c.y} ${ex},${ey}`;
+            const fa = flat.get(e.from);
+            const fb = flat.get(e.to);
+            const sameCone = fa && fb && fa.ox === fb.ox && fa.oy === fb.oy;
+            const c0 = sameCone ? project(((fa.x + fb.x) / 2) * 0.55, ((fa.y + fb.y) / 2) * 0.55, (fa.z + fb.z) / 2) : null;
+            const c = c0 ? { x: c0.x + fa!.ox, y: c0.y + fa!.oy } : null;
+            const d = e.tree || !c ? `M${sx},${sy} L${ex},${ey}` : `M${sx},${sy} Q${c.x},${c.y} ${ex},${ey}`;
             const width = (1.25 + Math.min(3, Math.log10(1 + e.link.recordCount) * 1.5)) * k * (on ? 1.6 : 1);
             return (
               <path
@@ -900,4 +1028,72 @@ function NameList({ state, visible, onChoose, selected }: { state: WState; visib
       <ul className="mt-1 text-sm">{item(state.nodes[state.root])}</ul>
     </details>
   );
+}
+
+type Group = { tops: string[]; keys: string[]; other: boolean };
+
+/**
+ * Split the web into groups: names linked to each other without going through the middle name.
+ * Each step-1 name starts a group with every name opened from it; two groups join when a record
+ * links a name in one to a name in the other. Step-1 names with nothing opened and no such links
+ * are put together in one "not linked to each other" group. At most 6 groups: the smallest are
+ * added to that last group.
+ */
+export function groupBranches(state: WState, visible: WNode[], edges: { from: string; to: string }[]): Group[] {
+  const on = new Set(visible.map((n) => n.node.key));
+  const topOf = (k: string): string | null => {
+    let c: string | null = k;
+    for (let i = 0; c && i < 20; i++) {
+      const n: WNode | undefined = state.nodes[c];
+      if (!n || n.parent == null) return null;
+      if (n.parent === state.root) return c;
+      c = n.parent;
+    }
+    return null;
+  };
+  const tops = visible.filter((n) => n.parent === state.root).map((n) => n.node.key);
+  const parent = new Map(tops.map((t) => [t, t]));
+  const find = (x: string): string => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(x, r);
+    return r;
+  };
+  const touched = new Set<string>();
+  for (const e of edges) {
+    if (e.from === state.root || e.to === state.root || !on.has(e.from) || !on.has(e.to)) continue;
+    const a = topOf(e.from);
+    const b = topOf(e.to);
+    if (!a || !b) continue;
+    if (a !== b) {
+      parent.set(find(a), find(b));
+      touched.add(a);
+      touched.add(b);
+    }
+  }
+  const members = new Map<string, string[]>();
+  for (const n of visible) {
+    if (n.node.key === state.root) continue;
+    const t = topOf(n.node.key);
+    if (!t) continue;
+    const g = find(t);
+    members.set(g, [...(members.get(g) ?? []), n.node.key]);
+  }
+  const all: Group[] = [];
+  const lone: Group = { tops: [], keys: [], other: true };
+  for (const [g, keys] of members) {
+    const gTops = tops.filter((t) => find(t) === g);
+    if (keys.length === 1 && !touched.has(gTops[0]!)) {
+      lone.tops.push(...gTops);
+      lone.keys.push(...keys);
+    } else all.push({ tops: gTops, keys, other: false });
+  }
+  all.sort((a, b) => b.keys.length - a.keys.length);
+  const keep = all.slice(0, lone.keys.length ? 5 : 6);
+  for (const g of all.slice(keep.length)) {
+    lone.tops.push(...g.tops);
+    lone.keys.push(...g.keys);
+  }
+  if (lone.keys.length === 1 && !keep.length) return [{ ...lone, other: false }];
+  return lone.keys.length ? [...keep, lone] : keep;
 }
