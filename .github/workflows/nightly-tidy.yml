@@ -1,0 +1,30 @@
+# Every night: re-check stored dates against their source rows, combine duplicate pages, and run the
+# duplicate checks. Takes minutes. This way these fixes reach the live site without waiting for the
+# weekly import, and without anyone starting a run by hand.
+# Everything it does can be undone: combines are logged and undoable from the admin pages; dates are
+# only ever set to what the source row itself says.
+name: Nightly tidy
+on:
+  schedule:
+    - cron: "43 1 * * *" # every night, 01:43 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: db-tidy
+  cancel-in-progress: false
+
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      FULL_IMPORT_ONLY: fix-dates,combine-organisations,check-duplicates
+      FULL_IMPORT_RESUME: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Create or update database tables
+        run: pnpm db:push
+      - name: Fix dates, combine duplicates, check duplicates
+        run: pnpm --filter @workspace/scripts import:full

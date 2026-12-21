@@ -1,0 +1,19 @@
+name: Set up
+description: Node, pnpm and the project's packages (after actions/checkout).
+runs:
+  using: composite
+  steps:
+    - name: Check the database secret is set
+      shell: bash
+      run: |
+        if [ -z "$DATABASE_URL" ]; then
+          echo "::error::Add a DATABASE_URL secret first (Settings → Secrets and variables → Actions)."
+          exit 1
+        fi
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: pnpm
+    - shell: bash
+      run: pnpm install --frozen-lockfile

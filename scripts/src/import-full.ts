@@ -172,6 +172,7 @@ async function main() {
   let state = initial;
   writeState(state);
 
+  const failed: string[] = [];
   for (const step of selectedSteps) {
     if (state.completedSteps.includes(step.id)) {
       console.log(`\n[skip] ${step.id} (already completed)`);
@@ -200,6 +201,7 @@ async function main() {
       writeState(state);
       await logFinish(logId, "failed", err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500));
       console.error(`[err] ${step.id}:`, err instanceof Error ? err.message : err);
+      failed.push(step.id);
       if (step.required !== false) {
         process.exitCode = 1;
         return;
@@ -208,6 +210,12 @@ async function main() {
     }
   }
 
+  if (failed.length) {
+    // The other steps still ran, but the run must not look successful: GitHub shows it as failed.
+    console.error(`\n[failed] ${failed.length} step(s) failed: ${failed.join(", ")}`);
+    if (process.env.GITHUB_ACTIONS === "true") console.log(`::error::Import steps failed: ${failed.join(", ")}`);
+    process.exitCode = 1;
+  }
   console.log("\nFull import complete.");
   console.log("Run `pnpm --filter @workspace/scripts import:report` for validation.");
   console.log("Run `pnpm --filter @workspace/scripts import:assessment` to export uncategorised / failed rows (JSONL).");

@@ -10,6 +10,15 @@
 #                                Leave unset to import the full donations history.
 #
 # Run it by hand any time: Actions tab → "Weekly data import" → "Run workflow".
+#
+# Why it is split into jobs: GitHub stops any one job after 6 hours, and all the steps one after
+# another take longer than that (the Parliament steps alone take about 4 hours). So:
+#   1. members  – UK Parliament members first (other registers are matched to them).
+#   2. sources  – the other registers, in groups that run side by side, each with its own time limit.
+#                 One group failing or running out of time does not stop the others.
+#   3. tidy     – fix dates, combine duplicate pages, duplicate checks, compact storage. Runs even if
+#                 an import group failed, so these fixes always reach the site.
+# With "only" filled in, just those steps run, in one job.
 name: Weekly data import
 on:
   schedule:
@@ -35,35 +44,87 @@ concurrency:
   group: weekly-import-${{ github.event.inputs.only || 'all' }}
   cancel-in-progress: false
 
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
+  EC_FROM_DATE: ${{ github.event.inputs.ec_from || vars.EC_FROM_DATE }}
+  CONTRACTS_FROM: ${{ github.event.inputs.contracts_from }}
+  # Each run spends at most this long on the Electoral Commission; the next run carries on.
+  EC_TIME_BUDGET_MIN: "120"
+  CONTRACTS_TIME_BUDGET_MIN: "60"
+  FULL_IMPORT_SKIP: local-councils,local-members,local-planning-api
+  # Each job starts from a fresh machine, so there is nothing to resume.
+  FULL_IMPORT_RESUME: "false"
+
 jobs:
-  import:
+  # ---- By hand with "only": just those steps.
+  only:
+    if: ${{ github.event.inputs.only != '' && github.event.inputs.only != null }}
     runs-on: ubuntu-latest
-    timeout-minutes: 330 # GitHub's limit is 6 hours per job
+    timeout-minutes: 330
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
-      EC_FROM_DATE: ${{ github.event.inputs.ec_from || vars.EC_FROM_DATE }}
-      CONTRACTS_FROM: ${{ github.event.inputs.contracts_from }}
-      # Each run spends at most this long on the Electoral Commission; the next run carries on.
-      EC_TIME_BUDGET_MIN: "120"
-      CONTRACTS_TIME_BUDGET_MIN: "60"
-      FULL_IMPORT_SKIP: local-councils,local-members,local-planning-api
       FULL_IMPORT_ONLY: ${{ github.event.inputs.only }}
     steps:
-      - name: Check the database secret is set
-        run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "::error::Add a DATABASE_URL secret first (Settings → Secrets and variables → Actions)."
-            exit 1
-          fi
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Create or update database tables
         run: pnpm db:push
       - name: Import data
+        run: pnpm --filter @workspace/scripts import:full
+
+  # ---- Full run, step 1: Parliament members.
+  members:
+    if: ${{ github.event.inputs.only == '' || github.event.inputs.only == null }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      FULL_IMPORT_ONLY: parliament-members
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Create or update database tables
+        run: pnpm db:push
+      - name: Import data
+        run: pnpm --filter @workspace/scripts import:full
+
+  # ---- Full run, step 2: every other register, in groups side by side.
+  sources:
+    needs: members
+    if: ${{ always() && (github.event.inputs.only == '' || github.event.inputs.only == null) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        group:
+          - parliament-roles
+          - rmfi,appg,second-jobs,archived-interests
+          - electoral-commission,companies-house
+          - lords-interests,ni-assembly,scottish-parliament
+          - ministers-interests,ministers-transparency,business-appointments,contracts
+          - commons-votes,parliament-speeches
+    env:
+      FULL_IMPORT_ONLY: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Import data
+        run: pnpm --filter @workspace/scripts import:full
+
+  # ---- Full run, step 3: fixes that must always reach the site.
+  tidy:
+    needs: sources
+    if: ${{ always() && (github.event.inputs.only == '' || github.event.inputs.only == null) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: db-tidy
+      cancel-in-progress: false
+    env:
+      FULL_IMPORT_ONLY: fix-dates,combine-organisations,check-duplicates,compact-storage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Fix dates, combine duplicates, check duplicates, compact storage
         run: pnpm --filter @workspace/scripts import:full
