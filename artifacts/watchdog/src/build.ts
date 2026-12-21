@@ -126,10 +126,12 @@ async function main() {
   const dist = path.join(root, "dist");
   fs.rmSync(dist, { recursive: true, force: true });
   fs.cpSync(path.join(root, "public"), dist, { recursive: true });
+  // WATCHDOG_BASE puts the site under a path, e.g. /watchdog-preview on the tracker's address.
+  const base = (process.env.WATCHDOG_BASE ?? "").replace(/\/$/, "");
   const write = (p: string, html: string) => {
     const file = path.join(dist, p, "index.html");
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, html);
+    fs.writeFileSync(file, base ? html.replace(/(href|src)="\//g, `$1="${base}/`) : html);
   };
   const opts = (p: string): PageOpts => ({ preview, readiness, path: p });
   const titleOf = (slug: string) => shown.find((s) => s.slug === slug)?.title ?? slug;

@@ -8,6 +8,8 @@ RUN corepack enable
 COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm run build:prod
+# Temporary preview of the watchdog site at /watchdog-preview/. If its checks fail, the tracker still deploys.
+RUN WATCHDOG_BASE=/watchdog-preview pnpm --filter @workspace/watchdog build || (echo "watchdog preview not built" && rm -rf artifacts/watchdog/dist && mkdir -p artifacts/watchdog/dist)
 
 # "full": everything, including the importers and database tools. Used by the VPS setup
 # (deploy/vps) to run imports and schema updates:
@@ -29,5 +31,6 @@ ENV NODE_ENV=production
 ENV PORT=8080
 COPY --from=build /app/artifacts/api-server/dist /app/artifacts/api-server/dist
 COPY --from=build /app/artifacts/web/dist /app/artifacts/web/dist
+COPY --from=build /app/artifacts/watchdog/dist /app/artifacts/watchdog/dist
 EXPOSE 8080
 CMD ["node", "artifacts/api-server/dist/index.cjs"]
